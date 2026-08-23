@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.app.auth import TgUser, get_current_user
 from backend.app.routers.common import page_params
@@ -37,3 +37,25 @@ async def detail(character_id: int, tg: TgUser = Depends(get_current_user)):
         return {"character": None}
     owners = await chars_service.top_owners(character_id, limit=5)
     return {"character": char, "top_owners": owners}
+
+
+@router.get("/{character_id}/image")
+async def image(character_id: int):
+    """Original artwork recovered from the game's public media channel.
+
+    Public by design (it is the game catalog art). Disk-cached; falls back
+    to 404 so the client renders its graceful placeholder when unavailable.
+    """
+    from fastapi.responses import FileResponse
+
+    from backend.app.db import characters as chars_col
+    from backend.app.services.char_images import resolve_image
+
+    doc = await chars_col.find_one({"id": character_id}, {"message_id": 1})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Unknown character")
+    path = await resolve_image(character_id, doc.get("message_id"))
+    if not path:
+        raise HTTPException(status_code=404, detail="Image unavailable")
+    return FileResponse(path, media_type="image/jpeg",
+                        headers={"Cache-Control": "public, max-age=86400"})

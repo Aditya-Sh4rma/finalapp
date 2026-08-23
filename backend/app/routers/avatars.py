@@ -21,16 +21,16 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 
-from backend.app.auth import TgUser, get_current_user
 from backend.app.config import settings
 
 router = APIRouter(prefix="/users", tags=["avatars"])
 
 AVATAR_TTL = 6 * 3600          # successful lookups cached 6 h
-NEG_TTL = 5 * 60               # "no photo / unavailable" cached 5 min
+NEG_TTL = 60               # "no photo / unavailable" cached 5 min
 CACHE_DIR = os.path.join(tempfile.gettempdir(), "waifu_avatars")
 
 _mem: dict[int, tuple[float, str | None]] = {}
+_bg_tasks: set[int] = set()
 
 
 def _avatar_token(user_id: int, day: str) -> str:
@@ -67,25 +67,43 @@ def _mem_get(uid: int):
 
 
 async def _fetch_from_telegram(user_id: int) -> str | None:
-    """Return local cache path of the user's current profile photo, or None."""
+    """ONE fetch pass (~<=6 s). Heavy retrying happens in the background
+    thread spawned by the endpoint, never inside the HTTP request."""
     import httpx
 
-    base = f"https://api.telegram.org/bot{settings.BOT_TOKEN}"
-    async with httpx.AsyncClient(timeout=12) as cli:
-        r = await cli.get(f"{base}/getUserProfilePhotos",
-                          params={"user_id": user_id, "limit": 1})
-        photos = r.json().get("result") or {}
-        items = photos.get("photos") or []
-        if not items:
-            return None
-        biggest = max(items[0], key=lambda p: p.get("width", 0))
-        gf = await cli.get(f"{base}/getFile",
-                           params={"file_id": biggest["file_id"]})
-        file_path = ((gf.json().get("result") or {}).get("file_path"))
-        if not file_path:
-            return None
-        dl = await cli.get(f"{base}/{file_path}")  # full URL contains token
-        if dl.status_code != 200 or len(dl.content) < 100:
+    token = settings.GAME_BOT_TOKEN or settings.BOT_TOKEN
+    base = f"https://api.telegram.org/bot{token}"
+    try:
+        async with httpx.AsyncClient(timeout=8) as cli:
+            r = await cli.get(f"{base}/getUserProfilePhotos",
+                              params={"user_id": user_id, "limit": 1})
+            photos = r.json().get("result") or {}
+            items = photos.get("photos") or []
+            if not items:
+                return None                      # genuinely no photo
+            biggest = max(items[0], key=lambda p: p.get("width", 0))
+            gf = await cli.get(f"{base}/getFile",
+                               params={"file_id": biggest["file_id"]})
+            file_path = (gf.json().get("result") or {}).get("file_path")
+            if not file_path:
+                return None
+
+            # Telegram's CDN has a warm-up window after getFile: try briefly.
+            import asyncio as _aio
+
+            dl = None
+            for delay in (0, 1, 2):
+                if delay:
+                    await _aio.sleep(delay)
+                try:
+                    dl = await cli.get(f"{base}/{file_path}")
+                except httpx.HTTPError:
+                    dl = None
+                if dl is not None and dl.status_code == 200 \
+                        and len(dl.content) >= 100:
+                    break
+
+        if dl is None or dl.status_code != 200 or len(dl.content) < 100:
             return None
 
         os.makedirs(CACHE_DIR, exist_ok=True)
@@ -94,11 +112,18 @@ async def _fetch_from_telegram(user_id: int) -> str | None:
         with open(path, "wb") as fh:
             fh.write(dl.content)
         return path
+    except httpx.HTTPError:
+        return None
 
 
 @router.get("/{user_id}/avatar")
-async def user_avatar(user_id: int, t: str = "", _: TgUser = Depends(get_current_user)):
-    # Authenticated viewer + per-user signed param prevents enumeration.
+async def user_avatar(user_id: int, t: str = ""):
+    # NOTE: intentionally no Authorization dependency - <img> tags cannot send
+    # headers. The daily per-user HMAC token below IS the authorization
+    # (unforgeable without the bot token, scoped to one id), so enumeration is
+    # not possible and no bot-token material is ever exposed.
+    if not settings.BOT_TOKEN:
+        raise HTTPException(status_code=404, detail="Not found")
     if not _verify(user_id, t):
         raise HTTPException(status_code=404, detail="Not found")
 
@@ -111,15 +136,40 @@ async def user_avatar(user_id: int, t: str = "", _: TgUser = Depends(get_current
         path = await _fetch_from_telegram(user_id)
     except Exception:
         path = None
-    _mem[user_id] = (
-        (time.time() + AVATAR_TTL) if path else (time.time() + NEG_TTL),
-        path,
-    )
-    if not path:
-        raise HTTPException(status_code=404, detail="No profile photo")
+    if path:
+        _mem[user_id] = (time.time() + AVATAR_TTL, path)
+        return FileResponse(path, media_type="image/jpeg",
+                            headers={"Cache-Control": "private, max-age=3600"})
 
-    return FileResponse(path, media_type="image/jpeg",
-                        headers={"Cache-Control": "private, max-age=3600"})
+    # Transient Telegram CDN failures can outlive a short wait - a daemon
+    # thread keeps retrying so the PFP appears on a later load/poll without
+    # any extra per-poll Telegram API cost.
+    _mem[user_id] = (time.time() + NEG_TTL, None)
+
+    if user_id not in _bg_tasks:
+        _bg_tasks.add(user_id)
+
+        def _runner():
+            import asyncio as _aio
+
+            async def inner():
+                deadline = time.time() + 300
+                while time.time() < deadline:
+                    await _aio.sleep(12)
+                    try:
+                        p2 = await _fetch_from_telegram(user_id)
+                    except Exception:
+                        continue
+                    if p2:
+                        _mem[user_id] = (time.time() + AVATAR_TTL, p2)
+                        break
+            _aio.run(inner())
+            _bg_tasks.discard(user_id)
+
+        import threading as _threading
+        _threading.Thread(target=_runner, daemon=True).start()
+
+    raise HTTPException(status_code=404, detail="Not ready yet")
 
 
 def expose_avatar_token(profile: dict) -> dict:

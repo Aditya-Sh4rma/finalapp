@@ -5,3 +5,4 @@ pymongo>=4.6
 dnspython>=2.4
 python-dotenv>=1.0
 pydantic>=2.5
+httpx>=0.27

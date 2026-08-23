@@ -178,7 +178,19 @@ export async function render(container) {
       alt: '',
       referrerpolicy: 'no-referrer',
     });
-    img.addEventListener('error', () => img.replaceWith(initialAvatar(m)));
+    let retries = 0;
+    img.addEventListener('error', () => {
+      // Backend may still be fetching from Telegram's flaky CDN - retry a
+      // couple of times with backoff before falling back to initials.
+      if (retries < 3) {
+        retries += 1;
+        setTimeout(() => {
+          img.src = `/api/v1/users/${m.user_id}/avatar?t=${tok}&r=${retries}`;
+        }, 15000 * retries);
+      } else {
+        img.replaceWith(initialAvatar(m));
+      }
+    });
     return img;
   }
 

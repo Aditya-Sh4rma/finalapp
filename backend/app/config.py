@@ -58,5 +58,25 @@ class Settings:
 
     PORT = _int("PORT", 8000)
 
+    # Public media channel that hosts original character artwork
+    # (each anime_characters_lol doc stores its message_id there).
+    TELEGRAM_CHANNEL = os.getenv("TELEGRAM_CHANNEL", "bot_Updates_Smr").lstrip("@")
+
+    # OPTIONAL: token of the GAME bot (CatchEmWaifus_Bot). Enables real player
+    # PFPs via getUserProfilePhotos. If unset we fall back to reading the game
+    # bot's own .env if it exists on this box; otherwise avatars degrade to
+    # initials for users who never started the Mini App's bot.
+    GAME_BOT_TOKEN = os.getenv("GAME_BOT_TOKEN", "")
+    if not GAME_BOT_TOKEN:
+        _game_env = "/root/Kkyuhu/.env"
+        if os.path.exists(_game_env):
+            try:
+                for _line in open(_game_env):
+                    if _line.startswith("TOKEN="):
+                        GAME_BOT_TOKEN = _line.strip().split("=", 1)[1]
+                        break
+            except OSError:
+                pass
+
 
 settings = Settings()

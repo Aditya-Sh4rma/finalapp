@@ -139,23 +139,28 @@ export function artImg(c, className = '', style = '') {
     el('div', { class: 'af-glyph', text: initial }),
     el('div', { class: 'af-name', text: c?.name || '' }),
   );
-  if (!c?.img_url) return mkFallback();
+
+  // Same resolution chain as buildCharArt (resolver -> stored -> mirror).
+  const sources = [];
+  if (c?.id != null) sources.push(`/api/v1/characters/${c.id}/image`);
+  if (c?.img_url) sources.push(c.img_url);
+  if (c?.img_url && c.img_url.includes('graph.org/file/'))
+    sources.push(c.img_url.replace('graph.org', 'telegra.ph'));
+  if (!sources.length) return mkFallback();
+
+  let idx = 0;
   const img = el('img', {
     class: className,
-    src: c.img_url,
+    src: sources[0],
     loading: 'lazy',
     alt: c?.name || '',
     referrerpolicy: 'no-referrer',
     style,
   });
-  let triedMirror = false;
   img.addEventListener('error', () => {
-    if (!triedMirror && c.img_url.includes('graph.org/file/')) {
-      triedMirror = true;
-      img.src = c.img_url.replace('graph.org', 'telegra.ph');
-      return;
-    }
-    img.replaceWith(mkFallback());
+    idx += 1;
+    if (idx < sources.length) img.src = sources[idx];
+    else img.replaceWith(mkFallback());
   });
   return img;
 }
@@ -181,29 +186,33 @@ export function buildCharArt(c, { aspect = null } = {}) {
     return;
   };
 
-  let triedMirror = false;
+  // Resolution chain: backend channel-resolver -> stored URL -> mirror ->
+  // generated placeholder. The resolver recovers ORIGINAL artwork from the
+  // game's public media channel using each character's message_id.
+  const sources = [];
+  if (c.id != null) sources.push(`/api/v1/characters/${c.id}/image`);
+  if (c.img_url) sources.push(c.img_url);
+  if (c.img_url && c.img_url.includes('graph.org/file/'))
+    sources.push(c.img_url.replace('graph.org', 'telegra.ph'));
+
+  let idx = 0;
+  const advance = () => {
+    idx += 1;
+    if (idx < sources.length) img.src = sources[idx];
+    else fallback();
+  };
+
   const img = el('img', {
-    src: c.img_url || '',
+    src: sources[0] || '',
     loading: 'lazy',
     alt: c.name || '',
     referrerpolicy: 'no-referrer',
   });
-  img.addEventListener('error', () => {
-    if (!triedMirror && c.img_url && c.img_url.includes('graph.org/file/')) {
-      triedMirror = true;
-      img.src = c.img_url.replace('graph.org', 'telegra.ph');
-      return;
-    }
-    fallback();
-  });
+  img.addEventListener('error', advance);
+  img.addEventListener('load', () => { if (!img.naturalWidth) advance(); });
 
-  if (!c.img_url) fallback();
-  else {
-    img.addEventListener('load', () => {
-      if (!img.naturalWidth) fallback();
-    });
-    art.append(img);
-  }
+  if (!sources.length) fallback();
+  else art.append(img);
   return art;
 }
 
