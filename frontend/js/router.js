@@ -28,12 +28,11 @@ export function navigate(hash) {
 function parseHash() {
   let raw = location.hash || '';
 
-  // Telegram Mini Apps inject their launch parameters into the URL FRAGMENT
-  // on first open:  #tgWebAppData=...&tgWebAppThemeParams=...&tgWebAppPlatform=...
-  // Those are not routes. If the fragment holds only tg* params (or is empty),
-  // resolve to Home and normalize the address bar so refresh works.
-  const TG_KEY = /(?:^|#|&|\/|\?|%(?:23|3f))tg[A-Z][A-Za-z]*=/i;
-  if (!raw || (TG_KEY.test(raw) && !raw.startsWith('#/'))) {
+  // Every internal route starts with "#/". Anything else in the fragment is a
+  // launch parameter blob injected by Telegram (tgWebAppData=… on some clients,
+  // or raw auth_date=/query_id=/user=… on others) -> resolve to Home and
+  // normalize the address bar so refresh/reopen behave identically.
+  if (!raw || !raw.startsWith('#/')) {
     try {
       history.replaceState(null, '', location.pathname + location.search + '#/');
     } catch (_) {}
