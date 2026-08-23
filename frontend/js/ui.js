@@ -141,7 +141,7 @@ export function artImg(c, className = '', style = '') {
   );
 
   // Same resolution chain as buildCharArt (resolver -> stored -> mirror).
-  const ver = window.__IMG_VER || '';
+  const ver = window.__IMG_VER || '1';
   const sources = [];
   if (c?.id != null)
     sources.push(`/api/v1/characters/${c.id}/image${ver ? '?v=' + ver : ''}`);
@@ -191,7 +191,7 @@ export function buildCharArt(c, { aspect = null } = {}) {
   // Resolution chain: backend channel-resolver -> stored URL -> mirror ->
   // generated placeholder. The resolver recovers ORIGINAL artwork from the
   // game's public media channel using each character's message_id.
-  const ver = window.__IMG_VER || '';
+  const ver = window.__IMG_VER || '1';
   const sources = [];
   if (c.id != null)
     sources.push(`/api/v1/characters/${c.id}/image${ver ? '?v=' + ver : ''}`);

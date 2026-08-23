@@ -59,5 +59,5 @@ async def image(character_id: int):
                                doc.get("name"))
     if not path:
         raise HTTPException(status_code=404, detail="Image unavailable")
-    return FileResponse(path, media_type="image/jpeg",
-                        headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(path, media_type="image/jpeg", headers={
+        "Cache-Control": "public, max-age=300, must-revalidate"})

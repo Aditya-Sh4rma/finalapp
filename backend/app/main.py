@@ -79,6 +79,19 @@ for router in (
     app.include_router(router, prefix=PREFIX)
 
 
+@app.middleware("http")
+async def no_cache_app_shell(request: Request, call_next):
+    """HTML/JS/CSS must always revalidate - otherwise webviews may keep an
+    old bundle (heuristic caching) and miss deployed fixes."""
+    resp = await call_next(request)
+    path = request.url.path
+    if not path.startswith("/api"):
+        ct = resp.headers.get("content-type", "")
+        if any(x in ct for x in ("text/html", "javascript", "text/css")):
+            resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.exception_handler(ApiError)
 async def api_error_handler(request: Request, exc: ApiError):
     return JSONResponse(
