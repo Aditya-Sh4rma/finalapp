@@ -1,27 +1,31 @@
 """Character image resolver.
 
-The stored `img_url` values (graph.org) are dead upstream, but EVERY character
-document carries `message_id` — the post in the game's public media channel
-where the original artwork was sent. That channel's web preview exposes the
-live cdn.telesco.pe URL, so the ORIGINAL image is recoverable without touching
-any character document.
+Stored graph.org URLs are dead upstream, but every character document carries
+`message_id` — its original post in the game's public media channel. That
+channel embed still serves the ORIGINAL artwork via cdn.telesco.pe.
 
-Pipeline per character (disk-cached, scraped at most once until expiry):
-  t.me/s/<channel>/<message_id>  ->  cdn.telesco.pe/file/<token>  ->  local file
+Pipeline per character (disk-cached; scraped at most once per TTL window):
+  t.me/s/<channel>/<message_id>
+    -> isolate THIS post's data-post block
+    -> caption must contain the character name (NFKC-normalized,
+       order-insensitive for combined names like 'A & B')
+    -> first cdn.telesco.pe URL inside that block -> local file
 """
+import asyncio
 import os
 import re
 import tempfile
 import time
+import unicodedata
 
 import httpx
 
 from backend.app.config import settings
+
 CACHE_DIR = os.path.join(tempfile.gettempdir(), "waifu_char_images")
 POS_TTL = 7 * 24 * 3600      # resolved artwork cached 7 days
 NEG_TTL = 30 * 60            # failed resolution retried after 30 min
 _UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 13)"}
-
 _CDN_RE = re.compile(r"https://cdn\d*\.telesco\.pe/file/[A-Za-z0-9_\-/.]+")
 
 _mem: dict[int, tuple[float, str | None]] = {}
@@ -31,9 +35,30 @@ def _channel() -> str:
     return settings.TELEGRAM_CHANNEL.strip("@") or "bot_Updates_Smr"
 
 
+def _norm(s: str) -> str:
+    s = unicodedata.normalize("NFKC", s or "").lower()
+    return re.sub(r"[^a-z0-9\u4e00-\u9fff]", "", s)
+
+
+def _name_in_caption(name: str, block_html: str) -> bool:
+    """Identity guard. Supports combined names like 'Heitarou & Tivey'.
+
+    Order-insensitive: full concatenation in either direction, or any single
+    name segment (>=4 alnum chars) found in the normalized caption."""
+    cap = _norm(re.sub(r"<[^>]+>", " ", block_html))
+    raw = unicodedata.normalize("NFKC", name or "").lower()
+    segs = [_norm(x) for x in re.split(r"[&/]|,|\band\b", raw)]
+    segs = [s for s in segs if s]
+    if not segs:
+        return True
+    if "".join(segs) in cap or "".join(reversed(segs)) in cap:
+        return True
+    return any(len(s) >= 4 and s in cap for s in segs)
+
+
 async def resolve_image(character_id: int, message_id: int | None,
                         character_name: str | None = None) -> str | None:
-    """Return a local file path containing the character's artwork, or None."""
+    """Return local cached path of this character's ORIGINAL artwork."""
     hit = _mem.get(character_id)
     if hit:
         expires, path = hit
@@ -44,14 +69,12 @@ async def resolve_image(character_id: int, message_id: int | None,
         elif path is None:
             return None
 
-    # stale memory entry -> drop through to disk check anyway
     direct = os.path.join(CACHE_DIR, f"{character_id}.jpg")
     if os.path.exists(direct) and (time.time() - os.path.getmtime(direct)) < POS_TTL:
         _mem[character_id] = (time.time() + POS_TTL, direct)
         return direct
 
-    path = await _scrape_and_cache(character_id, message_id,
-                                   character_name)
+    path = await _scrape_and_cache(character_id, message_id, character_name)
     if path:
         _mem[character_id] = (time.time() + POS_TTL, path)
         return path
@@ -61,15 +84,13 @@ async def resolve_image(character_id: int, message_id: int | None,
 
 
 async def _scrape_and_cache(character_id: int, message_id: int | None,
-                            character_name: str | None = None) -> str | None:
+                            character_name: str | None) -> str | None:
     """Scrape ONLY the requested post's artwork from the channel embed.
 
-    t.me/s/<channel>/<id> renders a WINDOW of neighbouring posts, so naive
-    whole-page scraping grabbed another character's image (the reported
-    mismatch). We isolate the exact data-post block for message_id and
-    additionally require the character name to appear in its caption."""
-    import asyncio as _aio
-
+    t.me/s/<channel>/<id> renders a WINDOW of neighbouring posts; naive
+    whole-page scraping grabbed another character's image. We isolate the
+    exact data-post block for message_id and require the character name to
+    appear in its caption before accepting/caching anything."""
     if not message_id:
         return None
     url = f"https://t.me/s/{_channel()}/{message_id}"
@@ -87,31 +108,23 @@ async def _scrape_and_cache(character_id: int, message_id: int | None,
                         break
                 except httpx.HTTPError:
                     pass
-                await _aio.sleep(0.6 * (attempt + 1))
+                await asyncio.sleep(0.6 * (attempt + 1))
             if html is None:
                 return None
 
-            # Isolate THIS post's block: split on data-post markers.
             marker = 'data-post="'
-            block = None
             parts = html.split(marker)
+            block = None
             for part in parts[1:]:
                 if part.startswith(channel_tag):
                     end = part.find(marker)
                     block = part[:end if end != -1 else len(part)]
                     break
             if block is None:
-                return None                      # this exact post not rendered
+                return None                      # exact post not rendered
 
-            # Identity guard: the upload caption always contains the name.
-            if character_name:
-                def norm(s):
-                    return re.sub(r"[^a-z0-9\u4e00-\u9fff]", "",
-                                  s.lower())
-                cap_norm = norm(re.sub(r"<[^>]+>", " ", block))
-                name_norm = norm(character_name)
-                if name_norm and name_norm not in cap_norm:
-                    return None                  # would be a WRONG image
+            if character_name and not _name_in_caption(character_name, block):
+                return None                      # would be a WRONG image
 
             matches = _CDN_RE.findall(block)
             if not matches:
@@ -128,7 +141,7 @@ async def _scrape_and_cache(character_id: int, message_id: int | None,
                         and img.content[:3] in (b"\xff\xd8\xff", b"\x89PNG")):
                     break
                 img = None
-                await _aio.sleep(0.8 * (attempt + 1))
+                await asyncio.sleep(0.8 * (attempt + 1))
             if img is None:
                 return None
 

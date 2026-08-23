@@ -13,9 +13,14 @@ router = APIRouter(tags=["me"])
 
 @router.get("/meta")
 async def meta(tg: TgUser = Depends(get_current_user)):
+    import time as _time
+
     from backend.app.config import settings as s
 
-    return {"chat_max_message_length": s.CHAT_MAX_MESSAGE_LENGTH}
+    return {
+        "chat_max_message_length": s.CHAT_MAX_MESSAGE_LENGTH,
+        "img_ver": str(int(_time.time())) if not hasattr(s, "_BOOT") else s._BOOT,
+    }
 
 
 @router.get("/me")

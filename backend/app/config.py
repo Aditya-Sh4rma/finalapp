@@ -1,4 +1,5 @@
 import os
+import time
 
 from dotenv import load_dotenv
 
@@ -57,6 +58,10 @@ class Settings:
     SCHEDULER_INTERVAL_SECONDS = _int("SCHEDULER_INTERVAL_SECONDS", 15)
 
     PORT = _int("PORT", 8000)
+
+    # Changes every process start; used to bust browser caches for
+    # character artwork after deployments/purges.
+    BOOT_ID = f"{_int('PORT', 8000)}-{int(time.time())}"
 
     # Public media channel that hosts original character artwork
     # (each anime_characters_lol doc stores its message_id there).

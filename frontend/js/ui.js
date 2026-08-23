@@ -141,8 +141,10 @@ export function artImg(c, className = '', style = '') {
   );
 
   // Same resolution chain as buildCharArt (resolver -> stored -> mirror).
+  const ver = window.__IMG_VER || '';
   const sources = [];
-  if (c?.id != null) sources.push(`/api/v1/characters/${c.id}/image`);
+  if (c?.id != null)
+    sources.push(`/api/v1/characters/${c.id}/image${ver ? '?v=' + ver : ''}`);
   if (c?.img_url) sources.push(c.img_url);
   if (c?.img_url && c.img_url.includes('graph.org/file/'))
     sources.push(c.img_url.replace('graph.org', 'telegra.ph'));
@@ -189,8 +191,10 @@ export function buildCharArt(c, { aspect = null } = {}) {
   // Resolution chain: backend channel-resolver -> stored URL -> mirror ->
   // generated placeholder. The resolver recovers ORIGINAL artwork from the
   // game's public media channel using each character's message_id.
+  const ver = window.__IMG_VER || '';
   const sources = [];
-  if (c.id != null) sources.push(`/api/v1/characters/${c.id}/image`);
+  if (c.id != null)
+    sources.push(`/api/v1/characters/${c.id}/image${ver ? '?v=' + ver : ''}`);
   if (c.img_url) sources.push(c.img_url);
   if (c.img_url && c.img_url.includes('graph.org/file/'))
     sources.push(c.img_url.replace('graph.org', 'telegra.ph'));
