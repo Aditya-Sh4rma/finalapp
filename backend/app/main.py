@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import asyncio
+    from contextlib import suppress
+
     from backend.app.db import connect, close
     from backend.app.tasks.scheduler import start_scheduler
 
@@ -26,6 +29,8 @@ async def lifespan(app: FastAPI):
     logger.info("%s started", settings.APP_NAME)
     yield
     task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task
     await close()
     logger.info("shutdown complete")
 

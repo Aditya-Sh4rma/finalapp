@@ -15,6 +15,17 @@ import time
 import httpx
 
 BASE = os.environ.get("SMOKE_BASE", "http://127.0.0.1:8000/api/v1")
+
+# SAFETY: this suite mutates data — it must only ever run against the
+# isolated test DB. Refuse to run if misconfigured toward production.
+_TEST_DB = os.environ.get("TEST_DB", "")
+_PROD_DB = os.environ.get("PROD_DB_NAME", "Character_catcher")
+assert _TEST_DB, "TEST_DB env var is required"
+assert _TEST_DB != _PROD_DB, (
+    f"SAFETY ABORT: TEST_DB ({_TEST_DB!r}) equals the live database name. "
+    "Refusing to run."
+)
+
 # Unique per-run IDs so repeated runs never collide with stale state.
 _BASE_ID = int(time.time()) % 100000000  # 8-digit stable per second
 U1 = str(_BASE_ID + 1)

@@ -101,8 +101,11 @@ export async function render(container, params) {
   }, icon('swap'), 'Trade');
 
   const disabled = c.available < 1;
-  [sellBtn, aucBtn, tradeBtn].forEach((b) => b.setAttribute('disabled', disabled ? '' : 'false'));
-  if (disabled) [sellBtn, aucBtn, tradeBtn].forEach((b) => b.removeAttribute('onclick'));
+  if (disabled) {
+    [sellBtn, aucBtn, tradeBtn].forEach((b) => {
+      b.setAttribute('disabled', '');
+    });
+  }
 
   container.append(el('div', { class: 'action-row' }, favBtn, sellBtn, aucBtn, tradeBtn));
 
