@@ -87,7 +87,9 @@ async def compute_collection_value(user_doc: dict) -> int:
     from backend.app.services.coins import sell_value
 
     total = 0
-    async for ch in characters.find({"id": {"$in": list(entries.keys())}}, {"rarity": 1, "event": 1}):
+    async for ch in characters.find(
+        {"id": {"$in": list(entries.keys())}}, {"id": 1, "rarity": 1, "event": 1}
+    ):
         total += sell_value(ch.get("rarity", 1), bool(ch.get("event"))) * entries[ch["id"]]
     return total
 

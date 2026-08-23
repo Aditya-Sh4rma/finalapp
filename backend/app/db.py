@@ -1,6 +1,7 @@
 import logging
 
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+from pymongo import ReturnDocument
 
 from backend.app.config import settings
 
@@ -9,43 +10,52 @@ logger = logging.getLogger(__name__)
 client: AsyncIOMotorClient = None
 db: AsyncIOMotorDatabase = None
 
-characters = None
-users = None
-user_totals = None
-sequences = None
 
-auctions = None
-auction_bids = None
-character_locks = None
-trades = None
-conversations = None
-messages = None
-notifications = None
-coin_transactions = None
+class LazyCollection:
+    """Proxies an AsyncIOMotorCollection resolved after connect().
+
+    Lets services do `from backend.app.db import users` safely regardless
+    of import order.
+    """
+
+    def __init__(self, name: str):
+        self._name = name
+        self._coll = None
+
+    def _resolve(self):
+        if self._coll is None:
+            if db is None:
+                raise RuntimeError("MongoDB not connected yet")
+            self._coll = db[self._name]
+        return self._coll
+
+    def __getattr__(self, item):
+        return getattr(self._resolve(), item)
+
+
+characters = LazyCollection("anime_characters_lol")
+users = LazyCollection("user_collection_lmaoooo")
+user_totals = LazyCollection("user_totals_lmaoooo")
+sequences = LazyCollection("sequences")
+
+auctions = LazyCollection("auctions")
+auction_bids = LazyCollection("auction_bids")
+character_locks = LazyCollection("character_locks")
+trades = LazyCollection("trades")
+conversations = LazyCollection("conversations")
+messages = LazyCollection("messages")
+notifications = LazyCollection("notifications")
+coin_transactions = LazyCollection("coin_transactions")
 
 
 async def connect():
-    global client, db, characters, users, user_totals, sequences
-    global auctions, auction_bids, character_locks, trades
-    global conversations, messages, notifications, coin_transactions
-
-    client = AsyncIOMotorClient(settings.MONGO_URL, appname="waifu-miniapp")
+    global client, db
+    client = AsyncIOMotorClient(
+        settings.MONGO_URL,
+        appname="waifu-miniapp",
+        tz_aware=True,  # all datetimes read back as UTC-aware
+    )
     db = client[settings.MONGO_DB]
-
-    characters = db["anime_characters_lol"]
-    users = db["user_collection_lmaoooo"]
-    user_totals = db["user_totals_lmaoooo"]
-    sequences = db["sequences"]
-
-    auctions = db["auctions"]
-    auction_bids = db["auction_bids"]
-    character_locks = db["character_locks"]
-    trades = db["trades"]
-    conversations = db["conversations"]
-    messages = db["messages"]
-    notifications = db["notifications"]
-    coin_transactions = db["coin_transactions"]
-
     await ensure_indexes()
     logger.info("MongoDB connected (db=%s)", settings.MONGO_DB)
 
@@ -84,8 +94,6 @@ async def ensure_indexes():
 
 
 async def next_sequence(name: str) -> int:
-    from pymongo import ReturnDocument
-
     doc = await sequences.find_one_and_update(
         {"_id": f"miniapp_{name}"},
         {"$inc": {"sequence_value": 1}},

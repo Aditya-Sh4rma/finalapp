@@ -56,7 +56,7 @@ async def get_or_create_conversation(me_id: int, peer_id: int) -> dict:
     key = conv_key(me_id, peer_id)
     now = utcnow()
     doc = await conversations.find_one_and_update(
-        {"participants": {"$all": [key[0], key[1]], "$size": 2}},
+        {"participants": key},
         {
             "$setOnInsert": {"participants": key, "unread": {}, "created_at": now},
             "$set": {"updated_at": now},

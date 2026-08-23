@@ -69,7 +69,9 @@ async def api_error_handler(request: Request, exc: ApiError):
 
 @app.get(f"{PREFIX}/healthz")
 async def healthz():
-    return {"ok": True}
+    from backend.app.db import db as _db
+
+    return {"ok": True, "db": _db.name if _db is not None else None}
 
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
