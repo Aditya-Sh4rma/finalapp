@@ -1,4 +1,5 @@
 import { initData, isTelegram } from './tg.js';
+import { currentNavSignal } from './router.js';
 
 const BASE = '/api/v1';
 
@@ -34,14 +35,21 @@ async function request(method, path, body, opts = {}) {
     if (s) url += '?' + s;
   }
 
+  // Stale-page GETs are aborted on navigation; the orphaned render then
+  // freezes forever (its DOM node is already detached) instead of surfacing
+  // spurious errors or racing the active page.
+  const fetchOpts = {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  };
+  if (method === 'GET') fetchOpts.signal = currentNavSignal();
+
   let res;
   try {
-    res = await fetch(url, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    res = await fetch(url, fetchOpts);
   } catch (e) {
+    if (e.name === 'AbortError') return new Promise(() => {});
     throw new ApiError(0, 'Network error. Check your connection.');
   }
 

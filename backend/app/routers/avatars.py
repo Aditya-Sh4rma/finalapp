@@ -127,6 +127,39 @@ async def user_avatar(user_id: int, t: str = ""):
     if not _verify(user_id, t):
         raise HTTPException(status_code=404, detail="Not found")
 
+    # Stale-while-revalidate: a previously fetched photo is served instantly
+    # even during Telegram CDN flap windows (refresh happens in background).
+    import glob as _glob
+
+    stale = sorted(_glob.glob(os.path.join(CACHE_DIR, f"{user_id}_*.jpg")),
+                   key=os.path.getmtime)
+    fresh_mem = _mem_get(user_id)
+    if fresh_mem:
+        return FileResponse(fresh_mem, media_type="image/jpeg",
+                            headers={"Cache-Control": "private, max-age=1800"})
+    if stale and not (user_id in _bg_tasks):
+        stale_path = stale[-1]
+        _mem[user_id] = (time.time() + 60, stale_path)   # re-check in 60 s
+        import asyncio as _aio
+        import threading as _threading
+
+        def _refresh():
+            async def inner():
+                try:
+                    p = await _fetch_from_telegram(user_id)
+                except Exception:
+                    p = None
+                if p:
+                    _mem[user_id] = (time.time() + AVATAR_TTL, p)
+
+            _threading.Thread(
+                target=lambda: asyncio.run(inner()), daemon=True
+            ).start()
+
+        _threading.Thread(target=_refresh, daemon=True).start()
+        return FileResponse(stale_path, media_type="image/jpeg",
+                            headers={"Cache-Control": "private, max-age=600"})
+
     cached = _mem_get(user_id)
     if cached:
         return FileResponse(cached, media_type="image/jpeg",

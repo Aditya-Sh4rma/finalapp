@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, skeletonGrid, emptyState, toast } from '../ui.js';
+import { el, icon, fmt, skeletonGrid, emptyState, toast, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
 
 const TABS = [

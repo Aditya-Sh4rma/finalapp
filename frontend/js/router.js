@@ -3,6 +3,15 @@ import { el, icon } from './ui.js';
 const routes = [];
 const pageEl = () => document.getElementById('page');
 let cleanupFns = [];
+let navSeq = 0; // monotonically increasing navigation generation
+let navController = new AbortController();
+
+/** Signal for the CURRENT navigation. GET requests issued by a page are
+ *  aborted automatically when the user navigates away, so stale pages can
+ *  never saturate the backend queue and delay the active page. */
+export function currentNavSignal() {
+  return navController.signal;
+}
 
 export function registerRoutes(defs) {
   defs.forEach(({ pattern, page }) => {
@@ -57,6 +66,9 @@ function parseHashFrom(raw) {
 }
 
 export async function renderRoute() {
+  navController.abort();                 // kill stale pages' in-flight GETs
+  navController = new AbortController();
+  const gen = ++navSeq;                    // this navigation's generation id
   import('./ui.js').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
@@ -71,14 +83,19 @@ export async function renderRoute() {
     }
   }
 
-  setActiveTab(path);
+  setActiveTab(path);                      // nav state always follows the LAST event
 
-  const container = pageEl();
-  container.innerHTML = '';
+  // Each navigation renders into its OWN view node. A superseded page keeps
+  // mutating its orphaned node - which is no longer in the document - so a
+  // slow async render can never overwrite the currently displayed page.
+  const host = pageEl();
+  host.innerHTML = '';
   window.scrollTo(0, 0);
+  const view = el('div', { class: 'page-view', 'data-gen': String(gen) });
+  host.append(view);
 
   if (!match) {
-    container.append(el('div', { class: 'empty-state' },
+    view.append(el('div', { class: 'empty-state' },
       el('h3', { text: 'Page not found' }),
       el('p', { text: 'This page does not exist.' }),
     ));
@@ -86,11 +103,13 @@ export async function renderRoute() {
   }
 
   try {
-    await match.page(container, params, query);
+    await match.page(view, params, query);
+    if (gen !== navSeq && view.parentNode) view.remove(); // stale finish
   } catch (e) {
     console.error('Page error:', e);
-    container.innerHTML = '';
-    container.append(el('div', { class: 'empty-state' },
+    if (gen !== navSeq) return;
+    view.innerHTML = '';
+    view.append(el('div', { class: 'empty-state' },
       el('div', { class: 'es-icon' }, icon('x')),
       el('h3', { text: 'Something went wrong' }),
       el('p', { text: e.message || 'Please try again.' }),

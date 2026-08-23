@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl } from '../ui.js';
+import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
 
 function greeting() {
