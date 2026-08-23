@@ -26,15 +26,15 @@ export async function render(container) {
   container.append(
     el('div', { class: 'profile-head' },
       (() => {
-        if (me.avatar_token) {
+        // Same working avatar source as Home: photo_url from verified initData.
+        if (me.photo_url) {
           const img = el('img', {
             class: 'profile-av',
-            src: `/api/v1/users/${me.id}/avatar?t=${me.avatar_token}`,
+            src: me.photo_url,
             alt: '', referrerpolicy: 'no-referrer',
           });
           img.addEventListener('error', () => {
-            const fb = avatarEl(me.first_name || me.username || '?', null, 92);
-            img.replaceWith(fb);
+            img.replaceWith(avatarEl(me.first_name || me.username || '?', null, 92));
           });
           return img;
         }

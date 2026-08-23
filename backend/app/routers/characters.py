@@ -51,10 +51,12 @@ async def image(character_id: int):
     from backend.app.db import characters as chars_col
     from backend.app.services.char_images import resolve_image
 
-    doc = await chars_col.find_one({"id": character_id}, {"message_id": 1})
+    doc = await chars_col.find_one({"id": character_id},
+                                   {"message_id": 1, "name": 1})
     if not doc:
         raise HTTPException(status_code=404, detail="Unknown character")
-    path = await resolve_image(character_id, doc.get("message_id"))
+    path = await resolve_image(character_id, doc.get("message_id"),
+                               doc.get("name"))
     if not path:
         raise HTTPException(status_code=404, detail="Image unavailable")
     return FileResponse(path, media_type="image/jpeg",

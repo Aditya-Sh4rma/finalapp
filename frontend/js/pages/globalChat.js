@@ -126,9 +126,8 @@ export async function render(container) {
 
     const row = el('div', { class: `gmsg-row ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''}` });
 
-    if (!mine) {
-      row.append(avatarNode(m, grouped));
-    }
+    // Spec: every message shows its SENDER'S actual Telegram PFP.
+    row.append(avatarNode(m, grouped));
 
     const col = el('div', { class: 'gmsg-col' });
     if (!mine && !grouped) {
@@ -168,30 +167,21 @@ export async function render(container) {
   function avatarNode(m, grouped) {
     if (grouped) return el('span', { class: 'gavatar spacer' });
 
-    // Real Telegram profile photo via token-gated backend proxy
-    // (cached server-side; browser caches 1h). Initials fallback on error.
-    const tok = store.me?.avatar_token || '';
-    const img = el('img', {
-      class: 'gavatar',
-      src: `/api/v1/users/${m.user_id}/avatar?t=${tok}`,
-      loading: 'lazy',
-      alt: '',
-      referrerpolicy: 'no-referrer',
-    });
-    let retries = 0;
-    img.addEventListener('error', () => {
-      // Backend may still be fetching from Telegram's flaky CDN - retry a
-      // couple of times with backoff before falling back to initials.
-      if (retries < 3) {
-        retries += 1;
-        setTimeout(() => {
-          img.src = `/api/v1/users/${m.user_id}/avatar?t=${tok}&r=${retries}`;
-        }, 15000 * retries);
-      } else {
-        img.replaceWith(initialAvatar(m));
-      }
-    });
-    return img;
+    // Same working source as Home: photo_url captured from the sender's
+    // verified Telegram initData when the message was sent. Initials
+    // fallback only when that particular user's PFP is unavailable.
+    if (m.photo_url) {
+      const img = el('img', {
+        class: 'gavatar',
+        src: m.photo_url,
+        loading: 'lazy',
+        alt: '',
+        referrerpolicy: 'no-referrer',
+      });
+      img.addEventListener('error', () => img.replaceWith(initialAvatar(m)));
+      return img;
+    }
+    return initialAvatar(m);
   }
 
   function initialAvatar(m) {

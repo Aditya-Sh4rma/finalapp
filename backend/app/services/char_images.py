@@ -31,7 +31,8 @@ def _channel() -> str:
     return settings.TELEGRAM_CHANNEL.strip("@") or "bot_Updates_Smr"
 
 
-async def resolve_image(character_id: int, message_id: int | None) -> str | None:
+async def resolve_image(character_id: int, message_id: int | None,
+                        character_name: str | None = None) -> str | None:
     """Return a local file path containing the character's artwork, or None."""
     hit = _mem.get(character_id)
     if hit:
@@ -49,7 +50,8 @@ async def resolve_image(character_id: int, message_id: int | None) -> str | None
         _mem[character_id] = (time.time() + POS_TTL, direct)
         return direct
 
-    path = await _scrape_and_cache(character_id, message_id)
+    path = await _scrape_and_cache(character_id, message_id,
+                                   character_name)
     if path:
         _mem[character_id] = (time.time() + POS_TTL, path)
         return path
@@ -58,34 +60,78 @@ async def resolve_image(character_id: int, message_id: int | None) -> str | None
     return None
 
 
-async def _scrape_and_cache(character_id: int, message_id: int | None) -> str | None:
-    if not message_id:
-        return None
+async def _scrape_and_cache(character_id: int, message_id: int | None,
+                            character_name: str | None = None) -> str | None:
+    """Scrape ONLY the requested post's artwork from the channel embed.
+
+    t.me/s/<channel>/<id> renders a WINDOW of neighbouring posts, so naive
+    whole-page scraping grabbed another character's image (the reported
+    mismatch). We isolate the exact data-post block for message_id and
+    additionally require the character name to appear in its caption."""
     import asyncio as _aio
 
+    if not message_id:
+        return None
     url = f"https://t.me/s/{_channel()}/{message_id}"
+    channel_tag = f"{_channel()}/{message_id}"
+
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True,
                                      headers=_UA) as cli:
-            r = None
+            html = None
             for attempt in range(3):
-                r = await cli.get(url)
-                matches = _CDN_RE.findall(r.text) if r.status_code == 200 else []
-                if matches:
-                    break
+                try:
+                    r = await cli.get(url)
+                    if r.status_code == 200:
+                        html = r.text
+                        break
+                except httpx.HTTPError:
+                    pass
                 await _aio.sleep(0.6 * (attempt + 1))
-            if r is None or r.status_code != 200 or not matches:
+            if html is None:
                 return None
+
+            # Isolate THIS post's block: split on data-post markers.
+            marker = 'data-post="'
+            block = None
+            parts = html.split(marker)
+            for part in parts[1:]:
+                if part.startswith(channel_tag):
+                    end = part.find(marker)
+                    block = part[:end if end != -1 else len(part)]
+                    break
+            if block is None:
+                return None                      # this exact post not rendered
+
+            # Identity guard: the upload caption always contains the name.
+            if character_name:
+                def norm(s):
+                    return re.sub(r"[^a-z0-9\u4e00-\u9fff]", "",
+                                  s.lower())
+                cap_norm = norm(re.sub(r"<[^>]+>", " ", block))
+                name_norm = norm(character_name)
+                if name_norm and name_norm not in cap_norm:
+                    return None                  # would be a WRONG image
+
+            matches = _CDN_RE.findall(block)
+            if not matches:
+                return None
+
             img = None
             for attempt in range(4):
-                img = await cli.get(matches[0])
-                if (img.status_code == 200 and len(img.content) > 1000 and
-                        img.content[:3] in (b"\xff\xd8\xff", b"\x89PNG")):
+                try:
+                    img = await cli.get(matches[0])
+                except httpx.HTTPError:
+                    img = None
+                if (img is not None and img.status_code == 200
+                        and len(img.content) > 1000
+                        and img.content[:3] in (b"\xff\xd8\xff", b"\x89PNG")):
                     break
                 img = None
                 await _aio.sleep(0.8 * (attempt + 1))
             if img is None:
                 return None
+
             os.makedirs(CACHE_DIR, exist_ok=True)
             path = os.path.join(CACHE_DIR, f"{character_id}.jpg")
             tmp = path + f".{time.time_ns()}.tmp"

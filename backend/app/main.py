@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -25,6 +26,18 @@ async def lifespan(app: FastAPI):
     from backend.app.tasks.scheduler import start_scheduler
 
     await connect()
+    # Purge any character-image cache entries produced before strict
+    # per-post validation existed (guards against wrong-art caching).
+    from backend.app.services import char_images as _ci
+
+    try:
+        import shutil as _shutil
+
+        if os.path.isdir(_ci.CACHE_DIR):
+            _shutil.rmtree(_ci.CACHE_DIR, ignore_errors=True)
+            logger.info("character image cache purged (post-validation reset)")
+    except Exception:
+        pass
     task = start_scheduler()
     logger.info("%s started", settings.APP_NAME)
     yield
