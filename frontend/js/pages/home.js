@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo } from '../ui.js';
+import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl } from '../ui.js';
 import { haptic } from '../tg.js';
 
 function greeting() {
@@ -16,9 +16,7 @@ function auctionMini(a) {
   const c = a.character || {};
   const mini = el('a', { class: 'auc-mini', href: `#/auction/${a.id}` });
   const art = el('div', { class: 'art' });
-  const img = el('img', { src: c.img_url, loading: 'lazy', alt: c.name });
-  img.addEventListener('error', () => { art.style.display = 'none'; });
-  art.append(img);
+  art.append(artImg(c));
   const price = a.status === 'active'
     ? (a.current_bid ?? a.starting_bid)
     : (a.sale_price ?? a.starting_bid);
@@ -56,7 +54,7 @@ export async function render(container) {
   /* Greeting */
   container.append(
     el('div', { class: 'hero-greeting' },
-      avatarEl(me),
+      avatarEl(me.first_name || me.username || 'Player', me.photo_url || null, 46),
       el('div', { class: 'hero-hi grow' },
         el('p', { text: greeting() }),
         el('h1', { text: me.first_name || me.username || 'Player' }),

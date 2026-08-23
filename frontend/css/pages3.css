@@ -268,3 +268,26 @@
   font-size: 36px;
   box-shadow: var(--glow-purple), var(--shadow);
 }
+
+/* ===== Trade cards inside chat ===== */
+.trade-chat-card {
+  width: min(78vw, 300px);
+  background: var(--card);
+  border: 1px solid rgba(177, 140, 255, 0.35);
+  border-radius: 16px;
+  padding: 12px;
+}
+.msg-row.mine .trade-chat-card {
+  background: linear-gradient(150deg, rgba(139,92,246,.14), rgba(236,72,153,.10));
+  border-color: rgba(139,92,246,.4);
+}
+.trade-chat-card .tcc-side {
+  background: var(--card-2);
+  border-radius: 11px;
+  padding: 8px 10px;
+  margin-top: 8px;
+}
+.trade-chat-card .side-label {
+  font-size: 9.5px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .5px; color: var(--muted); margin-bottom: 4px;
+}

@@ -400,3 +400,32 @@
   animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ===== Artwork fallback (dead/missing img_url) ===== */
+.art-fallback {
+  width: 100%; height: 100%;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 6px;
+  background:
+    radial-gradient(120% 80% at 20% 0%, color-mix(in srgb, var(--rc) 38%, transparent), transparent 60%),
+    linear-gradient(160deg, #1B1830, #12101F);
+  padding: 10px;
+  text-align: center;
+}
+.art-fallback .af-glyph {
+  font-size: clamp(30px, 9vw, 52px);
+  font-weight: 800;
+  color: var(--rc);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--rc) 55%, transparent);
+  line-height: 1;
+}
+.art-fallback .af-name {
+  font-size: 12px; font-weight: 800; color: var(--text);
+  max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.art-fallback .af-anime {
+  font-size: 10px; font-weight: 600; color: var(--muted);
+  max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

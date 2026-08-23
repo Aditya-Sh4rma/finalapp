@@ -37,13 +37,14 @@ async def get_messages(
 class SendMessageBody(BaseModel):
     text: str | None = None
     card_character_id: int | None = None
+    trade_id: int | None = None
 
 
 @router.post("/conversations/{conv_id}/messages")
 async def send_message(conv_id: str, body: SendMessageBody,
                        tg: TgUser = Depends(get_current_user)):
     return await chat_service.send_message(
-        tg, conv_id, body.text, body.card_character_id
+        tg, conv_id, body.text, body.card_character_id, body.trade_id
     )
 
 

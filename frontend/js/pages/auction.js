@@ -96,7 +96,7 @@ export async function render(container, params, query) {
   function auctionRow(a) {
     const c = a.character || {};
     const row = el('a', { class: 'auc-row', href: `#/auction/${a.id}` });
-    const thumb = el('img', { class: 'auc-thumb', src: c.img_url, loading: 'lazy', style: `--rc:${c.rarity_color}` });
+    const thumb = artImg(c, 'auc-thumb');
 
     const price = a.status === 'active'
       ? (a.current_bid ?? a.starting_bid)

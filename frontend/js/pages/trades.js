@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { navigate } from '../router.js';
-import { el, icon, fmt, toast, confirmDialog, emptyState, timeAgo } from '../ui.js';
+import { el, icon, fmt, toast, confirmDialog, emptyState, timeAgo, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
 
 export async function render(container) {
@@ -132,7 +132,7 @@ export async function render(container) {
       const c = it.character;
       wrap.append(
         el('div', { class: 'titem' },
-          c ? el('img', { src: c.img_url, loading: 'lazy' }) : null,
+          c ? artImg(c, '', 'width:30px;height:38px;border-radius:8px;object-fit:cover') : null,
           el('span', {},
             el('span', {}, c ? c.name : `#${it.character_id}`),
             el('b', { class: 'cyan-text', text: ` ×${it.quantity}` }),

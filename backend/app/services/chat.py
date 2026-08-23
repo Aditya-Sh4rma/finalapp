@@ -42,6 +42,7 @@ def serialize_message(doc: dict) -> dict:
         "sender_id": doc["sender_id"],
         "text": doc.get("text"),
         "card": doc.get("card"),
+        "trade": doc.get("trade"),
         "created_at": iso(doc.get("created_at")),
     }
 
@@ -53,17 +54,40 @@ async def get_or_create_conversation(me_id: int, peer_id: int) -> dict:
     if not peer:
         raise ApiError(404, "USER_NOT_FOUND", "That player has never played")
 
-    key = conv_key(me_id, peer_id)
+    pair = conv_key(me_id, peer_id)
+    key = f"{pair[0]}:{pair[1]}"
     now = utcnow()
-    doc = await conversations.find_one_and_update(
-        {"participants": key},
-        {
-            "$setOnInsert": {"participants": key, "unread": {}, "created_at": now},
-            "$set": {"updated_at": now},
-        },
-        upsert=True,
-        return_document=True,
+
+    # Legacy docs (created before keyed uniqueness) carry no `key`.
+    # Migrate-on-touch so they adopt the deterministic key.
+    legacy = await conversations.find_one_and_update(
+        {"participants": {"$all": pair}, "key": {"$exists": False}},
+        {"$set": {"key": key}},
     )
+
+    try:
+        doc = await conversations.find_one_and_update(
+            {"key": key},
+            {
+                "$setOnInsert": {
+                    "key": key,
+                    "participants": pair,
+                    "unread": {},
+                    "created_at": now,
+                },
+                "$set": {"updated_at": now},
+            },
+            upsert=True,
+            return_document=True,
+        )
+    except Exception:
+        doc = None
+
+    if doc is None:
+        # Lost an insert race against another request for the same pair.
+        doc = await conversations.find_one({"key": key})
+    if doc is None and legacy is not None:
+        doc = await conversations.find_one({"_id": legacy["_id"]})
     # refresh peer cache snapshot
     peer_doc = await users.find_one({"id": peer_id}, {"first_name": 1, "username": 1})
     await conversations.update_one(
@@ -121,7 +145,9 @@ def datetime_from_iso(value: str):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-async def send_message(me, conv_id: str, text: str | None, card_character_id: int | None):
+async def send_message(me, conv_id: str, text: str | None,
+                       card_character_id: int | None = None,
+                       trade_id: int | None = None):
     doc = await _get_conv_if_member(conv_id, me.id)
     text = (text or "").strip()
     card = None
@@ -137,11 +163,24 @@ async def send_message(me, conv_id: str, text: str | None, card_character_id: in
             "img_url": ch.get("img_url"),
             "rarity": ch.get("rarity"),
         }
-    if not text and not card:
+    if not text and not card and not trade_id:
         raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
     if len(text) > settings.CHAT_MAX_MESSAGE_LENGTH:
         raise ApiError(400, "MESSAGE_TOO_LONG",
                        f"Max {settings.CHAT_MAX_MESSAGE_LENGTH} characters")
+
+    trade_snapshot = None
+    if trade_id:
+        from backend.app.db import trades as _trades
+
+        t = await _trades.find_one({"trade_id": int(trade_id)})
+        if not t:
+            raise ApiError(404, "TRADE_NOT_FOUND", "Trade not found")
+        participants = {t["initiator_id"], t["partner_id"]}
+        if me.id not in participants or set(doc["participants"]) != participants:
+            raise ApiError(403, "FORBIDDEN",
+                           "This trade does not belong to this conversation")
+        trade_snapshot = await _trade_snapshot(t)
 
     now = utcnow()
     res = await messages.insert_one({
@@ -149,6 +188,7 @@ async def send_message(me, conv_id: str, text: str | None, card_character_id: in
         "sender_id": me.id,
         "text": text or None,
         "card": card,
+        "trade": trade_snapshot,
         "created_at": now,
     })
     other = [p for p in doc["participants"] if p != me.id][0]
@@ -158,7 +198,11 @@ async def send_message(me, conv_id: str, text: str | None, card_character_id: in
             "$set": {
                 "updated_at": now,
                 "last_message": {
-                    "text": text[:80] if text else ("📄 Character card" if card else ""),
+                    "text": (
+                        text[:80] if text else
+                        ("🤝 Trade offer" if trade_snapshot else
+                         ("📄 Character card" if card else ""))
+                    ),
                     "sender_id": me.id,
                     "created_at": now,
                 },
@@ -189,3 +233,42 @@ async def total_unread(me_id: int) -> int:
     async for c in conversations.find({"participants": me_id}, {"unread": 1}):
         total += (c.get("unread") or {}).get(str(me_id), 0)
     return total
+
+
+async def _trade_snapshot(t: dict) -> dict:
+    from backend.app.db import characters as _chars
+
+    ids = set()
+    for side in ("offered", "requested"):
+        for item in t.get(side) or []:
+            ids.add(item["character_id"])
+    details = {}
+    if ids:
+        async for chd in _chars.find({"id": {"$in": list(ids)}},
+                                     {"id": 1, "name": 1, "img_url": 1,
+                                      "rarity": 1, "event": 1}):
+            details[chd["id"]] = {
+                "character_id": chd["id"],
+                "name": chd.get("name"),
+                "img_url": chd.get("img_url"),
+                "rarity": chd.get("rarity"),
+            }
+
+    def slim(side):
+        return [{
+            "character_id": i["character_id"],
+            "quantity": i["quantity"],
+            "character": details.get(i["character_id"]),
+        } for i in (t.get(side) or [])]
+
+    return {
+        "trade_id": t["trade_id"],
+        "status": t["status"],
+        "initiator_id": t["initiator_id"],
+        "initiator_name": t.get("initiator_name"),
+        "partner_id": t["partner_id"],
+        "offered": slim("offered"),
+        "requested": slim("requested"),
+        "offered_coins": t.get("offered_coins", 0),
+        "requested_coins": t.get("requested_coins", 0),
+    }

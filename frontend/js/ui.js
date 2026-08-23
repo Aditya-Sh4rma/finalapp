@@ -100,16 +100,7 @@ export function rarityBadge(rarityName, rarityEmoji, rarityColor) {
 
 export function charCard(c, { count = null, onClick = null, sub = null } = {}) {
   const card = el('div', { class: 'char-card' });
-  const art = el('div', {
-    class: 'char-art rarity-ring',
-    style: `--rc:${c.rarity_color}`,
-  });
-  const img = el('img', { src: c.img_url, loading: 'lazy', alt: c.name });
-  img.addEventListener('error', () => {
-    art.innerHTML = `<div style="width:100%;height:100%;display:grid;place-items:center;font-size:38px;font-weight:800;color:${c.rarity_color}55">${(c.name || '?')[0]}</div>`;
-  });
-  art.append(img);
-
+  const art = buildCharArt(c);
   if (count !== null && count !== undefined) {
     art.append(el('span', { class: 'count-chip', text: `x${count}` }));
   }
@@ -136,6 +127,84 @@ export function charCard(c, { count = null, onClick = null, sub = null } = {}) {
   card.append(art, info);
   if (onClick) card.addEventListener('click', onClick);
   return card;
+}
+
+/* Standalone artwork element for non-grid surfaces (thumbs, heroes, rows).
+   Same layered fallback: stored URL -> telegra.ph mirror -> placeholder. */
+export function artImg(c, className = '', style = '') {
+  const rc = c?.rarity_color || '#9691AE';
+  const initial = (c?.name || '?').trim()[0] || '?';
+  const mkFallback = () => el('div',
+    { class: `art-fallback ${className}`.trim(), style: `--rc:${rc};${style}` },
+    el('div', { class: 'af-glyph', text: initial }),
+    el('div', { class: 'af-name', text: c?.name || '' }),
+  );
+  if (!c?.img_url) return mkFallback();
+  const img = el('img', {
+    class: className,
+    src: c.img_url,
+    loading: 'lazy',
+    alt: c?.name || '',
+    referrerpolicy: 'no-referrer',
+    style,
+  });
+  let triedMirror = false;
+  img.addEventListener('error', () => {
+    if (!triedMirror && c.img_url.includes('graph.org/file/')) {
+      triedMirror = true;
+      img.src = c.img_url.replace('graph.org', 'telegra.ph');
+      return;
+    }
+    img.replaceWith(mkFallback());
+  });
+  return img;
+}
+
+/* Layered character artwork:
+   1. stored img_url (existing bot source)
+   2. telegra.ph mirror of graph.org paths (legacy Telegraph twin host)
+   3. generated rarity-gradient placeholder (initial letter)
+   No character data is modified; fallbacks are view-only. */
+export function buildCharArt(c, { aspect = null } = {}) {
+  const rc = c.rarity_color || '#9691AE';
+  const style = `--rc:${rc}` + (aspect ? `;aspect-ratio:${aspect}` : '');
+  const art = el('div', { class: 'char-art rarity-ring', style });
+  const initial = (c.name || '?').trim()[0] || '?';
+
+  const fallback = () => {
+    art.innerHTML = '';
+    art.append(el('div', { class: 'art-fallback' },
+      el('div', { class: 'af-glyph', text: initial }),
+      el('div', { class: 'af-name', text: c.name || '' }),
+      el('div', { class: 'af-anime', text: c.anime || '' }),
+    ));
+    return;
+  };
+
+  let triedMirror = false;
+  const img = el('img', {
+    src: c.img_url || '',
+    loading: 'lazy',
+    alt: c.name || '',
+    referrerpolicy: 'no-referrer',
+  });
+  img.addEventListener('error', () => {
+    if (!triedMirror && c.img_url && c.img_url.includes('graph.org/file/')) {
+      triedMirror = true;
+      img.src = c.img_url.replace('graph.org', 'telegra.ph');
+      return;
+    }
+    fallback();
+  });
+
+  if (!c.img_url) fallback();
+  else {
+    img.addEventListener('load', () => {
+      if (!img.naturalWidth) fallback();
+    });
+    art.append(img);
+  }
+  return art;
 }
 
 export function skeletonGrid(n = 6) {

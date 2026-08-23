@@ -65,6 +65,16 @@ ROUTES = [
     (f"#/char/{PUB_CHAR}", f"ID #{PUB_CHAR}"),
 ]
 
+# coins-only trade posted as a chat card (no lock interplay with auctions)
+tr2 = client.post("/trades", json={
+    "partner_id": int(DEV + "9"),
+    "offered": [], "requested": [],
+    "offered_coins": 50, "requested_coins": 75,
+})
+assert tr2.status_code == 200, f"tr2 failed: {tr2.status_code} {tr2.text[:200]}"
+tr2 = tr2.json()
+client.post(f"/chat/conversations/{CONV_ID}/messages", json={"trade_id": tr2["id"]})
+
 failures = []
 passed = 0
 
@@ -93,7 +103,8 @@ with sync_playwright() as p:
                 found = marker.lower() in body.lower()
 
             if crash:
-                failures.append((route, "crash card shown"))
+                failures.append((route, "crash card shown: "
+                                 + body.replace("\n", " ")[:140]))
             elif match_err:
                 failures.append((route, "match.page error in console"))
             elif not found:
@@ -103,6 +114,27 @@ with sync_playwright() as p:
                 print(f"  ✓ {route}")
         except Exception as e:
             failures.append((route, f"exception: {e}"))
+
+    # dedicated image/fallback check on a fresh page (deterministic)
+    img_page = browser.new_page()
+    try:
+        img_page.goto(f"{BASE}/?dev_id={DEV}#/harem", timeout=20000)
+        ok = False
+        for _ in range(24):  # poll up to ~12s
+            ok = img_page.evaluate(
+                "() => { const i=[...document.querySelectorAll('#page .char-art img')];"
+                " return i.some(x=>x.naturalWidth>0 && x.complete) ||"
+                " document.querySelectorAll('#page .art-fallback').length>0; }")
+            if ok:
+                break
+            img_page.wait_for_timeout(500)
+        if ok:
+            passed += 1
+            print("  ✓ images (loaded or graceful rarity fallback)")
+        else:
+            failures.append(("#/harem images", "neither images nor fallbacks rendered"))
+    finally:
+        img_page.close()
 
     browser.close()
 

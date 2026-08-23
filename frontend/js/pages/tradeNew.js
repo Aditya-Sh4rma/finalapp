@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, toast, emptyState, avatarEl, openSheet } from '../ui.js';
+import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt } from '../ui.js';
 import { haptic } from '../tg.js';
 
 export async function render(container) {
@@ -132,7 +132,7 @@ export async function render(container) {
   function slotRow(p, onRemove) {
     const c = p.character;
     return el('div', { class: 'pick-slot' },
-      c ? el('img', { src: c.img_url }) : null,
+      c ? artImg(c) : null,
       el('span', { class: 'grow', html: `${c ? c.name : '#' + p.character_id} <b class="cyan-text">×${p.quantity}</b>` }),
       el('span', { class: 'muted fs-11', text: '#' + p.character_id }),
       el('span', { class: 'rm', onclick: onRemove }, icon('x')),
@@ -171,11 +171,10 @@ export async function render(container) {
         const extraOwned = (excludeList || [])
           .filter((p) => p.character_id === c.id)
           .reduce((s, p) => s + p.quantity, 0);
+        const art = buildCharArt(c);
+        art.append(el('span', { class: 'count-chip', text: `x${Math.max(0, c.available - extraOwned)}` }));
         grid.append(el('div', { class: 'char-card', onclick: () => { ov.close(); onPick({ ...c, available: Math.max(0, c.available - extraOwned) }); } },
-          el('div', { class: 'char-art rarity-ring', style: `--rc:${c.rarity_color}` },
-            el('img', { src: c.img_url, loading: 'lazy' }),
-            el('span', { class: 'count-chip', text: `x${Math.max(0, c.available - extraOwned)}` }),
-          ),
+          art,
           el('div', { class: 'char-info' },
             el('div', { class: 'char-name', text: c.name }),
             el('div', { class: 'char-sub' },

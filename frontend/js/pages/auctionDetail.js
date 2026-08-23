@@ -3,7 +3,7 @@ import { store } from '../store.js';
 import { navigate, onCleanup } from '../router.js';
 import {
   el, icon, fmt, toast, confirmDialog, rarityBadge,
-  cdTimer, coinDot, avatarEl,
+  cdTimer, coinDot, avatarEl, artImg,
 } from '../ui.js';
 import { haptic } from '../tg.js';
 
@@ -38,7 +38,7 @@ export async function render(container, params) {
     el('div', { style: 'position:relative' },
       el('button', { class: 'back-btn', onclick: () => history.back() }, icon('back')),
       el('div', { class: 'char-hero', style: 'aspect-ratio:16/12' },
-        el('img', { src: c.img_url, alt: c.name }),
+        artImg(c),
         el('div', { class: 'hero-fade' }),
         el('div', { class: 'hero-body' },
           el('h1', { text: c.name, style: 'font-size:20px' }),

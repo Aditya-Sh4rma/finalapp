@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { navigate } from '../router.js';
-import { el, icon, fmt, toast, confirmDialog, emptyState } from '../ui.js';
+import { el, icon, fmt, toast, confirmDialog, emptyState, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
 
 export async function render(container, params, query) {
@@ -53,8 +53,7 @@ export async function render(container, params, query) {
       },
         (() => {
           const art = el('div', { class: 'art' });
-          const img = el('img', { src: c.img_url, loading: 'lazy' });
-          art.append(img);
+          art.append(artImg(c));
           art.append(el('span', {
             class: 'count-chip',
             style: 'position:absolute;bottom:8px;right:8px;top:auto',

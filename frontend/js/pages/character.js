@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, toast, confirmDialog, openSheet, rarityBadge } from '../ui.js';
+import { el, icon, fmt, toast, confirmDialog, openSheet, rarityBadge, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
 
 export async function render(container, params) {
@@ -31,7 +31,7 @@ export async function render(container, params) {
   /* Hero */
   const hero = el('div', { class: 'char-hero' },
     el('button', { class: 'back-btn', onclick: () => history.back() }, icon('back')),
-    el('img', { src: c.img_url, alt: c.name }),
+    artImg(c),
     el('div', { class: 'hero-fade' }),
     el('div', { class: 'hero-body' },
       el('h1', { text: c.name }),
@@ -136,7 +136,7 @@ function renderPublicView(container, c) {
   container.append(
     el('button', { class: 'btn btn-ghost btn-sm mb-12', onclick: () => history.back() }, icon('back'), 'Back'),
     el('div', { class: 'char-hero' },
-      el('img', { src: c.img_url, alt: c.name }),
+      artImg(c),
       el('div', { class: 'hero-fade' }),
       el('div', { class: 'hero-body' },
         el('h1', { text: c.name }),

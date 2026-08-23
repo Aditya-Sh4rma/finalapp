@@ -80,9 +80,14 @@ async def ensure_indexes():
     await trades.create_index([("initiator_id", 1), ("status", 1)])
     await trades.create_index([("partner_id", 1), ("status", 1)])
 
-    await conversations.create_index(
-        [("participants", 1)], unique=True, name="uniq_participants"
-    )
+    # NOTE: a unique index on the raw array would index EACH participant
+    # separately (multikey), breaking every user's second conversation.
+    # Uniqueness is enforced on the deterministic "lo:hi" key instead.
+    try:
+        conversations.drop_index("uniq_participants")
+    except Exception:
+        pass  # never existed or already dropped
+    await conversations.create_index([("key", 1)], unique=True, sparse=True)
     await conversations.create_index([("updated_at", -1)])
 
     await messages.create_index([("conversation_id", 1), ("created_at", 1)])

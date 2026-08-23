@@ -11,6 +11,13 @@ from backend.app.utils import ApiError
 router = APIRouter(tags=["me"])
 
 
+@router.get("/meta")
+async def meta(tg: TgUser = Depends(get_current_user)):
+    from backend.app.config import settings as s
+
+    return {"chat_max_message_length": s.CHAT_MAX_MESSAGE_LENGTH}
+
+
 @router.get("/me")
 async def me(tg: TgUser = Depends(get_current_user)):
     profile = await users_service.get_profile(tg)

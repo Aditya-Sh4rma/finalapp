@@ -386,6 +386,56 @@ def main():
     me2 = u2.get("/me").json()
     check("unread_chats aggregated", me2["unread_chats"] == 0)
 
+    print("\n== trade cards inside chat ==")
+    # u1 creates a real trade offer to u2, then posts it into their conversation
+    tc2 = None
+    for _ in range(6):
+        harem = u1.get("/harem").json()["items"]
+        tc2 = next((c for c in harem if c["available"] > 0), None)
+        if tc2:
+            break
+        u1.post("/spin")
+    tr = u1.post("/trades", json={
+        "partner_id": int(U2),
+        "offered": [{"character_id": tc2["id"], "quantity": 1}],
+        "requested": [],
+        "offered_coins": 100,
+        "requested_coins": 150,
+    })
+    check("trade for chat created", tr.status_code == 200, tr.text)
+    trade_n = tr.json()["id"]
+
+    r = u1.post(f"/chat/conversations/{conv_id}/messages",
+                json={"text": "check this out", "trade_id": trade_n})
+    check("trade message sent", r.status_code == 200, r.text)
+    tmsg = r.json()
+    check("message carries trade snapshot",
+          tmsg.get("trade", {}).get("trade_id") == trade_n
+          and tmsg["trade"]["offered"][0]["character"]["name"] is not None)
+
+    msgs_u2 = u2.get(f"/chat/conversations/{conv_id}/messages").json()["items"]
+    got = next((m for m in msgs_u2 if m.get("trade")), None)
+    check("recipient receives trade card",
+          got is not None and got["trade"]["trade_id"] == trade_n)
+
+    u3c = client(U3_ID)
+    u3c.get("/me")
+    r = u3c.post("/chat/conversations", json={"peer_id": int(U1)})
+    other_conv = r.json()["id"]
+    r = u3c.post(f"/chat/conversations/{other_conv}/messages",
+                 json={"trade_id": trade_n})
+    check("outsider cannot attach foreign trade", r.status_code == 403,
+          f"{r.status_code} {r.text[:80]}")
+
+    r = u1.post(f"/chat/conversations/{conv_id}/messages",
+                json={"trade_id": 999999})
+    check("unknown trade rejected", r.status_code == 404)
+
+    print("\n== meta endpoint ==")
+    r = u1.get("/meta")
+    check("chat_max_message_length exposed", r.status_code == 200
+          and r.json().get("chat_max_message_length", 0) >= 500)
+
     print("\n== leaderboard ==")
     r = u1.get("/leaderboard", params={"category": "coins"})
     check("richest board", r.status_code == 200 and r.json()["entries"],
