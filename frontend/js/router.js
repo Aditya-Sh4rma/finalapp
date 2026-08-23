@@ -6,11 +6,18 @@ let cleanupFns = [];
 
 export function registerRoutes(defs) {
   defs.forEach(({ pattern, page }) => {
+    // Accept either a bare render function or a page module exporting render().
+    const fn = typeof page === 'function' ? page : page && page.render;
+    if (typeof fn !== 'function') {
+      throw new Error(
+        `Route "${pattern}": page must be a function or export render()`
+      );
+    }
     const keys = [];
     const rx = new RegExp(
       '^' + pattern.replace(/:[^/]+/g, (m) => { keys.push(m.slice(1)); return '([^/]+)'; }) + '$'
     );
-    routes.push({ rx, keys, page });
+    routes.push({ rx, keys, page: fn });
   });
 }
 

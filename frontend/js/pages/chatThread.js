@@ -136,10 +136,11 @@ export async function render(container, params) {
     requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight; });
   }
 
-  scroll.append(el('div', { class: 'skeleton', style: 'height:40px;width:60%;border-radius:14px' }));
+  const skel = el('div', { class: 'skeleton', style: 'height:40px;width:60%;border-radius:14px' });
+  scroll.append(skel);
   await load(true);
-  scroll.innerHTML = '';
-  await load(false).then(() => scrollToBottom());
+  skel.remove();
+  scrollToBottom();
   pollIv = setInterval(() => load(false), 2500);
 }
 
