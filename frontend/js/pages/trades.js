@@ -36,6 +36,11 @@ export async function render(container) {
   const list = el('div', { class: 'col', style: 'gap:12px' });
   container.append(list);
 
+  const fab = el('button', { class: 'fab', title: 'New trade' }, icon('plus'));
+  fab.addEventListener('click', () => { haptic(); navigate('/trades/new'); });
+  container.append(fab);
+  import('../router.js').then(({ onCleanup }) => onCleanup(() => fab.remove()));
+
   async function load() {
     list.innerHTML = '';
     list.append(el('div', { class: 'skeleton', style: 'height:170px;border-radius:18px' }));

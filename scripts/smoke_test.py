@@ -14,6 +14,10 @@ import time
 
 import httpx
 
+import sys as _sys, os as _os
+_sys.path.insert(0, _os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from backend.app.config import settings  # noqa: E402
+
 BASE = os.environ.get("SMOKE_BASE", "http://127.0.0.1:8000/api/v1")
 
 # SAFETY: this suite mutates data — it must only ever run against the
@@ -435,6 +439,117 @@ def main():
     r = u1.get("/meta")
     check("chat_max_message_length exposed", r.status_code == 200
           and r.json().get("chat_max_message_length", 0) >= 500)
+
+    print("\n== global community chat ==")
+    g1 = client(U1); g2 = client(U2)
+    before_u2 = g2.get("/me").json().get("unread_global", 0)
+
+    r = g1.post("/chat/global", json={"text": "<img src=x onerror=pwned()> gm everyone"})
+    check("global send ok", r.status_code == 200, r.text[:120])
+    gm = r.json()
+    check("identity from verified session",
+          gm["user_id"] == int(U1) and gm["name"] == f"DevUser{U1}")
+    check("server clamps/keeps text", gm["text"].endswith("gm everyone"))
+
+    lst = g2.get("/chat/global").json()["items"]
+    check("other user sees history", any(m["id"] == gm["id"] for m in lst))
+
+    me_u2 = g2.get("/me").json()
+    check("unread_global counted for others",
+          me_u2.get("unread_global", 0) >= 1)
+
+    rd = g2.post("/chat/global/read")
+    check("mark read zeroes watermark view", rd.status_code == 200
+          and g2.get("/me").json().get("unread_global", 0) == 0)
+
+    long = "x" * 2500
+    r = g1.post("/chat/global", json={"text": long})
+    check("over-length rejected", r.status_code == 400 and "MESSAGE_TOO_LONG" in r.text)
+
+    r = g1.post("/chat/global", json={"text": ""})
+    check("empty rejected", r.status_code == 400)
+
+    import time as _t
+    _t.sleep(1.1)
+    r = g1.post("/chat/global", json={"text": "second msg after cooldown"})
+    check("send works after cooldown", r.status_code == 200)
+    r = g1.post("/chat/global", json={"text": "flood"})
+    check("flood guard engages", r.status_code == 429, str(r.status_code))
+
+    # expired trade -> notification + refunds (scheduler-driven)
+    print("\n== trade expiry notification ==")
+    tc3 = None
+    for _ in range(6):
+        hh = u1.get("/harem").json()["items"]
+        tc3 = next((c for c in hh if c["available"] > 0), None)
+        if tc3: break
+        u1.post("/spin")
+    tr_e = u1.post("/trades", json={
+        "partner_id": int(U2),
+        "offered": [{"character_id": tc3["id"], "quantity": 1}],
+        "requested": [], "offered_coins": 10, "requested_coins": 0,
+    })
+    if tr_e.status_code != 200:
+        # fallback: coins-only trade (both sides must be non-empty by design)
+        tr_e = u1.post("/trades", json={
+            "partner_id": int(U2),
+            "offered": [], "requested": [],
+            "offered_coins": 10, "requested_coins": 5,
+        })
+    assert tr_e.status_code == 200, f"expiry trade setup failed: {tr_e.text[:150]}"
+    tr_e = tr_e.json()
+
+    async def _expire():
+        from motor.motor_asyncio import AsyncIOMotorClient
+        cc = AsyncIOMotorClient(os.environ["MONGO_URL"], tz_aware=True)
+        await cc[os.environ["TEST_DB"]]["trades"].update_one(
+            {"trade_id": tr_e["id"]},
+            {"$set": {"expires_at": __import__("datetime").datetime
+                                  .now(__import__("datetime").timezone.utc)
+                                  - __import__("datetime").timedelta(minutes=5)}})
+        cc.close()
+    asyncio.run(_expire())
+    bal_pre = u1.get("/me").json()["coins"]
+    deadline = time.time() + 15
+    seen_expired = False
+    while time.time() < deadline:
+        box = u1.get("/trades", params={"box": "outgoing"}).json()["items"]
+        row = next((t for t in box if t["id"] == tr_e["id"]), None)
+        if row and row["status"] == "expired":
+            seen_expired = True
+            break
+        time.sleep(1)
+    check("pending trade auto-expired by scheduler", seen_expired)
+
+    ntf = u1.get("/notifications").json()["items"]
+    check("expiry notification delivered",
+          any(n["type"] in ("trade_cancelled",) or "expired" in (n["title"]+n["body"]).lower()
+              for n in ntf if n["data"].get("trade_id") == tr_e["id"]))
+    check("escrow refunded on expiry", u1.get("/me").json()["coins"] == bal_pre + 10,
+          f"{u1.get('/me').json()['coins']} vs {bal_pre}+10")
+
+    print("\n== avatars (real Telegram profile photo proxy) ==")
+    me_u1 = g1.get("/me").json()
+    tok = me_u1.get("avatar_token")
+    check("avatar token issued on /me", bool(tok))
+
+    r = g1.get(f"/users/{U1}/avatar", params={"t": tok})
+    check("avatar endpoint answers with image or clean 404",
+          r.status_code in (200, 404), f"status={r.status_code}")
+    if r.status_code == 200:
+        check("served content is an image",
+              r.headers.get("content-type", "").startswith("image"))
+        check("no token leakage in body/url",
+              settings.BOT_TOKEN[:12] not in r.text[:2000] and
+              settings.BOT_TOKEN[:12] not in str(r.url))
+
+    # token gate: absent/forged token must not leak anything
+    r0 = g1.get(f"/users/{U1}/avatar")
+    check("avatar without token rejected", r0.status_code in (401, 403, 404))
+    rf = g2.get(f"/users/{U1}/avatar", params={"t": "forged"})
+    check("forged token rejected", rf.status_code in (401, 403, 404))
+    check("no token substring on rejected responses too",
+          settings.BOT_TOKEN[:12] not in str(rf.url))
 
     print("\n== leaderboard ==")
     r = u1.get("/leaderboard", params={"category": "coins"})

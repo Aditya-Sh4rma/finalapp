@@ -61,6 +61,7 @@ async def get_profile(tg_user, include_value: bool = True) -> dict:
     out["photo_url"] = tg_user.photo_url
 
     from backend.app.db import notifications, conversations
+    from backend.app.services.global_chat import unread_count as gc_unread
 
     unread_notifs = await notifications.count_documents(
         {"user_id": tg_user.id, "read": {"$ne": True}}
@@ -70,13 +71,17 @@ async def get_profile(tg_user, include_value: bool = True) -> dict:
         unread_chats += (conv.get("unread") or {}).get(str(tg_user.id), 0)
     out["unread_notifications"] = unread_notifs
     out["unread_chats"] = unread_chats
+    try:
+        out["unread_global"] = await gc_unread(tg_user.id)
+    except Exception:
+        out["unread_global"] = 0
 
     if include_value:
         out["collection_value"] = await compute_collection_value(doc)
 
     out.pop("characters", None)
     out.pop("_id", None)
-    return out
+    return attach_avatar_token(out)
 
 
 async def compute_collection_value(user_doc: dict) -> int:
@@ -141,6 +146,14 @@ async def search_users(q: str, limit: int = 10) -> list[dict]:
             "first_name": u.get("first_name"),
         })
     return rows
+
+
+def attach_avatar_token(profile: dict) -> dict:
+    """Daily HMAC token so <img> tags can fetch avatars without leaking the bot token."""
+    from backend.app.routers.avatars import avatar_token_for
+
+    profile["avatar_token"] = avatar_token_for(profile["id"])
+    return profile
 
 
 def display_name(doc: dict | None, fallback="Unknown") -> str:

@@ -10,6 +10,12 @@ from backend.app.services.coins import rarity_display, sell_value
 def serialize_character(doc: dict) -> dict:
     if not doc:
         return None
+    img = doc.get("img_url") or ""
+    # View-layer hardening only: never mutate stored data. Upgrade plaintext
+    # http so WebView mixed-content policies can't block it; pass through
+    # every other URL byte-for-byte.
+    if img.startswith("http://"):
+        img = "https://" + img[len("http://"):]
     return {
         "id": doc["id"],
         "name": doc.get("name", "Unknown"),
@@ -18,7 +24,7 @@ def serialize_character(doc: dict) -> dict:
         "rarity_name": RARITY_MAP.get(doc.get("rarity"), {}).get("name", "Unknown"),
         "rarity_emoji": RARITY_MAP.get(doc.get("rarity"), {}).get("emoji", ""),
         "rarity_color": RARITY_COLORS.get(doc.get("rarity"), "#9691AE"),
-        "img_url": doc.get("img_url", ""),
+        "img_url": img,
         "event": doc.get("event"),
         "value": sell_value(doc.get("rarity", 1), bool(doc.get("event"))),
     }

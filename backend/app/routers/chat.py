@@ -52,3 +52,36 @@ async def send_message(conv_id: str, body: SendMessageBody,
 async def mark_read(conv_id: str, tg: TgUser = Depends(get_current_user)):
     await chat_service.mark_read(tg, conv_id)
     return {"ok": True}
+
+
+# ---------- Global community chat ----------
+
+class GlobalSendBody(BaseModel):
+    text: str | None = None
+
+
+@router.get("/global")
+async def global_messages(
+    after: str | None = Query(None),
+    before: str | None = Query(None),
+    limit: int = Query(50, le=100),
+    tg: TgUser = Depends(get_current_user),
+):
+    from backend.app.services import global_chat
+
+    return {"items": await global_chat.list_global(after, before, limit)}
+
+
+@router.post("/global")
+async def send_global(body: GlobalSendBody, tg: TgUser = Depends(get_current_user)):
+    from backend.app.services import global_chat
+
+    return await global_chat.send_global(tg, body.text)
+
+
+@router.post("/global/read")
+async def global_read(tg: TgUser = Depends(get_current_user)):
+    from backend.app.services import global_chat
+
+    unread = await global_chat.mark_read(tg)
+    return {"ok": True, "unread": unread}

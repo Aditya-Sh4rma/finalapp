@@ -14,8 +14,7 @@ import * as auctionDetail from './pages/auctionDetail.js';
 import * as createAuction from './pages/createAuction.js';
 import * as trades from './pages/trades.js';
 import * as tradeNew from './pages/tradeNew.js';
-import * as chatList from './pages/chatList.js';
-import * as chatThread from './pages/chatThread.js';
+import * as globalChat from './pages/globalChat.js';
 import * as notifications from './pages/notifications.js';
 import * as profile from './pages/profile.js';
 import * as leaderboard from './pages/leaderboard.js';
@@ -50,8 +49,12 @@ function renderTopbar() {
     onclick: () => { haptic(); navigate('/notifications'); },
   }, icon('bell'));
 
-  if (store.me?.unread_chats) {
-    chatBtn.append(el('span', { class: 'badge-dot', text: String(store.me.unread_chats) }));
+  const chatUnread = (store.me?.unread_global || 0) + (store.me?.unread_chats || 0);
+  if (chatUnread) {
+    chatBtn.append(el('span', {
+      class: 'badge-dot',
+      text: chatUnread > 99 ? '99+' : String(chatUnread),
+    }));
   }
   if (store.me?.unread_notifications) {
     bellBtn.append(el('span', {
@@ -102,9 +105,8 @@ async function bootstrap() {
     { pattern: '/auction/:id', page: auctionDetail },
     { pattern: '/create-auction', page: createAuction },
     { pattern: '/trades', page: trades },
-    { pattern: '/trade/new', page: tradeNew },
-    { pattern: '/chat', page: chatList },
-    { pattern: '/chat/:convId', page: chatThread },
+    { pattern: '/trades/new', page: tradeNew },
+    { pattern: '/chat', page: globalChat },
     { pattern: '/notifications', page: notifications },
     { pattern: '/profile', page: profile },
     { pattern: '/leaderboard', page: leaderboard },

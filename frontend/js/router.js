@@ -26,13 +26,32 @@ export function navigate(hash) {
 }
 
 function parseHash() {
-  let h = location.hash || '#/';
-  h = h.slice(1);
+  let raw = location.hash || '';
+
+  // Telegram Mini Apps inject their launch parameters into the URL FRAGMENT
+  // on first open:  #tgWebAppData=...&tgWebAppThemeParams=...&tgWebAppPlatform=...
+  // Those are not routes. If the fragment holds only tg* params (or is empty),
+  // resolve to Home and normalize the address bar so refresh works.
+  const TG_KEY = /(?:^|#|&|\/|\?|%(?:23|3f))tg[A-Z][A-Za-z]*=/i;
+  if (!raw || (TG_KEY.test(raw) && !raw.startsWith('#/'))) {
+    try {
+      history.replaceState(null, '', location.pathname + location.search + '#/');
+    } catch (_) {}
+    return { path: '/', query: {} };
+  }
+
+  return parseHashFrom(raw);
+}
+
+function parseHashFrom(raw) {
+  let h = raw.slice(1); // drop leading '#'
   const qIdx = h.indexOf('?');
   let query = {};
   if (qIdx >= 0) {
     const qs = new URLSearchParams(h.slice(qIdx + 1));
-    for (const [k, v] of qs.entries()) query[k] = v;
+    for (const [k, v] of qs.entries()) {
+      if (!/^tg[A-Z]/.test(k)) query[k] = v; // never treat Telegram params as app state
+    }
     h = h.slice(0, qIdx);
   }
   return { path: h || '/', query };

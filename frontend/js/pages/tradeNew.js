@@ -4,7 +4,7 @@ import { navigate, onCleanup } from '../router.js';
 import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt } from '../ui.js';
 import { haptic } from '../tg.js';
 
-export async function render(container) {
+export async function render(container, params, query = {}) {
   let picked = null; // selected offered char entries [{character_id, quantity, character}]
   let wanted = null;
   let offeredCoins = 0;
@@ -18,6 +18,7 @@ export async function render(container) {
   );
 
   /* Partner */
+  let prefilled = false;
   const partnerBox = el('div', { class: 'card card-2 row', style: 'padding:13px' },
     el('span', { class: 'muted fs-13 grow fw-700', text: 'Who do you want to trade with?' }),
   );
@@ -79,6 +80,24 @@ export async function render(container) {
       }
     }, 300);
   });
+
+  if (query.to && !prefilled) {
+    prefilled = true;
+    api.get('/users/search', { q: query.to }).then((res) => {
+      const u = res.items[0];
+      if (!u) return;
+      partner = u;
+      partnerBox.innerHTML = '';
+      partnerBox.append(
+        avatarEl(u.first_name || u.username),
+        el('div', { class: 'grow' },
+          el('b', { class: 'fs-14', text: u.first_name || u.username }),
+          el('p', { class: 'muted fs-11', text: u.username ? '@' + u.username : `ID ${u.id}` }),
+        ),
+        el('span', { class: 'success-text fw-800 fs-12', text: '✓ target set' }),
+      );
+    }).catch(() => {});
+  }
 
   container.append(partnerBox, searchWrap, results);
 

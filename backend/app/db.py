@@ -44,6 +44,7 @@ character_locks = LazyCollection("character_locks")
 trades = LazyCollection("trades")
 conversations = LazyCollection("conversations")
 messages = LazyCollection("messages")
+global_messages = LazyCollection("global_messages")
 notifications = LazyCollection("notifications")
 coin_transactions = LazyCollection("coin_transactions")
 
@@ -91,6 +92,9 @@ async def ensure_indexes():
     await conversations.create_index([("updated_at", -1)])
 
     await messages.create_index([("conversation_id", 1), ("created_at", 1)])
+
+    await global_messages.create_index([("created_at", -1)])
+    await global_messages.create_index([("user_id", 1), ("created_at", -1)])
 
     await notifications.create_index([("user_id", 1), ("created_at", -1)])
     await notifications.create_index([("user_id", 1), ("read", 1)])

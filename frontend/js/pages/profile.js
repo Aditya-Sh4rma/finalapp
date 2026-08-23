@@ -25,7 +25,21 @@ export async function render(container) {
   /* Head */
   container.append(
     el('div', { class: 'profile-head' },
-      avatarEl(me.first_name || me.username || '?', me.photo_url || null, 92),
+      (() => {
+        if (me.avatar_token) {
+          const img = el('img', {
+            class: 'profile-av',
+            src: `/api/v1/users/${me.id}/avatar?t=${me.avatar_token}`,
+            alt: '', referrerpolicy: 'no-referrer',
+          });
+          img.addEventListener('error', () => {
+            const fb = avatarEl(me.first_name || me.username || '?', null, 92);
+            img.replaceWith(fb);
+          });
+          return img;
+        }
+        return avatarEl(me.first_name || me.username || '?', null, 92);
+      })(),
       el('h1', { text: me.first_name || me.username || 'Player' }),
       me.username ? el('span', { class: 'uname', text: '@' + me.username }) : null,
       el('button', {

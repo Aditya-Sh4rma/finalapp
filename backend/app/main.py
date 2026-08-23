@@ -39,6 +39,7 @@ app = FastAPI(title=settings.APP_NAME, lifespan=lifespan, docs_url=None, redoc_u
 
 from backend.app.routers import (  # noqa: E402
     auctions,
+    avatars,
     chat,
     characters,
     harem,
@@ -52,6 +53,7 @@ from backend.app.routers import (  # noqa: E402
 PREFIX = settings.API_PREFIX
 for router in (
     me.router,
+    avatars.router,
     characters.router,
     harem.router,
     spin.router,
