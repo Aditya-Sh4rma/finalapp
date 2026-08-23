@@ -1,0 +1,77 @@
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.app.config import settings
+from backend.app.utils import ApiError
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    from backend.app.db import connect, close
+    from backend.app.tasks.scheduler import start_scheduler
+
+    await connect()
+    task = start_scheduler()
+    logger.info("%s started", settings.APP_NAME)
+    yield
+    task.cancel()
+    await close()
+    logger.info("shutdown complete")
+
+
+app = FastAPI(title=settings.APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None)
+
+from backend.app.routers import (  # noqa: E402
+    auctions,
+    chat,
+    characters,
+    harem,
+    leaderboard,
+    me,
+    notifications,
+    spin,
+    trades,
+)
+
+PREFIX = settings.API_PREFIX
+for router in (
+    me.router,
+    characters.router,
+    harem.router,
+    spin.router,
+    auctions.router,
+    trades.router,
+    chat.router,
+    notifications.router,
+    leaderboard.router,
+):
+    app.include_router(router, prefix=PREFIX)
+
+
+@app.exception_handler(ApiError)
+async def api_error_handler(request: Request, exc: ApiError):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "code": exc.code},
+    )
+
+
+@app.get(f"{PREFIX}/healthz")
+async def healthz():
+    return {"ok": True}
+
+
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
+if FRONTEND_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

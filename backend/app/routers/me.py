@@ -1,0 +1,52 @@
+import math
+
+from fastapi import APIRouter, Depends, Query
+
+from backend.app.auth import TgUser, get_current_user
+from backend.app.routers.common import page_params
+from backend.app.services import coins, users as users_service
+from backend.app.services.harem import character_detail_for_user
+from backend.app.utils import ApiError
+
+router = APIRouter(tags=["me"])
+
+
+@router.get("/me")
+async def me(tg: TgUser = Depends(get_current_user)):
+    profile = await users_service.get_profile(tg)
+    return profile
+
+
+@router.get("/me/collection-value")
+async def collection_value(tg: TgUser = Depends(get_current_user)):
+    doc = await users_service.ensure_user(tg)
+    value = await users_service.compute_collection_value(doc)
+    return {"value": value}
+
+
+@router.get("/me/transactions")
+async def my_transactions(
+    page: int = Query(1), limit: int = Query(20),
+    type: str | None = Query(None),
+    tg: TgUser = Depends(get_current_user),
+):
+    page, limit = page_params(page, limit)
+    return await coins.list_transactions(tg.id, page, limit, type)
+
+
+@router.post("/harem/{character_id}/favorite")
+async def toggle_favorite(character_id: int, tg: TgUser = Depends(get_current_user)):
+    detail = await character_detail_for_user(tg.id, character_id)
+    if not detail:
+        raise ApiError(404, "CHARACTER_NOT_FOUND", "Character does not exist")
+    favorited = await users_service.toggle_favorite(tg.id, character_id)
+    return {"favorited": favorited}
+
+
+@router.get("/users/search")
+async def user_search(
+    q: str = Query(..., min_length=2),
+    tg: TgUser = Depends(get_current_user),
+):
+    rows = await users_service.search_users(q, limit=10)
+    return {"items": [r for r in rows if r["id"] != tg.id]}

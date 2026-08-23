@@ -1,0 +1,284 @@
+export function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') node.className = v;
+    else if (k === 'html') node.innerHTML = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k.startsWith('on') && typeof v === 'function') {
+      node.addEventListener(k.slice(2).toLowerCase(), v);
+    } else if (v !== undefined && v !== null && v !== false) {
+      node.setAttribute(k, v === true ? '' : v);
+    }
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+
+/* ---------- Icons (stroke style) ---------- */
+const I = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
+  crown: '<path d="M3 8l4.5 3L12 4l4.5 7L21 8l-1.5 11h-15z"/><path d="M5 19h14"/>',
+  zap: '<path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/>',
+  gavel: '<path d="M14 4l6 6"/><path d="M11 7l6 6"/><path d="M13 5 5.5 12.5a2.1 2.1 0 0 0 3 3L16 8"/><path d="M3 21h9"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>',
+  chat: '<path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 21l1.6-4.2A8.5 8.5 0 1 1 21 12z"/>',
+  bell: '<path d="M18 9a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  heart: '<path d="M12 21C7 16.6 3 13.3 3 9.3 3 6.4 5.2 4 8 4c1.6 0 3 .8 4 2 1-1.2 2.4-2 4-2 2.8 0 5 2.4 5 5.3 0 4-4 7.3-9 11.7z"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06A2 2 0 1 1 7.08 4.2l.06.06a1.7 1.7 0 0 0 1.87.34h.08a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.09a1.7 1.7 0 0 0 1.86-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>',
+  trophy: '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4"/><path d="M17 6h3a2 2 0 0 1-2 4"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+  tag: '<path d="M12 2H2v10l9.3 9.3a2 2 0 0 0 2.8 0l7.2-7.2a2 2 0 0 0 0-2.8z"/><circle cx="7" cy="7" r="1.2"/>',
+  swap: '<path d="M17 3l4 4-4 4"/><path d="M21 7H8"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h13"/>',
+  gift: '<rect x="3" y="8" width="18" height="4"/><path d="M12 8v13"/><path d="M19 12v9H5v-9"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L7 20"/>',
+  coins: '<circle cx="9" cy="9" r="6"/><path d="M14.5 5.3A6 6 0 1 1 8.3 14.5"/>',
+  fire: '<path d="M12 22c4.4 0 7-2.8 7-6.7 0-3.3-2-5.6-3.5-7.3C14 6.3 13 4.5 13 2c-3 2-4.2 4.6-4.2 6.9 0 1.2.3 2.2.7 3-1.5-.4-2.4-1.7-2.7-3C5.6 10.4 5 12.3 5 14.3 5 19.2 7.6 22 12 22z"/>',
+};
+
+export function icon(name, cls = '') {
+  const span = el('span', { class: `ic ${cls}`, style: 'display:inline-flex;line-height:0' });
+  span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[name] || ''}</svg>`;
+  return span;
+}
+
+/* ---------- Formatting ---------- */
+export function fmt(n) {
+  if (n === null || n === undefined) return '—';
+  return Number(n).toLocaleString('en-US');
+}
+
+export function timeAgo(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  const s = Math.floor((Date.now() - d.getTime()) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 604800) return `${Math.floor(s / 86400)}d ago`;
+  return d.toLocaleDateString();
+}
+
+export function fmtTime(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+export function countdownParts(msLeft) {
+  const t = Math.max(0, Math.floor(msLeft / 1000));
+  return {
+    d: Math.floor(t / 86400),
+    h: Math.floor((t % 86400) / 3600),
+    m: Math.floor((t % 3600) / 60),
+    s: t % 60,
+    done: t <= 0,
+  };
+}
+
+/* ---------- Reusable components ---------- */
+export function coinIcon(size = 18) {
+  return el('span', { class: 'coin-dot', style: `width:${size}px;height:${size}px;display:inline-block;border-radius:50%;background:radial-gradient(circle at 32% 30%,#FFE7A8,#F5B93E 70%);box-shadow:inset 0 -1px 2px rgba(120,60,0,.35);flex-shrink:0` });
+}
+
+export function rarityBadge(rarityName, rarityEmoji, rarityColor) {
+  return el('span', {
+    class: 'rarity-badge',
+    style: `--rc:${rarityColor}`,
+    text: `${rarityEmoji} ${rarityName}`,
+  });
+}
+
+export function charCard(c, { count = null, onClick = null, sub = null } = {}) {
+  const card = el('div', { class: 'char-card' });
+  const art = el('div', {
+    class: 'char-art rarity-ring',
+    style: `--rc:${c.rarity_color}`,
+  });
+  const img = el('img', { src: c.img_url, loading: 'lazy', alt: c.name });
+  img.addEventListener('error', () => {
+    art.innerHTML = `<div style="width:100%;height:100%;display:grid;place-items:center;font-size:38px;font-weight:800;color:${c.rarity_color}55">${(c.name || '?')[0]}</div>`;
+  });
+  art.append(img);
+
+  if (count !== null && count !== undefined) {
+    art.append(el('span', { class: 'count-chip', text: `x${count}` }));
+  }
+  if (sub) {
+    art.append(el('span', {
+      class: 'count-chip',
+      style: 'left:8px;right:auto;top:8px;background:' + sub.color,
+      text: sub.text,
+    }));
+  }
+
+  const info = el('div', { class: 'char-info' },
+    el('div', { class: 'char-name', title: c.name, text: c.name }),
+    el('div', { class: 'char-sub' },
+      el('span', { text: `ID #${c.id}` }),
+      el('span', { text: `${c.rarity_emoji} ${c.rarity_name}` }),
+    ),
+    el('div', { class: 'char-sub' },
+      el('span', { class: 'char-anime', text: c.anime || '' }),
+      c.value ? el('span', { class: 'gold fw-700', text: `≈${fmt(c.value)}` }) : null,
+    ),
+  );
+
+  card.append(art, info);
+  if (onClick) card.addEventListener('click', onClick);
+  return card;
+}
+
+export function skeletonGrid(n = 6) {
+  const grid = el('div', { class: 'skel-grid' });
+  for (let i = 0; i < n; i++) {
+    grid.append(el('div', { class: 'skel-card' },
+      el('div', { class: 'skeleton skel-img' }),
+      el('div', { class: 'skeleton skel-line' }),
+      el('div', { class: 'skeleton skel-line', style: 'width:60%' }),
+    ));
+  }
+  return grid;
+}
+
+export function emptyState(iconName, title, subtitle, actionEl = null) {
+  return el('div', { class: 'empty-state' },
+    el('div', { class: 'es-icon' }, icon(iconName)),
+    el('h3', { text: title }),
+    el('p', { text: subtitle }),
+    actionEl,
+  );
+}
+
+/* ---------- Toast ---------- */
+export function toast(message, type = '') {
+  const root = document.getElementById('toast-root');
+  const t = el('div', { class: `toast ${type}`, text: message });
+  root.append(t);
+  setTimeout(() => {
+    t.classList.add('out');
+    setTimeout(() => t.remove(), 260);
+  }, 2600);
+}
+
+/* ---------- Modal / bottom sheet ---------- */
+export function openSheet(contentEl, { onClose = null, closable = true } = {}) {
+  const overlayRoot = document.getElementById('overlay-root');
+  const overlay = el('div', { class: 'overlay' });
+  const sheet = el('div', { class: 'sheet' },
+    closable ? el('div', { class: 'grabber' }) : null,
+    contentEl,
+  );
+  overlay.append(sheet);
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    overlay.style.opacity = '0';
+    overlay.style.transition = 'opacity .18s ease';
+    setTimeout(() => {
+      overlay.remove();
+      onClose && onClose();
+    }, 170);
+  };
+
+  if (closable) {
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close();
+    });
+  }
+  overlay.close = close;
+  overlayRoot.append(overlay);
+  return overlay;
+}
+
+export function confirmDialog({ title, body, confirmText = 'Confirm', danger = false }) {
+  return new Promise((resolve) => {
+    const content = el('div', {},
+      el('div', { class: 'sheet-title', text: title }),
+      el('p', { class: 'sheet-sub', html: body }),
+      el('div', { class: 'row mt-16' },
+        el('button', {
+          class: 'btn btn-ghost grow',
+          onclick: () => { ov.close(); resolve(false); },
+          text: 'Cancel',
+        }),
+        el('button', {
+          class: `btn grow ${danger ? 'btn-danger' : 'btn-primary'}`,
+          onclick: () => { ov.close(); resolve(true); },
+          text: confirmText,
+        }),
+      ),
+    );
+    const ov = openSheet(content, { onClose: () => resolve(false) });
+  });
+}
+
+/* ---------- Shared bits ---------- */
+export function coinDot(size = 16) {
+  return el('span', {
+    style: `width:${size}px;height:${size}px;border-radius:50%;flex-shrink:0;background:radial-gradient(circle at 32% 30%,#FFE7A8,#F5B93E 70%);box-shadow:inset 0 -1px 2px rgba(120,60,0,.35);display:inline-block`,
+  });
+}
+
+export function avatarEl(name, url = null, size = 38) {
+  if (url) return el('img', { class: 'avatar', src: url, style: `width:${size}px;height:${size}px` });
+  const ch = (name || '?').trim()[0] || '?';
+  return el('span', {
+    class: 'avatar',
+    style: `width:${size}px;height:${size}px;font-size:${Math.round(size * .42)}px`,
+    text: ch.toUpperCase(),
+  });
+}
+
+const liveTimers = new Set();
+
+export function cdTimer(endsAtIso, { compact = false } = {}) {
+  const wrap = el('div', { class: 'cd-timer' });
+  const segs = {};
+  ['d', 'h', 'm', 's'].forEach((u) => {
+    segs[u] = el('div', { class: 'cd-seg' },
+      el('b', { text: '0' }),
+      el('span', { text: u === 'd' ? 'days' : ({ h: 'hrs', m: 'min', s: 'sec' })[u] }),
+    );
+    wrap.append(segs[u]);
+  });
+  let iv = setInterval(() => {
+    let left = new Date(endsAtIso).getTime() - Date.now();
+    if (left <= 0) {
+      left = 0;
+      wrap.classList.add('urgent');
+    }
+    const t = Math.floor(left / 1000);
+    segs.d.querySelector('b').textContent = String(Math.floor(t / 86400));
+    segs.h.querySelector('b').textContent = String(Math.floor((t % 86400) / 3600)).padStart(2, '0');
+    segs.m.querySelector('b').textContent = String(Math.floor((t % 3600) / 60)).padStart(2, '0');
+    segs.s.querySelector('b').textContent = String(t % 60).padStart(2, '0');
+    if (left < 5 * 60000) wrap.classList.add('urgent');
+  }, 1000);
+  liveTimers.add(iv);
+  wrap.stop = () => { clearInterval(iv); liveTimers.delete(iv); };
+  (function tickOnce() {
+    const t = Math.max(0, Math.floor((new Date(endsAtIso).getTime() - Date.now()) / 1000));
+    segs.d.querySelector('b').textContent = String(Math.floor(t / 86400));
+    segs.h.querySelector('b').textContent = String(Math.floor((t % 86400) / 3600)).padStart(2, '0');
+    segs.m.querySelector('b').textContent = String(Math.floor((t % 3600) / 60)).padStart(2, '0');
+    segs.s.querySelector('b').textContent = String(t % 60).padStart(2, '0');
+  })();
+  return wrap;
+}
+
+export function stopAllPageTimers() {
+  liveTimers.forEach(clearInterval);
+  liveTimers.clear();
+}

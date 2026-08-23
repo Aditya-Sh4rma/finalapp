@@ -1,0 +1,116 @@
+import { api } from '../api.js';
+import { el, icon, emptyState, timeAgo } from '../ui.js';
+import { navigate } from '../router.js';
+import { store } from '../store.js';
+import { haptic } from '../tg.js';
+
+const TYPE_META = {
+  auction_outbid: { ic: 'gavel', color: '#FF5C7A' },
+  auction_won: { ic: 'trophy', color: '#FFD166' },
+  auction_sold: { ic: 'coins', color: '#62E6A7' },
+  auction_ended: { ic: 'clock', color: '#9691AE' },
+  buy_now: { ic: 'zap', color: '#5EE7F7' },
+  trade_request: { ic: 'swap', color: '#B18CFF' },
+  trade_accepted: { ic: 'check', color: '#62E6A7' },
+  trade_declined: { ic: 'x', color: '#FF5C7A' },
+  trade_cancelled: { ic: 'x', color: '#9691AE' },
+  new_message: { ic: 'chat', color: '#5EE7F7' },
+};
+
+function routeFor(n) {
+  const d = n.data || {};
+  if (n.type === 'new_message' && d.conversation_id) return `/chat/${d.conversation_id}`;
+  if (n.type === 'trade_request' && d.trade_id) return '/trades';
+  if ((n.type || '').startsWith('trade_')) return '/trades';
+  if ((n.type || '').startsWith('auction') || n.type === 'buy_now') {
+    return d.auction_id ? `/auction/${d.auction_id}` : '/auction';
+  }
+  return null;
+}
+
+export async function render(container) {
+  container.append(
+    el('div', { class: 'row-between mb-12' },
+      el('h2', { class: 'fs-18', text: 'Notifications' }),
+      el('button', {
+        class: 'btn btn-ghost btn-sm',
+        onclick: async () => {
+          try {
+            await api.post('/notifications/read-all');
+            store.refreshMe();
+            reload();
+          } catch (e) {}
+        },
+      }, icon('check'), 'Mark all read'),
+    ),
+    el('div', { class: 'skeleton', style: 'height:66px;border-radius:14px' }),
+    el('div', { class: 'skeleton mt-8', style: 'height:66px;border-radius:14px' }),
+  );
+
+  const list = el('div', {});
+
+  async function load() {
+    let res;
+    try {
+      res = await api.get('/notifications', { limit: 50 });
+    } catch (e) {
+      container.innerHTML = '';
+      container.append(emptyState('x', 'Failed to load notifications', e.message));
+      return;
+    }
+    container.innerHTML = '';
+    container.append(
+      el('div', { class: 'row-between mb-12' },
+        el('h2', { class: 'fs-18', text: 'Notifications' }),
+        el('button', {
+          class: 'btn btn-ghost btn-sm',
+          onclick: async () => {
+            try {
+              await api.post('/notifications/read-all');
+              store.refreshMe();
+              load();
+            } catch (e) {}
+          },
+        }, icon('check'), 'Mark all read'),
+      ),
+    );
+    if (!res.items.length) {
+      container.append(emptyState('bell', 'All caught up!',
+        "You're all caught up. Bids, trades and messages will show up here."));
+      return;
+    }
+    res.items.forEach((n) => list.append(notifRow(n)));
+    container.append(list);
+  }
+
+  function reload() { load(); }
+
+  function notifRow(n) {
+    const meta = TYPE_META[n.type] || { ic: 'bell', color: '#9691AE' };
+    const route = routeFor(n);
+    const row = el('div', { class: 'notif-row' });
+
+    row.append(
+      el('div', { class: 'notif-ic', style: `color:${meta.color};border-color:${meta.color}33;background:${meta.color}14` },
+        icon(meta.ic)),
+      el('div', { class: 'grow' },
+        el('h4', { text: n.title }),
+        n.body ? el('p', { text: n.body }) : null,
+        el('div', { class: 'notif-time', text: timeAgo(n.created_at) }),
+      ),
+      !n.read ? el('span', { class: 'unread-ind' }) : null,
+    );
+
+    if (route) {
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', async () => {
+        haptic();
+        try { await api.post(`/notifications/${n.id}/read`); } catch (_) {}
+        navigate(route);
+      });
+    }
+    return row;
+  }
+
+  await load();
+}
