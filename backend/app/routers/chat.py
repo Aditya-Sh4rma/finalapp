@@ -58,6 +58,9 @@ async def mark_read(conv_id: str, tg: TgUser = Depends(get_current_user)):
 
 class GlobalSendBody(BaseModel):
     text: str | None = None
+    reply_to_message_id: str | None = None
+    sticker_id: str | None = None
+    sticker_pack_id: str | None = None
 
 
 @router.get("/global")
@@ -103,7 +106,82 @@ async def chat_presence(tg: TgUser = Depends(get_current_user)):
     return {"online": global_chat.online_count()}
 
 
+
 @router.get("/stickers")
-async def list_stickers(tg: TgUser = Depends(get_current_user)):
-    from backend.app.sticker_config import get_all_packs
-    return {"packs": get_all_packs()}
+async def list_sticker_packs(tg: TgUser = Depends(get_current_user)):
+    """Return all configured sticker packs with their stickers."""
+    from backend.app.services.stickers import fetch_sticker_set, STICKER_PACKS
+
+    packs_out = []
+    for p in STICKER_PACKS:
+        entry = await fetch_sticker_set(p["set_name"])
+        if entry:
+            packs_out.append({
+                "id": p["set_name"],
+                "title": entry.get("title", p["set_name"]),
+                "count": entry["count"],
+                "stickers": [
+                    {
+                        "id": s["id"],
+                        "url": s["url"],
+                        "is_video": s.get("is_video", False),
+                    }
+                    for s in entry.get("stickers", [])
+                ],
+            })
+    return {"packs": packs_out}
+
+
+@router.get("/stickers/file/{file_path:path}")
+async def serve_sticker_file(file_path: str, tg: TgUser = Depends(get_current_user)):
+    """Proxy Telegram sticker file content without exposing bot token."""
+    from fastapi.responses import Response
+    from backend.app.services import stickers as _stk
+
+    token = _stk._token()
+    url = f"https://api.telegram.org/file/bot{token}/{file_path}"
+    try:
+        async with httpx.AsyncClient(timeout=15) as cli:
+            r = await cli.get(url)
+            if r.status_code == 200 and len(r.content) > 100:
+                media_type = "video/webm" if ".webp" not in file_path else "image/webp"
+                if ".webm" in file_path:
+                    media_type = "video/webm"
+                elif ".png" in file_path:
+                    media_type = "image/png"
+                else:
+                    media_type = "image/jpeg"
+                return Response(content=r.content, media_type=media_type,
+                                headers={"Cache-Control": "public, max-age=86400"})
+    except Exception:
+        pass
+    raise HTTPException(status_code=404, detail="Sticker file not found")
+
+@router.get("/stickers/file/{file_path:path}")
+async def serve_sticker_file(file_path: str, tg: TgUser = Depends(get_current_user)):
+    """Proxy Telegram sticker file content without exposing bot token."""
+    import os as _os
+    from fastapi.responses import Response
+
+    from backend.app.config import settings as _cfg
+
+    token = _cfg.GAME_BOT_TOKEN or _cfg.BOT_TOKEN
+    url = f"https://api.telegram.org/file/bot{token}/{file_path}"
+
+    import httpx as _hx
+    try:
+        async with _hx.AsyncClient(timeout=15) as cli:
+            r = await cli.get(url)
+            if r.status_code == 200 and len(r.content) > 100:
+                mt = "video/webm" if file_path.endswith(".webp") or "webp" in file_path else (
+                      "image/webp" if file_path.endswith(".webp") else
+                      "video/mp4" if file_path.endswith(".mp4") else
+                      "application/octet-stream")
+                # Telegram video stickers are .tgs (gzipped JSON) or .webm files
+                # Bot API serves them as application/octet-stream typically
+                return Response(content=r.content,
+                                media_type="video/webm" if ".webp" not in file_path else "image/webp",
+                                headers={"Cache-Control": "public, max-age=86400"})
+    except Exception:
+        pass
+    raise HTTPException(status_code=404, detail="Sticker file not found")

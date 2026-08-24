@@ -56,12 +56,19 @@ async def send_global(me, text: str | None = None, *,
     sticker_url = None
 
     if sticker_id:
-        from backend.app.sticker_config import validate_sticker
-        st_meta = validate_sticker(sticker_id, sticker_pack_id)
-        if not st_meta:
-            raise ApiError(400, "INVALID_STICKER", "Sticker not configured")
+        from backend.app.services.stickers import fetch_sticker_set
+        entry = await fetch_sticker_set(pack_id)
+        if not entry or not entry.get("stickers"):
+            raise ApiError(400, "INVALID_PACK", "Sticker pack not found")
+        match = None
+        for s in entry["stickers"]:
+            if s["id"] == sticker_id or s["id"].startswith(sticker_id[:16]):
+                match = s
+                break
+        if not match:
+            raise ApiError(400, "INVALID_STICKER", "Sticker not found in pack")
         msg_type = "sticker"
-        sticker_url = st_meta["url"]
+        sticker_url = match["url"]
 
     if not text and msg_type != "sticker":
         raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
