@@ -186,7 +186,7 @@ export async function render(container) {
     const c = result.character;
     const content = el('div', { class: 'center' },
       el('div', { class: 'spin-result-pop' },
-        c.is_new_character ? el('span', { class: 'new-badge', text: '✨ NEW CHARACTER ✨' }) : null,
+        c.is_new_character ? el('span', { class: 'new-badge', text: 'NEW CHARACTER' }) : null,
         (() => {
           const img = el('img', {
             class: 'spin-result-img',

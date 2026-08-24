@@ -49,7 +49,7 @@ export async function render(container) {
           import('../ui.js').then(({ toast }) => toast('Player ID copied'));
         },
         title: 'Copy ID',
-      }, `🆔 ${me.id}`, icon('list')),
+      }, String(me.id), icon('list')),
     ),
   );
 
@@ -60,7 +60,7 @@ export async function render(container) {
       stat(fmt(me.character_count), 'Characters'),
       stat(fmt(me.collection_value ?? 0), 'Net Value', 'green'),
       stat(fmt(me.spin_count || 0), 'Spins', 'cyan'),
-      stat(`${me.streak_count || 0}🔥`, 'Streak'),
+      stat(String(me.streak_count || 0), 'Streak'),
       stat(fmt(me.unlocked_achievements?.length || 0), 'Awards'),
     ),
   );
@@ -68,7 +68,7 @@ export async function render(container) {
   /* Achievements */
   if (me.unlocked_achievements?.length) {
     container.append(
-      el('div', { class: 'section-head' }, el('h2', { text: '🏅 Achievements' })),
+      el('div', { class: 'section-head' }, el('h2', { text: 'Achievements' })),
       el('div', { class: 'ach-grid' },
         me.unlocked_achievements.map((a) =>
           el('span', { class: 'ach-chip', text: ACH_LABELS[a] || a.replace(/_/g, ' ') })),

@@ -1,37 +1,113 @@
+/* ============================================================
+   DESIGN TOKENS — Dark (default) & Light (Ivory + Crimson)
+   ============================================================ */
 :root {
-  --bg: #0B0A14;
-  --card: #151326;
-  --card-2: #1C1930;
-  --text: #F5F3FF;
-  --muted: #9691AE;
-  --gold: #FFD166;
-  --cyan: #5EE7F7;
-  --success: #62E6A7;
+  --bg: #0E0D12;
+  --wash-a: rgba(214, 51, 89, 0.09);
+  --wash-b: rgba(214, 51, 89, 0.04);
+  --surface: #17161C;
+  --surface-2: #1D1C24;
+  --surface-deep: #121016;
+  --elevated: #232129;
+  --text: #F2EFF4;
+  --text-muted: #9B95A6;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --input-bg: #1D1C24;
+  --accent: #D63359;
+  --accent-hover: #B82A4C;
+  --accent-rgb: 214, 51, 89;
+  --accent-b-rgb: 128, 38, 66;
+  --accent-soft: rgba(214, 51, 89, 0.14);
+  --on-accent: #FFFFFF;
+  --gradient: linear-gradient(135deg, #D63359 0%, #8E2342 100%);
+  --glow-accent: rgba(214, 51, 89, 0.30);
   --danger: #FF5C7A;
+  --danger-rgb: 255, 92, 122;
+  --danger-soft: rgba(255, 92, 122, 0.12);
+  --success: #5BD6A0;
+  --success-rgb: 91, 214, 160;
+  --success-soft: rgba(91, 214, 160, 0.12);
+  --gold: #FFD166;
+  --gold-soft: rgba(255, 209, 102, 0.12);
+  --gold-border: rgba(255, 209, 102, 0.26);
+  --nav-bg: rgba(15, 14, 19, 0.92);
+  --bar-line: rgba(255, 255, 255, 0.07);
+  --overlay: rgba(8, 7, 12, 0.74);
+  --scrim: rgba(11, 10, 20, 0.62);
+  --skeleton-hi: rgba(255, 255, 255, 0.06);
+  --chip-bg: rgba(127, 127, 127, 0.10);
+  --hover-soft: rgba(127, 127, 127, 0.06);
 
-  --grad-a: #8B5CF6;
-  --grad-b: #EC4899;
-  --gradient: linear-gradient(135deg, var(--grad-a) 0%, var(--grad-b) 100%);
+  --card: var(--surface);
+  --card-2: var(--surface-2);
+  --glow-purple: var(--glow-accent);
+  --grad-a: var(--accent);
+  --grad-b: var(--accent-hover);
 
+  /* legacy aliases */
+  --stroke: var(--border);
+  --stroke-strong: var(--border-strong);
+  --muted: var(--text-muted);
+  --cyan: var(--accent);
+
+  --tabbar-h: 64px;
+  --topbar-h: 56px;
+  --shadow: 0 10px 28px rgba(0,0,0,.35);
+  --shadow-soft: 0 6px 18px rgba(0,0,0,.20);
+  --radius: 18px;
+  --radius-sm: 12px;
+
+  /* rarity identity — identical in both themes */
   --r-common: #5B8DEF;
   --r-rare: #FF9E45;
   --r-legendary: #FFD166;
   --r-mythic: #5EE7F7;
   --r-astral: #B18CFF;
   --r-seraphic: #FF9ECF;
+}
 
-  --stroke: rgba(245, 243, 255, 0.07);
-  --stroke-strong: rgba(245, 243, 255, 0.13);
-  --card-glass: rgba(28, 25, 48, 0.72);
+[data-theme="light"] {
+  --bg: #F6F1E7;
+  --wash-a: rgba(179, 36, 75, 0.06);
+  --wash-b: rgba(179, 36, 75, 0.02);
+  --surface: #FDFBF5;
+  --surface-2: #F3EDDF;
+  --surface-deep: #EFE7D6;
+  --elevated: #FFFFFF;
+  --text: #26221C;
+  --text-muted: #8A8172;
+  --border: rgba(90, 70, 45, 0.14);
+  --border-strong: rgba(90, 70, 45, 0.24);
+  --input-bg: #FFFDF7;
+  --accent: #B3244B;
+  --accent-hover: #96203F;
+  --accent-rgb: 179, 36, 75;
+  --accent-b-rgb: 122, 26, 52;
+  --accent-soft: rgba(179, 36, 75, 0.10);
+  --on-accent: #FFFFFF;
+  --gradient: linear-gradient(135deg, #C22B52 0%, #8E2342 100%);
+  --glow-accent: rgba(179, 36, 75, 0.18);
+  --danger: #C42B55;
+  --danger-rgb: 196, 43, 85;
+  --danger-soft: rgba(196, 43, 85, 0.10);
+  --success: #2E9E6B;
+  --success-rgb: 46, 158, 107;
+  --success-soft: rgba(46, 158, 107, 0.10);
+  --gold: #B8860B;
+  --gold-soft: rgba(184, 134, 11, 0.10);
+  --gold-border: rgba(184, 134, 11, 0.28);
+  --nav-bg: rgba(250, 246, 238, 0.94);
+  --bar-line: rgba(90, 70, 45, 0.12);
+  --overlay: rgba(50, 40, 28, 0.45);
+  --scrim: rgba(40, 32, 20, 0.55);
+  --skeleton-hi: rgba(60, 50, 30, 0.06);
 
-  --radius: 18px;
-  --radius-sm: 12px;
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  --glow-purple: 0 0 24px rgba(139, 92, 246, 0.35);
+  --shadow: 0 8px 22px rgba(110,85,45,.12);
+  --shadow-soft: 0 4px 14px rgba(110,85,45,.08);}
 
-  --tabbar-h: 64px;
-  --topbar-h: 56px;
-
+/* ============================================================ */
+:root {
   font-size: 16px;
 }
 
@@ -41,8 +117,8 @@ html { height: 100%; }
 
 body {
   background:
-    radial-gradient(1200px 500px at 50% -200px, rgba(139, 92, 246, 0.14), transparent 60%),
-    radial-gradient(900px 420px at 110% 30%, rgba(236, 72, 153, 0.07), transparent 55%),
+    radial-gradient(1100px 480px at 50% -220px, var(--wash-a), transparent 62%),
+    radial-gradient(900px 400px at 108% 32%, var(--wash-b), transparent 55%),
     var(--bg);
   color: var(--text);
   font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -63,11 +139,12 @@ body {
 img { display: block; }
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; color: inherit; border: none; background: none; cursor: pointer; }
+
 input, textarea, select {
   font-family: inherit;
   color: var(--text);
-  background: var(--card-2);
-  border: 1px solid var(--stroke);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 12px 14px;
   font-size: 15px;
@@ -75,7 +152,7 @@ input, textarea, select {
   width: 100%;
   transition: border-color .18s ease;
 }
-input:focus, textarea:focus { border-color: rgba(139, 92, 246, 0.65); }
+input:focus, textarea:focus { border-color: var(--accent); }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 
 ::-webkit-scrollbar { width: 0; height: 0; }

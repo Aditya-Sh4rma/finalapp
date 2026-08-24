@@ -55,6 +55,10 @@ async def detail(auction_id: str, tg: TgUser = Depends(get_current_user)):
         from backend.app.utils import ApiError
         raise ApiError(404, "AUCTION_NOT_FOUND", "Auction not found")
     auction["bids"] = await svc.bid_history(auction_id)
+    base = auction.get("current_bid")
+    auction["min_next_bid"] = svc.min_bid_for(
+        base if base is not None else auction["starting_bid"] - 1,
+        auction["starting_bid"])
     return auction
 
 

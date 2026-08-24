@@ -8,7 +8,7 @@ export async function render(container) {
   let box = 'incoming';
 
   const tabs = el('div', { class: 'pill-tabs' });
-  [['incoming', '📥 Incoming'], ['outgoing', '📤 Outgoing']].forEach(([v, label]) => {
+  [['incoming', 'Incoming'], ['outgoing', 'Outgoing']].forEach(([v, label]) => {
     tabs.append(el('button', {
       class: `pill-tab${v === box ? ' active' : ''}`,
       text: label,
@@ -110,7 +110,7 @@ export async function render(container) {
     );
 
     if (t.expires_at && t.status === 'pending') {
-      card.append(el('p', { class: 'muted fs-11 mt-8', text: `⏳ Expires ${new Date(t.expires_at).toLocaleString()}` }));
+      card.append(el('p', { class: 'muted fs-11 mt-8', text: `Expires ${new Date(t.expires_at).toLocaleString()}` }));
     }
 
     /* actions */
@@ -164,7 +164,7 @@ export async function render(container) {
     try {
       haptic(action === 'accept' ? 'success' : 'light');
       await api.post(`/trades/${t.id}/${action}`);
-      toast(`Trade ${action === 'accept' ? 'accepted! 🎉' : action + 'd'}`, action === 'accept' ? 'success' : '');
+      toast(`Trade ${action === 'accept' ? 'accepted' : action + 'd'}`, action === 'accept' ? 'success' : '');
       store.refreshMe();
       load();
     } catch (e) {

@@ -19,9 +19,9 @@ export async function render(container) {
   /* ---------- header ---------- */
   const header = el('div', { class: 'row-between mb-8' },
     el('div', {},
-      el('h2', { class: 'fs-18', text: '🌐 Global Chat' }),
+      el('h2', { class: 'fs-18', text: 'Global Chat' }),
       el('p', { class: 'muted fs-11 fw-700', id: 'gc-online-hint',
-                text: 'community room · be kind ✦' }),
+                text: 'community room' }),
     ),
   );
 
@@ -36,7 +36,7 @@ export async function render(container) {
         scroll.append(el('div', { class: 'empty-state', style: 'margin:auto' },
           el('div', { class: 'es-icon' }, icon('chat')),
           el('h3', { text: 'Welcome to Global Chat!' }),
-          el('p', { text: 'No messages yet. Say hi to the community 👋' }),
+          el('p', { text: 'No messages yet. Say hi to the community' }),
         ));
         return;
       }

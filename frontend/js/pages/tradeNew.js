@@ -94,7 +94,7 @@ export async function render(container, params, query = {}) {
           el('b', { class: 'fs-14', text: u.first_name || u.username }),
           el('p', { class: 'muted fs-11', text: u.username ? '@' + u.username : `ID ${u.id}` }),
         ),
-        el('span', { class: 'success-text fw-800 fs-12', text: '✓ target set' }),
+        el('span', { class: 'success-text fw-800 fs-12' }, icon('check')),
       );
     }).catch(() => {});
   }
@@ -231,7 +231,7 @@ export async function render(container, params, query = {}) {
         offered_coins: offeredCoins,
         requested_coins: wantedCoins,
       });
-      toast('Trade offer sent! ✈️', 'success');
+      toast('Trade offer sent', 'success');
       navigate('/trades');
     } catch (e) {
       toast(e.message, 'error');

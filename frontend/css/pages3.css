@@ -29,7 +29,7 @@
   padding: 13px 4px;
   border-bottom: 1px solid var(--stroke);
 }
-.conv-row:active { background: rgba(245,243,255,.02); }
+.conv-row:active { background: var(--hover-soft); }
 .conv-avatar {
   width: 48px; height: 48px; border-radius: 50%;
   display: grid; place-items: center;
@@ -96,7 +96,7 @@
   background: var(--gradient);
   color: #fff;
   display: grid; place-items: center;
-  box-shadow: 0 6px 16px rgba(236,72,153,.4);
+  box-shadow: 0 6px 16px rgba(var(--accent-b-rgb),.4);
 }
 .send-btn svg { width: 20px; height: 20px; }
 .attach-btn {
@@ -128,7 +128,7 @@
 .notif-row h4 { font-size: 14px; }
 .notif-row p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .notif-time { font-size: 10.5px; color: var(--muted); margin-top: 5px; font-weight: 700; }
-.unread-ind { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 8px; height: 8px; border-radius: 50%; background: var(--grad-b); box-shadow: 0 0 10px rgba(236,72,153,.7); }
+.unread-ind { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 8px; height: 8px; border-radius: 50%; background: var(--grad-b); box-shadow: 0 0 10px rgba(var(--accent-b-rgb),.7); }
 
 /* ===== LEADERBOARD ===== */
 .podium { display: flex; align-items: flex-end; gap: 8px; justify-content: center; margin: 18px 0 22px; }
@@ -147,7 +147,7 @@
   font-weight: 800; color: #fff;
   background: var(--card-2);
 }
-.pod.first .p-av { width: 58px; height: 58px; background: linear-gradient(135deg, #FFD166, #F0A63A); color: #3A2500; }
+.pod.first .p-av { width: 58px; height: 58px; background: linear-gradient(135deg, var(--gold), #C98A1B); color: #3A2500; }
 .pod.second .p-av { background: linear-gradient(135deg, #CDD3E8, #8f96b3); color: #22263a; }
 .pod.third .p-av { background: linear-gradient(135deg, #E8926B, #B05C33); }
 .pod .p-name { font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -160,7 +160,7 @@
   padding: 11px 8px;
   border-radius: 14px;
 }
-.lb-row.me-row { background: rgba(139,92,246,.13); border: 1px solid rgba(139,92,246,.35); }
+.lb-row.me-row { background: rgba(var(--accent-rgb),.13); border: 1px solid rgba(var(--accent-rgb),.35); }
 .lb-rank { width: 28px; text-align: center; font-weight: 800; color: var(--muted); font-size: 13.5px; }
 .lb-av { width: 36px; height: 36px; border-radius: 50%; background: var(--card-2); display: grid; place-items: center; font-size: 13px; font-weight: 800; color: var(--muted); }
 .lb-name { font-weight: 700; font-size: 13.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -175,8 +175,8 @@
   background: var(--gradient);
   display: grid; place-items: center;
   font-size: 34px; font-weight: 800; color: #fff;
-  border: 3px solid rgba(139,92,246,.5);
-  box-shadow: 0 8px 30px rgba(139,92,246,.35);
+  border: 3px solid rgba(var(--accent-rgb),.5);
+  box-shadow: 0 8px 30px rgba(var(--accent-rgb),.35);
 }
 .profile-head h1 { font-size: 20px; margin-top: 14px; }
 .profile-head .uname { color: var(--muted); font-size: 13px; font-weight: 600; margin-top: 2px; }
@@ -273,13 +273,13 @@
 .trade-chat-card {
   width: min(78vw, 300px);
   background: var(--card);
-  border: 1px solid rgba(177, 140, 255, 0.35);
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
   border-radius: 16px;
   padding: 12px;
 }
 .msg-row.mine .trade-chat-card {
-  background: linear-gradient(150deg, rgba(139,92,246,.14), rgba(236,72,153,.10));
-  border-color: rgba(139,92,246,.4);
+  background: linear-gradient(150deg, rgba(var(--accent-rgb),.14), rgba(var(--accent-b-rgb),.10));
+  border-color: rgba(var(--accent-rgb), .4);
 }
 .trade-chat-card .tcc-side {
   background: var(--card-2);
@@ -302,7 +302,7 @@
   border-radius: 50%;
   flex-shrink: 0;
   object-fit: cover;
-  background: linear-gradient(135deg, #8B5CF6, #EC4899);
+  background: var(--gradient);
   color: #fff; font-weight: 800; font-size: 14px;
   display: grid; place-items: center;
 }

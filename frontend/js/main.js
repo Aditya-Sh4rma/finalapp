@@ -2,6 +2,7 @@ import { el, icon, fmt } from './ui.js';
 import { store } from './store.js';
 import { navigate, startRouter, registerRoutes } from './router.js';
 import { init as tgInit, isTelegram, haptic } from './tg.js';
+import { initTheme } from './theme.js';
 import { api } from './api.js';
 
 import * as home from './pages/home.js';
@@ -26,7 +27,7 @@ function renderTopbar() {
   bar.innerHTML = '';
 
   const brand = el('a', { class: 'brand', href: '#/' },
-    el('span', { class: 'logo', text: '🌸' }),
+    el('span', { class: 'logo' }, icon('gem')),
     el('div', {},
       el('span', { text: 'Waifu Realm' }),
       el('small', { text: 'COLLECT · TRADE · WIN' }),
@@ -94,6 +95,7 @@ function renderTabbar() {
 }
 
 async function bootstrap() {
+  initTheme();
   tgInit();
   registerRoutes([
     { pattern: '/', page: home },
@@ -119,7 +121,7 @@ async function bootstrap() {
     if (!devId) {
       document.getElementById('app').innerHTML = `
         <div class="gate">
-          <div class="g-logo">🌸</div>
+          <div class="g-logo">WR</div>
           <h1 style="font-size:22px">Waifu Realm</h1>
           <p class="muted" style="max-width:280px;font-size:14px">
             This game runs inside Telegram. Open the bot and launch the Mini App to start collecting.

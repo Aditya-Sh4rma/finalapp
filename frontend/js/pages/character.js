@@ -37,7 +37,7 @@ export async function render(container, params) {
       el('h1', { text: c.name }),
       el('div', { class: 'hero-tags' },
         rarityBadge(c.rarity_name, c.rarity_emoji, c.rarity_color),
-        c.event ? el('span', { class: 'event-badge', text: `🎉 ${c.event} event` }) : null,
+        c.event ? el('span', { class: 'event-badge', text: `${c.event} event` }) : null,
         el('span', { class: 'chip', style: 'padding:2px 8px;font-size:10.5px', text: `ID #${c.id}` }),
       ),
     ),
@@ -72,7 +72,7 @@ export async function render(container, params) {
         const res = await api.post(`/harem/${c.id}/favorite`);
         c.favorited = res.favorited;
         favBtn.classList.toggle('faved', res.favorited);
-        toast(res.favorited ? 'Added to favorites ❤️' : 'Removed from favorites');
+        toast(res.favorited ? 'Added to favorites' : 'Removed from favorites');
       } catch (e) { toast(e.message, 'error'); }
     },
   }, icon('heart'), 'Favorite');

@@ -4,10 +4,10 @@ import { el, fmt, emptyState } from '../ui.js';
 import { haptic } from '../tg.js';
 
 const CATS = [
-  ['coins', '💰 Richest'],
-  ['characters', '👑 Collectors'],
-  ['value', '💎 Net Value'],
-  ['spins', '⚡ Spins'],
+  ['coins', 'Richest'],
+  ['characters', 'Collectors'],
+  ['value', 'Net Value'],
+  ['spins', 'Spins'],
 ];
 
 export async function render(container) {
@@ -39,8 +39,8 @@ export async function render(container) {
   container.append(list);
 
   function fmtScore(v) {
-    if (cat === 'coins') return `${fmt(v)} 🪙`;
-    if (cat === 'value') return `${fmt(v)} 🪙`;
+    if (cat === 'coins') return fmt(v);
+    if (cat === 'value') return fmt(v);
     if (cat === 'characters') return `${fmt(v)} chars`;
     return `${fmt(v)} spins`;
   }
@@ -66,7 +66,7 @@ export async function render(container) {
         podium.append(
           el('div', { class: `pod ${cls[idx]}` },
             el('div', { class: `p-av ${''}`, text: (e.name || '?')[0].toUpperCase() }),
-            el('div', { class: 'medal', text: ['🥇', '🥈', '🥉'][idx] }),
+            el('div', { class: 'medal', text: ['#'+(idx+1)][0] }),
             el('div', { class: 'p-name', text: e.name }),
             el('div', { class: 'p-score', text: fmtScore(e.score) }),
           ),

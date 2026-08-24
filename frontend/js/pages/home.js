@@ -78,9 +78,9 @@ export async function render(container) {
       }, '+ Earn more'),
     ),
     el('div', { class: 'row mt-12', style: 'gap:16px;font-size:12px;color:var(--muted);font-weight:700' },
-      el('span', {}, `👑 ${fmt(me.character_count)} characters`),
-      el('span', {}, `🔥 ${me.streak_count || 0} day streak`),
-      me.spin_count ? el('span', {}, `⚡ ${fmt(me.spin_count)} spins`) : null,
+      el('span', {}, `${fmt(me.character_count)} characters`),
+      el('span', {}, `${me.streak_count || 0} day streak`),
+      me.spin_count ? el('span', {}, `${fmt(me.spin_count)} spins`) : null,
     ),
   );
   container.append(balance);
@@ -103,7 +103,7 @@ export async function render(container) {
     },
       el('span', { class: 'sb-orb' }),
       el('div', { class: 'grow', style: 'text-align:left;position:relative' },
-        el('div', { class: 'sb-title', text: '✨ Daily Spin' }),
+        el('div', { class: 'sb-title', text: 'Daily Spin' }),
         el('div', { class: 'sb-sub', text: 'Win rare waifus · from Common to Seraphic' }),
       ),
       el('span', { class: 'sb-cta', text: 'SPIN NOW' }),
@@ -117,7 +117,7 @@ export async function render(container) {
     if (evChar) {
       container.append(
         el('div', { class: 'event-strip' },
-          el('div', { class: 'es-dot', text: '🎉' }),
+          el('div', { class: 'es-dot' }, icon('gavel')),
           el('div', { class: 'grow' },
             el('div', { class: 'fw-800 fs-14', text: `Active Event: ${evChar.event}` }),
             el('div', { class: 'fs-12 muted', text: `${evChar.name} and other event characters are in the pool — sell value boosted!` }),
@@ -130,7 +130,7 @@ export async function render(container) {
   /* Live auctions rail */
   const liveSection = el('div', {},
     el('div', { class: 'section-head' },
-      el('h2', { text: '🔥 Ending Soon' }),
+      el('h2', { text: 'Ending Soon' }),
       el('a', { class: 'section-link', href: '#/auction' }, 'View all'),
     ),
     el('div', { class: 'hscroll' },
@@ -148,7 +148,7 @@ export async function render(container) {
     if (!res.items.length) {
       liveSection.replaceChildren(
         el('div', { class: 'section-head' },
-          el('h2', { text: '🔥 Live Auctions' }),
+          el('h2', { text: 'Live Auctions' }),
           el('a', { class: 'section-link', href: '#/auction' }, 'View all'),
         ),
         emptyState('gavel', 'No auctions yet',
@@ -166,7 +166,7 @@ export async function render(container) {
   /* Just listed rail */
   const listedSection = el('div', {},
     el('div', { class: 'section-head' },
-      el('h2', { text: '🆕 Just Listed' }),
+      el('h2', { text: 'Just Listed' }),
       el('a', { class: 'section-link', href: '#/auction?sort=newest' }, 'View all'),
     ),
     el('div', { class: 'hscroll' },
