@@ -136,11 +136,10 @@ export async function render(container, params) {
                      text: fmt(bd.amount) }),
       ));
     });
-    container.append(histCard);
+    container.append(card);
   }
 
-  let histContainer = el('div');
-  container.append(histContainer);
+  renderHistory();
 
   function renderActions() {
     actionWrap.innerHTML = '';
