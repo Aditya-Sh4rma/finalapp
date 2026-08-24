@@ -76,12 +76,34 @@ async def global_messages(
 async def send_global(body: GlobalSendBody, tg: TgUser = Depends(get_current_user)):
     from backend.app.services import global_chat
 
-    return await global_chat.send_global(tg, body.text)
+    return await global_chat.send_global(
+        tg, body.text,
+        reply_to_message_id=body.reply_to_message_id,
+        sticker_id=body.sticker_id,
+        sticker_pack_id=body.sticker_pack_id,
+    )
 
 
 @router.post("/global/read")
 async def global_read(tg: TgUser = Depends(get_current_user)):
     from backend.app.services import global_chat
+    from backend.app.db import miniapp_users as _mu
 
     unread = await global_chat.mark_read(tg)
-    return {"ok": True, "unread": unread}
+    # heartbeat for presence tracking
+    await global_chat.heartbeat(tg.id)
+    online = global_chat.online_count()
+    await _mu.update_one({"telegram_id": tg.id}, {"$set": {"last_seen": __import__("datetime").datetime.now(__import__("datetime").timezone.utc)}}, upsert=True)
+    return {"ok": True, "unread": unread, "online": online}
+
+
+@router.get("/global/presence")
+async def chat_presence(tg: TgUser = Depends(get_current_user)):
+    from backend.app.services import global_chat
+    return {"online": global_chat.online_count()}
+
+
+@router.get("/stickers")
+async def list_stickers(tg: TgUser = Depends(get_current_user)):
+    from backend.app.sticker_config import get_all_packs
+    return {"packs": get_all_packs()}

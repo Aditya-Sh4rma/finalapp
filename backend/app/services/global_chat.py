@@ -31,23 +31,67 @@ def serialize_message(doc: dict) -> dict:
         "username": doc.get("username"),
         "photo_url": doc.get("photo_url"),
         "text": doc.get("text"),
+        "message_type": doc.get("message_type", "text"),
+        "sticker_id": doc.get("sticker_id"),
+        "sticker_pack_id": doc.get("sticker_pack_id"),
+        "sticker_url": doc.get("sticker_url"),
+        "reply_to_message_id": doc.get("reply_to_message_id"),
+        "reply_preview": doc.get("reply_preview"),
         "created_at": iso(doc.get("created_at")),
     }
 
 
-async def send_global(me, text: str | None) -> dict:
-    text = sanitize((text or "")[: _MAX_TEXT * 2])
-    if not text:
-        raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
-    if len(text) > _MAX_TEXT:
-        raise ApiError(400, "MESSAGE_TOO_LONG",
-                       f"Max {_MAX_TEXT} characters")
-
+async def send_global(me, text: str | None = None, *,
+                      reply_to_message_id: str | None = None,
+                      sticker_id: str | None = None,
+                      sticker_pack_id: str | None = None) -> dict:
+    """Send a text, sticker, or reply message."""
     now = utcnow()
     last = _last_msg.get(me.id)
     if last and (now - last).total_seconds() < 1.0:
         raise ApiError(429, "TOO_FAST", "You're sending messages too fast")
     _last_msg[me.id] = now
+
+    msg_type = "text"
+    sticker_url = None
+
+    if sticker_id:
+        from backend.app.sticker_config import validate_sticker
+        st_meta = validate_sticker(sticker_id, sticker_pack_id)
+        if not st_meta:
+            raise ApiError(400, "INVALID_STICKER", "Sticker not configured")
+        msg_type = "sticker"
+        sticker_url = st_meta["url"]
+
+    if not text and msg_type != "sticker":
+        raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
+
+    if text:
+        text = sanitize(text[: _MAX_TEXT * 2])
+        if not text:
+            raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
+        if len(text) > _MAX_TEXT:
+            raise ApiError(400, "MESSAGE_TOO_LONG", f"Max {_MAX_TEXT} characters")
+
+    # Resolve reply target (only store a compact preview, never the full msg)
+    reply_preview = None
+    if reply_to_message_id:
+        try:
+            from bson import ObjectId as _OID
+            orig = await global_messages.find_one({"_id": _OID(reply_to_message_id)})
+            if orig:
+                reply_preview = {
+                    "id": str(orig["_id"]),
+                    "name": (orig.get("name") or "Player")[:32],
+                    "text": (orig.get("text") or "")[:80],
+                    "message_type": orig.get("message_type", "text"),
+                }
+            else:
+                reply_preview = {"unavailable": True}
+        except Exception:
+            reply_preview = None
+        if reply_preview is None:
+            reply_to_message_id = None
 
     doc = {
         "user_id": me.id,
@@ -55,6 +99,12 @@ async def send_global(me, text: str | None) -> dict:
         "username": (me.username or None),
         "photo_url": (me.photo_url or None),
         "text": text,
+        "message_type": msg_type,
+        "sticker_id": sticker_id if sticker_id else None,
+        "sticker_pack_id": sticker_pack_id if sticker_id else None,
+        "sticker_url": sticker_url,
+        "reply_to_message_id": reply_to_message_id,
+        "reply_preview": reply_preview,
         "created_at": now,
     }
     res = await global_messages.insert_one(doc)
@@ -126,3 +176,23 @@ async def unread_count(me_id: int) -> int:
     if since:
         flt["created_at"] = {"$gt": since}
     return await global_messages.count_documents(flt)
+
+
+# ---- lightweight presence tracking (in-memory, expires after 90s inactivity) ----
+_presence: dict[int, float] = {}
+_PRESENCE_TTL = 90.0
+
+
+async def heartbeat(user_id: int):
+    _presence[user_id] = time.time()
+
+
+def online_count() -> int:
+    cutoff = time.time() - _PRESENCE_TTL
+    stale = [k for k, v in _presence.items() if v < cutoff]
+    for k in stale:
+        del _presence[k]
+    return len(_presence)
+
+
+import time

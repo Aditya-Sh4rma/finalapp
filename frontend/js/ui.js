@@ -46,6 +46,14 @@ const I = {
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   gem: '<path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M12 3l-4 6 4 12 4-12-4-6"/>',
+  sticker:
+    '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M14 4v5a1 1 0 0 0 1 1h5"/><circle cx="9" cy="10" r="0.5" fill="currentColor" stroke="none"/><path d="M8 15c1 1 2.5 1.5 4 1.5s3-.5 4-1.5"/>',
+  reply:
+    '<path d="M9 17l-6-6 6-6"/><path d="M3 11h13a6 6 0 0 1 6 6v2"/>',
+  smile:
+    '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>',
+  users_online:
+    '<circle cx="9" cy="7" r="4"/><path d="M2 21c0-3.5 3-6 7-6"/><circle cx="17" cy="12" r="3"/><path d="M22 19c0-2-1.5-4-4-4"/>',
   fire: '<path d="M12 22c4.4 0 7-2.8 7-6.7 0-3.3-2-5.6-3.5-7.3C14 6.3 13 4.5 13 2c-3 2-4.2 4.6-4.2 6.9 0 1.2.3 2.2.7 3-1.5-.4-2.4-1.7-2.7-3C5.6 10.4 5 12.3 5 14.3 5 19.2 7.6 22 12 22z"/>',
 };
 
