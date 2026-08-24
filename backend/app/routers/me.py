@@ -11,6 +11,20 @@ from backend.app.utils import ApiError
 router = APIRouter(tags=["me"])
 
 
+@router.post("/me/theme")
+async def set_theme(body: dict, tg: TgUser = Depends(get_current_user)):
+    from backend.app.db import miniapp_users
+    val = body.get("theme_preference")
+    if val not in ("light", "dark"):
+        raise HTTPException(status_code=400, detail="Invalid theme value")
+    await miniapp_users.update_one(
+        {"telegram_id": tg.id},
+        {"$set": {"theme_preference": val}},
+        upsert=True,
+    )
+    return {"ok": True, "theme": val}
+
+
 @router.get("/meta")
 async def meta(tg: TgUser = Depends(get_current_user)):
     import time as _time

@@ -18,11 +18,14 @@ export async function render(container) {
       [['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']].forEach(([val, ic, label]) => {
         seg.append(el('button', {
           class: `seg-btn${cur === val ? ' active' : ''}`,
-          onclick: (e) => {
+          onclick: async (e) => {
             haptic();
             theme.setTheme(val);
             seg.querySelectorAll('.seg-btn').forEach(x => x.classList.remove('active'));
             e.currentTarget.classList.add('active');
+            try {
+              await api.post('/me/theme', { theme_preference: val });
+            } catch (err) { console.warn('theme save failed', err); }
           },
         }, icon(ic), label));
       });
