@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, emptyState, coinDot } from '../ui.js';
+import { el, icon, fmt, emptyState, coinDot, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
 
 const TABS = [
@@ -105,9 +105,7 @@ export async function render(container, params, query) {
       : (a.current_bid != null ? 'Current Bid' : 'Starting Bid');
 
     const art = el('div', { class: 'ac-art' });
-    if (ch.img_url) {
-      art.append(el('img', { src: ch.img_url, loading: 'lazy', alt: ch.name || '' }));
-    }
+    art.append(artImg(ch));
     if (a.buy_now_price && a.status === 'active')
       art.append(el('span', { class: 'ac-flag', style: 'position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff', text: 'Buy Now' }));
 
