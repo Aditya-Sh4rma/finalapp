@@ -107,8 +107,15 @@ async def _fetch_from_telegram(user_id: int) -> str | None:
             return None
 
         os.makedirs(CACHE_DIR, exist_ok=True)
-        unique = biggest.get("file_unique_id", int(time.time()))
+        unique = biggest.get("file_unique_id", str(int(time.time())))
         path = os.path.join(CACHE_DIR, f"{user_id}_{unique}.jpg")
+
+        # Remove old photos for this user (photo was changed)
+        for old_file in _glob.glob(os.path.join(CACHE_DIR, f"{user_id}_*.jpg")):
+            if old_file != path and os.path.exists(old_file):
+                try: os.remove(old_file)
+                except OSError: pass
+
         with open(path, "wb") as fh:
             fh.write(dl.content)
         return path
@@ -165,6 +172,37 @@ async def user_avatar(user_id: int, t: str = ""):
         return FileResponse(cached, media_type="image/jpeg",
                             headers={"Cache-Control": "private, max-age=3600"})
 
+    # Serve stale-while-revalidate: existing cached photo served instantly
+    import glob as _glob
+
+    cached_files = sorted(
+        _glob.glob(os.path.join(CACHE_DIR, f"{user_id}_*.jpg")),
+        key=os.path.getmtime, reverse=True
+    )
+    if cached_files:
+        stale_path = cached_files[0]
+        # Background refresh (non-blocking): fetches latest photo from Telegram
+        if user_id not in _bg_tasks:
+            _bg_tasks.add(user_id)
+            import asyncio as _aio
+            import threading as _th
+
+            def _refresh():
+                async def inner():
+                    p = await _fetch_from_telegram(user_id)
+                    if p:
+                        _mem[user_id] = (time.time() + AVATAR_TTL, p)
+                    else:
+                        _bg_tasks.discard(user_id)
+                _th.Thread(
+                    target=lambda: asyncio.run(inner()),
+                    daemon=True
+                ).start()
+
+            _th.Thread(target=_refresh, daemon=True).start()
+        return FileResponse(stale_path, media_type="image/jpeg",
+                            headers={"Cache-Control": "private, max-age=600"})
+
     try:
         path = await _fetch_from_telegram(user_id)
     except Exception:
@@ -174,9 +212,6 @@ async def user_avatar(user_id: int, t: str = ""):
         return FileResponse(path, media_type="image/jpeg",
                             headers={"Cache-Control": "private, max-age=3600"})
 
-    # Transient Telegram CDN failures can outlive a short wait - a daemon
-    # thread keeps retrying so the PFP appears on a later load/poll without
-    # any extra per-poll Telegram API cost.
     _mem[user_id] = (time.time() + NEG_TTL, None)
 
     if user_id not in _bg_tasks:

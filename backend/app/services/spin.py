@@ -3,7 +3,7 @@ import random
 
 from backend.app.config import settings
 from backend.app.constants import RARITY_WEIGHTS
-from backend.app.db import characters, users
+from backend.app.db import characters, miniapp_users
 from backend.app.services import coins
 from backend.app.services.characters import rarity_distribution, serialize_character
 from backend.app.services.ownership import grant_copy
@@ -37,8 +37,8 @@ async def spin(tg_user) -> dict:
         raise ApiError(503, "SPIN_RETRY", "Spin failed, coins refunded")
 
     await grant_copy(tg_user.id, picked["id"], touch_catch_streak=True)
-    await users.update_one(
-        {"id": tg_user.id},
+    await miniapp_users.update_one(
+        {"telegram_id": tg_user.id},
         {"$inc": {"spin_count": 1}, "$set": {"last_spin_at": utcnow()}},
         upsert=True,
     )
@@ -54,7 +54,7 @@ async def spin(tg_user) -> dict:
 
 
 async def _is_unique_for_user(user_id: int, character_id: int) -> bool:
-    doc = await users.find_one(
+    doc = await miniapp_users.find_one(
         {"id": user_id, "characters.id": character_id},
         {"characters": {"$elemMatch": {"id": character_id}}},
     )

@@ -60,5 +60,6 @@ async def user_search(
     q: str = Query(..., min_length=2),
     tg: TgUser = Depends(get_current_user),
 ):
-    rows = await users_service.search_users(q, limit=10)
+    from backend.app.services.users import search_all_users
+    rows = await search_all_users(q, limit=10)
     return {"items": [r for r in rows if r["id"] != tg.id]}

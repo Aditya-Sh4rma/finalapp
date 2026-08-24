@@ -442,7 +442,7 @@ async def finalize_expired_auctions() -> int:
                 wdoc = await users.find_one({"id": winner_id}, {"first_name": 1, "username": 1})
                 await create_notification(
                     claimed["seller_id"], "auction_sold", "Your auction sold!",
-                    f"{(wdoc or {}).get('first_name') or 'A player'} won at {final_price} coins.",
+                    f"Sold for {final_price} coins.",
                     {"auction_id": str(aid)},
                 )
                 await create_notification(

@@ -1,0 +1,94 @@
+"""Mini-App user store.
+
+All Mini-App-owned user state lives here, keyed by Telegram ID.
+The bot's `user_collection_lmaoooo` remains untouched for core game data
+(harem/ownership). The Mini App reads character ownership from there but
+never writes its own fields into it.
+"""
+import re
+
+from backend.app.config import settings
+from backend.app.db import miniapp_users
+from backend.app.utils import utcnow
+
+DEFAULT_THEME = "light"
+
+
+async def ensure_user(tg_user) -> dict:
+    """Find or create a miniapp_users record for this Telegram user."""
+    doc = await miniapp_users.find_one_and_update(
+        {"telegram_id": tg_user.id},
+        {
+            "$setOnInsert": {
+                "telegram_id": tg_user.id,
+                "username": tg_user.username or "",
+                "first_name": tg_user.first_name or "",
+                "photo_url": tg_user.photo_url or None,
+                "coins": 0,
+                "spin_count": 0,
+                "last_spin_at": None,
+                "theme_preference": DEFAULT_THEME,
+                "welcome_granted": False,
+                "global_chat_last_read": None,
+                "created_at": utcnow(),
+            }
+        },
+        upsert=True,
+        return_document=True,
+    )
+
+    # Sync identity fields if changed
+    updates = {}
+    if tg_user.username and tg_user.username != doc.get("username"):
+        updates["username"] = tg_user.username
+    if tg_user.first_name and tg_user.first_name != doc.get("first_name"):
+        updates["first_name"] = tg_user.first_name
+    if tg_user.photo_url and tg_user.photo_url != doc.get("photo_url"):
+        updates["photo_url"] = tg_user.photo_url
+    if updates:
+        await miniapp_users.update_one(
+            {"_id": doc["_id"]}, {"$set": updates})
+        doc.update(updates)
+
+    # Grant welcome bonus exactly once (atomic)
+    if settings.WELCOME_COINS > 0 and not doc.get("welcome_granted"):
+        from backend.app.services.coins import credit
+        result = await miniapp_users.find_one_and_update(
+            {"_id": doc["_id"], "welcome_granted": {"$ne": True}},
+            {"$set": {"welcome_granted": True},
+             "$inc": {"coins": settings.WELCOME_COINS}},
+            return_document=True,
+        )
+        if result:
+            from backend.app.db import coin_transactions
+            from datetime import datetime, timezone
+            await coin_transactions.insert_one({
+                "user_id": tg_user.id,
+                "amount": settings.WELCOME_COINS,
+                "transaction_type": "welcome",
+                "source": "miniapp_signup",
+                "balance_after": result["coins"],
+                "related_character_id": None,
+                "related_auction_id": None,
+                "related_trade_id": None,
+                "created_at": utcnow(),
+            })
+            doc["coins"] = result["coins"]
+
+    doc["photo_url"] = tg_user.photo_url or doc.get("photo_url")
+    return doc
+
+
+async def get_miniapp_profile(tg_user) -> dict:
+    """Return the full Mini-App profile for /me endpoint."""
+    doc = await ensure_user(tg_user)
+    out = {k: v for k, v in doc.items() if k not in ("_id",)}
+    out["id"] = out.pop("telegram_id")
+    out["photo_url"] = tg_user.photo_url or ""
+    return out
+
+
+def display_name(doc: dict | None) -> str:
+    if not doc:
+        return "Player"
+    return doc.get("first_name") or doc.get("username") or "Player"

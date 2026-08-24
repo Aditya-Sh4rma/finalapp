@@ -7,66 +7,86 @@ from backend.app.config import settings
 
 logger = logging.getLogger(__name__)
 
-client: AsyncIOMotorClient = None
-db: AsyncIOMotorDatabase = None
+bot_client: AsyncIOMotorClient = None
+miniapp_client: AsyncIOMotorClient = None
+
+db: AsyncIOMotorDatabase = None          # bot DB (Character_catcher)
+miniapp_db: AsyncIOMotorDatabase = None  # Mini-App DB (waifu_miniapp)
 
 
 class LazyCollection:
-    """Proxies an AsyncIOMotorCollection resolved after connect().
+    """Proxies a collection resolved lazily from either bot or miniapp DB."""
 
-    Lets services do `from backend.app.db import users` safely regardless
-    of import order.
-    """
-
-    def __init__(self, name: str):
+    def __init__(self, name: str, miniapp: bool = False):
         self._name = name
+        self._miniapp = miniapp
         self._coll = None
 
     def _resolve(self):
         if self._coll is None:
-            if db is None:
+            if self._miniapp:
+                target = miniapp_db if miniapp_db is not None else db
+            else:
+                target = db
+            if target is None:
                 raise RuntimeError("MongoDB not connected yet")
-            self._coll = db[self._name]
+            self._coll = target[self._name]
         return self._coll
 
     def __getattr__(self, item):
         return getattr(self._resolve(), item)
 
 
+# ---- Bot-owned collections (Character_catcher) — READ-ONLY from Mini App ----
 characters = LazyCollection("anime_characters_lol")
 users = LazyCollection("user_collection_lmaoooo")
-user_totals = LazyCollection("user_totals_lmaoooo")
 sequences = LazyCollection("sequences")
 
-auctions = LazyCollection("auctions")
-auction_bids = LazyCollection("auction_bids")
-character_locks = LazyCollection("character_locks")
-trades = LazyCollection("trades")
-conversations = LazyCollection("conversations")
-messages = LazyCollection("messages")
-global_messages = LazyCollection("global_messages")
-notifications = LazyCollection("notifications")
-coin_transactions = LazyCollection("coin_transactions")
+# ---- Mini-App collections (waifu_miniapp) ----
+auctions = LazyCollection("auctions", miniapp=True)
+auction_bids = LazyCollection("auction_bids", miniapp=True)
+character_locks = LazyCollection("character_locks", miniapp=True)
+trades = LazyCollection("trades", miniapp=True)
+notifications = LazyCollection("notifications", miniapp=True)
+coin_transactions = LazyCollection("coin_transactions", miniapp=True)
+global_messages = LazyCollection("global_messages", miniapp=True)
+conversations = LazyCollection("conversations", miniapp=True)
+messages = LazyCollection("messages", miniapp=True)
+miniapp_users = LazyCollection("miniapp_users", miniapp=True)
 
 
 async def connect():
-    global client, db
-    client = AsyncIOMotorClient(
-        settings.MONGO_URL,
-        appname="waifu-miniapp",
-        tz_aware=True,  # all datetimes read back as UTC-aware
-    )
-    db = client[settings.MONGO_DB]
+    global client, db, miniapp_db
+    kwargs = dict(appname="waifu-miniapp", tz_aware=True)
+
+    bot_url = settings.MONGO_URL
+    mini_url = settings.MINIAPP_MONGO_URL or settings.MONGO_URL
+    mini_db_name = settings.MINIAPP_MONGO_DB
+
+    bot_client = AsyncIOMotorClient(bot_url, **kwargs)
+    db = bot_client[settings.MONGO_DB]
+
+    if mini_url == bot_url and mini_db_name == settings.MONGO_DB:
+        miniapp_client = bot_client
+        miniapp_db = db
+    else:
+        miniapp_client = AsyncIOMotorClient(mini_url, **kwargs)
+        miniapp_db = miniapp_client[settings.MINIAPP_MONGO_DB]
+
     await ensure_indexes()
-    logger.info("MongoDB connected (db=%s)", settings.MONGO_DB)
+    logger.info("Bot DB: %s | Mini-App DB: %s",
+                settings.MONGO_DB, settings.MINIAPP_MONGO_DB)
 
 
 async def close():
-    if client:
-        client.close()
+    if bot_client:
+        bot_client.close()
+    if miniapp_client and miniapp_client is not bot_client:
+        miniapp_client.close()
 
 
 async def ensure_indexes():
+    # Mini-App indexes
     await auctions.create_index([("status", 1), ("ends_at", 1)])
     await auctions.create_index([("seller_id", 1)])
     await auctions.create_index([("character_id", 1)])
@@ -75,31 +95,61 @@ async def ensure_indexes():
     await auction_bids.create_index([("auction_id", 1), ("amount", -1)])
     await auction_bids.create_index([("bidder_id", 1)])
 
-    await character_locks.create_index([("user_id", 1), ("character_id", 1), ("status", 1)])
+    await character_locks.create_index(
+        [("user_id", 1), ("character_id", 1), ("status", 1)])
     await character_locks.create_index([("reference", 1)])
 
     await trades.create_index([("initiator_id", 1), ("status", 1)])
     await trades.create_index([("partner_id", 1), ("status", 1)])
 
-    # NOTE: a unique index on the raw array would index EACH participant
-    # separately (multikey), breaking every user's second conversation.
-    # Uniqueness is enforced on the deterministic "lo:hi" key instead.
-    try:
-        conversations.drop_index("uniq_participants")
-    except Exception:
-        pass  # never existed or already dropped
-    await conversations.create_index([("key", 1)], unique=True, sparse=True)
-    await conversations.create_index([("updated_at", -1)])
-
-    await messages.create_index([("conversation_id", 1), ("created_at", 1)])
-
-    await global_messages.create_index([("created_at", -1)])
-    await global_messages.create_index([("user_id", 1), ("created_at", -1)])
+    await coin_transactions.create_index([("user_id", 1), ("created_at", -1)])
 
     await notifications.create_index([("user_id", 1), ("created_at", -1)])
     await notifications.create_index([("user_id", 1), ("read", 1)])
+    # 30-day TTL on notifications
+    try:
+        await notifications.create_index(
+            [("created_at", 1)], expireAfterSeconds=2592000, name="notif_ttl")
+    except Exception:
+        pass
+    await global_messages.create_index([("created_at", -1)])
+    # 30-day TTL: each message expires individually based on its own created_at
+    try:
+        await global_messages.drop_index("created_at_1_ttl_2592000")
+    except Exception:
+        pass
+    await global_messages.create_index(
+        [("created_at", 1)],
+        expireAfterSeconds=2592000,  # 30 days
+        name="global_chat_ttl"
+    )
+    await global_messages.create_index([("user_id", 1), ("created_at", -1)])
 
-    await coin_transactions.create_index([("user_id", 1), ("created_at", -1)])
+    # Notifications 30-day TTL
+    try:
+        await notifications.create_index(
+            [("created_at", 1)],
+            expireAfterSeconds=2592000,
+            name="notifications_ttl"
+        )
+    except Exception:
+        pass
+
+    await conversations.create_index([("key", 1)], unique=True, sparse=True)
+    await conversations.create_index([("updated_at", -1)])
+    await messages.create_index([("conversation_id", 1), ("created_at", 1)])
+
+    await miniapp_users.create_index([("telegram_id", 1)], unique=True)
+
+
+# legacy aliases for existing service code that references these names
+def __getattr__(name):
+    if name == "user_totals":
+        return user_totals
+    raise AttributeError(f"module has no attribute {name!r}")
+
+
+user_totals = LazyCollection("user_totals_lmaoooo")
 
 
 async def next_sequence(name: str) -> int:

@@ -1,8 +1,9 @@
 import logging
+import re
 from datetime import timedelta
 
 from backend.app.config import settings
-from backend.app.db import trades
+from backend.app.db import trades, users, miniapp_users
 from backend.app.services import coins
 from backend.app.services.characters import get_character, serialize_character
 from backend.app.services.harem import create_notification
@@ -81,8 +82,36 @@ async def create_trade(tg_user, partner_ref: dict, offered: list, requested: lis
     if not requested and requested_coins == 0:
         raise ApiError(400, "EMPTY_TRADE", "You must request something")
 
-    partner = await find_user_by_identifier(
-        str(partner_ref.get("username") or partner_ref.get("id") or ""))
+    # Search both bot DB and Mini-App DB for the partner
+    from backend.app.db import users as bot_users, miniapp_users
+
+    partner = None
+    pid = partner_ref.get("id")
+    pusername = partner_ref.get("username")
+    ident = str(pid or pusername or "").strip().lstrip("@")
+
+    if not ident:
+        pass
+    elif ident.isdigit():
+        uid = int(ident)
+        partner = await users.find_one({"id": uid},
+            {"id": 1, "username": 1, "first_name": 1})
+        if not partner:
+            partner = await miniapp_users.find_one({"telegram_id": uid},
+                {"telegram_id": 1, "username": 1, "first_name": 1})
+            if partner:
+                partner["id"] = partner["telegram_id"]
+    else:
+        esc = re.escape(ident.lower())
+        partner = await users.find_one(
+            {"username": {"$regex": f"^{esc}$", "$options": "i"}},
+            {"id": 1, "username": 1, "first_name": 1})
+
+    if not partner and pusername:
+        escaped = re.escape(pusername.lower())
+        partner = await users.find_one(
+            {"username": {"$regex": f"^{escaped}$", "$options": "i"}},
+            {"id": 1, "username": 1, "first_name": 1})
     if not partner:
         raise ApiError(404, "PARTNER_NOT_FOUND", "That player was not found")
     if partner["id"] == tg_user.id:
@@ -198,8 +227,9 @@ async def _release_and_settle(doc: dict, final_status: str,
                                       "updated_at": utcnow()}})
     if notify_id and notify_type:
         titles = {
-            "trade_declined": "Your trade was declined",
+            "trade_declined": "Trade declined",
             "trade_cancelled": "Trade cancelled",
+            "trade_expired": "Trade expired",
         }
         await create_notification(
             notify_id, notify_type,

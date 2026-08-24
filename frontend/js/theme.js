@@ -24,3 +24,11 @@ export function setTheme(t) {
 export function getTheme() {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
+
+/** Sync from server-side preference after /me loads */
+export function syncFromServer(prefs) {
+  if (prefs && (prefs === 'light' || prefs === 'dark')) {
+    apply(prefs);
+    try { localStorage.setItem(KEY, prefs); } catch (_) {}
+  }
+}

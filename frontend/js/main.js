@@ -2,7 +2,7 @@ import { el, icon, fmt } from './ui.js';
 import { store } from './store.js';
 import { navigate, startRouter, registerRoutes } from './router.js';
 import { init as tgInit, isTelegram, haptic } from './tg.js';
-import { initTheme } from './theme.js';
+import { initTheme, syncFromServer } from './theme.js';
 import { api } from './api.js';
 
 import * as home from './pages/home.js';
@@ -134,6 +134,7 @@ async function bootstrap() {
   renderTabbar();
   store.onChange(renderTopbar);
   await store.refreshMe();
+  syncFromServer(store.me?.theme_preference);
   renderTopbar();
   startRouter();
   setInterval(() => store.refreshMe(), 30000);

@@ -1,14 +1,20 @@
+"""Mini-App coin economy.
+
+All balances live in `miniapp_users.coins` (Mini-App DB).
+Full immutable ledger in `coin_transactions`.
+Atomic guarded debit prevents negative balance / double-spend.
+"""
 from pymongo import ReturnDocument
 
 from backend.app.config import settings
 from backend.app.constants import RARITY_MAP
-from backend.app.db import coin_transactions, users
+from backend.app.db import coin_transactions, miniapp_users as users
 from backend.app.utils import ApiError, utcnow
 
 TX_TYPES = {
     "welcome", "sell", "spin", "purchase", "sale", "refund",
     "bid_escrow", "bid_refund", "trade_escrow", "trade_refund",
-    "trade_payment_in", "trade_payment_out", "admin",
+    "trade_payment_in", "trade_payment_out",
 }
 
 
@@ -22,7 +28,7 @@ class InsufficientCoins(ApiError):
 
 
 async def get_balance(user_id: int) -> int:
-    doc = await users.find_one({"id": user_id}, {"coins": 1})
+    doc = await users.find_one({"telegram_id": user_id}, {"coins": 1})
     return int(doc.get("coins", 0)) if doc else 0
 
 
@@ -63,18 +69,13 @@ async def debit(
     amount: int,
     tx_type: str,
     source: str = "",
-    related_character_id: int | None = None,
-    related_auction_id=None,
-    related_trade_id: int | None = None,
+    **kwargs,
 ) -> int:
-    """Atomically subtract coins. Raises InsufficientCoins on failure.
-
-    Returns balance after debit.
-    """
+    """Atomically subtract coins. Raises InsufficientCoins on failure."""
     if amount <= 0:
         raise ApiError(400, "BAD_AMOUNT", "Amount must be positive")
     doc = await users.find_one_and_update(
-        {"id": user_id, "coins": {"$gte": amount}},
+        {"telegram_id": user_id, "coins": {"$gte": amount}},
         {"$inc": {"coins": -amount}},
         return_document=ReturnDocument.AFTER,
     )
@@ -83,7 +84,9 @@ async def debit(
         raise InsufficientCoins(needed=amount, have=current)
     await _log_tx(
         user_id, -amount, tx_type, doc["coins"], source,
-        related_character_id, related_auction_id, related_trade_id,
+        kwargs.get("related_character_id"),
+        kwargs.get("related_auction_id"),
+        kwargs.get("related_trade_id"),
     )
     return doc["coins"]
 
@@ -93,24 +96,29 @@ async def credit(
     amount: int,
     tx_type: str,
     source: str = "",
-    related_character_id: int | None = None,
-    related_auction_id=None,
-    related_trade_id: int | None = None,
+    **kwargs,
 ) -> int:
-    """Atomically add coins. Returns balance after credit."""
+    """Atomically add coins."""
     if amount <= 0:
         raise ApiError(400, "BAD_AMOUNT", "Amount must be positive")
     doc = await users.find_one_and_update(
-        {"id": user_id},
+        {"telegram_id": user_id},
         {"$inc": {"coins": amount}},
         upsert=True,
         return_document=ReturnDocument.AFTER,
     )
     await _log_tx(
         user_id, amount, tx_type, doc["coins"], source,
-        related_character_id, related_auction_id, related_trade_id,
+        kwargs.get("related_character_id"),
+        kwargs.get("related_auction_id"),
+        kwargs.get("related_trade_id"),
     )
     return doc["coins"]
+
+
+def rarity_display(rarity: int) -> dict:
+    entry = RARITY_MAP.get(rarity, {})
+    return {"value": rarity, "name": entry.get("name", "Unknown"), "emoji": entry.get("emoji", "")}
 
 
 async def list_transactions(user_id: int, page: int, limit: int, tx_type: str | None):
@@ -121,7 +129,7 @@ async def list_transactions(user_id: int, page: int, limit: int, tx_type: str | 
     cursor = (
         coin_transactions.find(flt)
         .sort("created_at", -1)
-        .skip(max(0, (page - 1)) * limit)
+        .skip(max(0, page - 1) * limit)
         .limit(limit)
     )
     items = []
@@ -137,8 +145,3 @@ async def list_transactions(user_id: int, page: int, limit: int, tx_type: str | 
             "created_at": t.get("created_at").isoformat() if t.get("created_at") else None,
         })
     return {"items": items, "total": total}
-
-
-def rarity_display(rarity: int) -> dict:
-    entry = RARITY_MAP.get(rarity, {})
-    return {"value": rarity, "name": entry.get("name", "Unknown"), "emoji": entry.get("emoji", "")}

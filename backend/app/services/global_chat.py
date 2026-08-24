@@ -9,7 +9,7 @@ Additive design:
 import re
 
 from backend.app.config import settings
-from backend.app.db import global_messages, users
+from backend.app.db import global_messages, miniapp_users
 from backend.app.utils import ApiError, iso, utcnow
 
 _MAX_TEXT = settings.CHAT_MAX_MESSAGE_LENGTH
@@ -60,8 +60,8 @@ async def send_global(me, text: str | None) -> dict:
     res = await global_messages.insert_one(doc)
 
     # remember where the user has read up to + persist photo for avatar reuse
-    await users.update_one(
-        {"id": me.id},
+    await miniapp_users.update_one(
+        {"telegram_id": me.id},
         {"$max": {"global_chat_last_read": now},
          "$set": {"miniapp_photo_url": me.photo_url or None}},
         upsert=True,
@@ -104,15 +104,15 @@ async def list_global(after_iso: str | None = None,
 
 async def mark_read(me) -> int:
     """Return count of unread messages and advance the reader's watermark."""
-    udoc = await users.find_one({"id": me.id}, {"global_chat_last_read": 1})
+    udoc = await miniapp_users.find_one({"telegram_id": me.id}, {"global_chat_last_read": 1})
     since = (udoc or {}).get("global_chat_last_read")
     flt = {}
     if since:
         flt["created_at"] = {"$gt": since}
         flt["user_id"] = {"$ne": me.id}
     unread = await global_messages.count_documents(flt)
-    await users.update_one(
-        {"id": me.id},
+    await miniapp_users.update_one(
+        {"telegram_id": me.id},
         {"$set": {"global_chat_last_read": utcnow()}},
         upsert=True,
     )
@@ -120,7 +120,7 @@ async def mark_read(me) -> int:
 
 
 async def unread_count(me_id: int) -> int:
-    udoc = await users.find_one({"id": me_id}, {"global_chat_last_read": 1})
+    udoc = await miniapp_users.find_one({"telegram_id": me_id}, {"global_chat_last_read": 1})
     since = (udoc or {}).get("global_chat_last_read")
     flt = {"user_id": {"$ne": me_id}}
     if since:

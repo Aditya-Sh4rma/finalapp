@@ -106,11 +106,16 @@ async def create_notification(
     body: str = "",
     data: dict | None = None,
 ) -> None:
+    """Create exactly one notification. Null-safe on all optional fields."""
+    if not user_id:
+        return
+    if not title:
+        return
     await notifications.insert_one({
         "user_id": user_id,
-        "type": ntype,
-        "title": title,
-        "body": body,
+        "type": ntype or "unknown",
+        "title": str(title),
+        "body": str(body or ""),
         "data": data or {},
         "read": False,
         "created_at": utcnow(),

@@ -34,6 +34,9 @@ class Settings:
     MONGO_URL = os.getenv("MONGO_URL", "")
     MONGO_DB = os.getenv("MONGO_DB", "Character_catcher")
 
+    MINIAPP_MONGO_URL = os.getenv("MINIAPP_MONGO_URL", "") or os.getenv("MONGO_URL", "")
+    MINIAPP_MONGO_DB = os.getenv("MINIAPP_MONGO_DB", "waifu_miniapp")
+
     BOT_TOKEN = os.getenv("BOT_TOKEN", "")
     AUTH_MAX_AGE_SECONDS = _int("AUTH_MAX_AGE_SECONDS", 86400)
 
