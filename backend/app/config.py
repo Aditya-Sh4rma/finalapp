@@ -45,6 +45,9 @@ class Settings:
     WELCOME_COINS = _int("WELCOME_COINS", 5000)
     SPIN_COST = _int("SPIN_COST", 200)
 
+    # UNO multiplayer room creation fee (single source of truth)
+    UNO_ROOM_COST = _int("UNO_ROOM_COST", 200)
+
     SELL_VALUES = _list_int("SELL_VALUES", [150, 400, 1000, 2500, 6000, 15000])
     EVENT_SELL_MULTIPLIER = _float("EVENT_SELL_MULTIPLIER", 1.5)
 

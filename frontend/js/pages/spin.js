@@ -3,6 +3,7 @@ import { store } from '../store.js';
 import { navigate, onCleanup } from '../router.js';
 import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
+import { renderEntry } from '../../uno/entry.js';
 
 let spinning = false;
 let rotation = 0;
@@ -53,7 +54,13 @@ export async function render(container) {
     ),
     sparkles,
     jackpotPost(info),
+    unoEntry(),
   );
+
+  /* compact UNO entry — built by the UNO module with real mini cards */
+  function unoEntry() {
+    return renderEntry();
+  }
 
   function jackpotPost(info) {
     return el('button', { class: 'jp-post', onclick: () => {

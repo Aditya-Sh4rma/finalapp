@@ -24,6 +24,7 @@ async def lifespan(app: FastAPI):
 
     from backend.app.db import connect, close
     from backend.app.tasks.scheduler import start_scheduler
+    from backend.app.uno import rooms as uno_rooms
 
     await connect()
     # Purge any character-image cache entries produced before strict
@@ -45,13 +46,16 @@ async def lifespan(app: FastAPI):
     sticker_task = _stk.start_background_refresh()
 
     task = start_scheduler()
+    uno_sweeper = uno_rooms.start_sweeper()
     logger.info("%s started", settings.APP_NAME)
     yield
     task.cancel()
     sticker_task.cancel()
+    uno_sweeper.cancel()
     with suppress(asyncio.CancelledError):
         await task
         await sticker_task
+        await uno_sweeper
     await close()
     logger.info("shutdown complete")
 
@@ -70,6 +74,7 @@ from backend.app.routers import (  # noqa: E402
     spin,
     trades,
 )
+from backend.app.uno.router import router as uno_router  # noqa: E402
 
 PREFIX = settings.API_PREFIX
 for router in (
@@ -83,6 +88,7 @@ for router in (
     chat.router,
     notifications.router,
     leaderboard.router,
+    uno_router,
 ):
     app.include_router(router, prefix=PREFIX)
 

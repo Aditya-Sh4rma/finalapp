@@ -21,6 +21,8 @@ import * as profile from './pages/profile.js';
 import * as leaderboard from './pages/leaderboard.js';
 import * as transactions from './pages/transactions.js';
 import * as settings from './pages/settings.js';
+import * as unoLobby from '../uno/lobby.js';
+import * as unoRoom from '../uno/room.js';
 
 function renderTopbar() {
   const bar = document.getElementById('topbar');
@@ -104,6 +106,8 @@ async function bootstrap() {
     { pattern: '/search', page: search },
     { pattern: '/spin', page: spin },
     { pattern: '/spin/play', page: { render: spin.renderPlay } },
+    { pattern: '/uno', page: unoLobby },
+    { pattern: '/uno/room/:id', page: unoRoom },
     { pattern: '/auction', page: auction },
     { pattern: '/auction/:id', page: auctionDetail },
     { pattern: '/create-auction', page: createAuction },
