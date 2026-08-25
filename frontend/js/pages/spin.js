@@ -1,14 +1,36 @@
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, toast, rarityBadge, openSheet } from '../ui.js';
+import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
 
 let spinning = false;
+let rotation = 0;
+
+/* The nine wheel segments — one per backend outcome (visual order only;
+   probabilities live server-side). No character images inside the wheel.
+   Labels render as compact two-line stacks so nothing crosses a separator. */
+const SEGMENTS = [
+  { outcome: 'common',    emoji: '🔵', top: 'COMMON',    bg: '#3157D6', fg: '#C3D7FF' },
+  { outcome: 'coins_50',  emoji: '🪙', top: '+50',  bottom: 'COINS', bg: '#109B6E', fg: '#9CFFD8' },
+  { outcome: 'rare',      emoji: '🟠', top: 'RARE',      bg: '#B02E85', fg: '#FFC0E2' },
+  { outcome: 'coins_100', emoji: '🪙', top: '+100', bottom: 'COINS', bg: '#1E86D6', fg: '#A5EBFF' },
+  { outcome: 'legendary', emoji: '🟡', top: 'LEGENDARY', bg: '#C08A1A', fg: '#FFF0B8' },
+  { outcome: 'mythic',    emoji: '💠', top: 'MYTHIC',    bg: '#5A2BD8', fg: '#DFC2FF' },
+  { outcome: 'coins_200', emoji: '🪙', top: '+200', bottom: 'COINS', bg: '#0FA476', fg: '#A6FFE4' },
+  { outcome: 'astral',    emoji: '🌌', top: 'ASTRAL',    bg: '#6C2FD1', fg: '#EAC8FF' },
+  { outcome: 'seraphic',  emoji: '🪽', top: 'SERAPHIC',  bg: '#C21D52', fg: '#FFC0D2' },
+];
+const SEG = 360 / SEGMENTS.length;
+const SEG_IDX = Object.fromEntries(SEGMENTS.map((s, i) => [s.outcome, i]));
+const WHEEL = 272;
+const FACE = WHEEL - 10;   /* face fills .wheel-rot exactly (inside the 5px
+                              metallic frame) so its center == rotation axis */
 
 export async function render(container) {
-  container.append(el('div', { class: 'skeleton', style: 'height:168px;border-radius:22px' }));
-
+  /* ================= GAME PAGE (lobby) ================= */
+  container.classList.add('jp-page');
+  container.append(el('div', { class: 'skeleton', style: 'height:260px;border-radius:24px' }));
   let info;
   try {
     info = await api.get('/spin/info');
@@ -17,217 +39,222 @@ export async function render(container) {
     container.append(el('p', { class: 'muted center mt-20', text: e.message }));
     return;
   }
-
-  container.innerHTML = '';
   await store.refreshMe();
+  container.innerHTML = '';
 
-  /* Header: balance + cost */
-  const balEl = el('span', { class: 'fw-800 gold', text: fmt(info.balance) });
+  const sparkles = el('div', { class: 'jp-sparkles' },
+    ...[0, 1, 2, 3, 4, 5].map((i) => el('i', { class: `jp-spark s${i % 3}`, style: `animation-delay:${i * 1.3}s;left:${8 + i * 15}%` })));
+
   container.append(
-    el('div', { class: 'row-between mb-12' },
-      el('div', {},
-        el('div', { class: 'muted fs-12 fw-700', text: 'YOUR BALANCE', style: 'letter-spacing:.6px' }),
-        el('div', { class: 'row', style: 'gap:7px;margin-top:3px' },
-          coinDot(), balEl,
-        ),
+    el('div', { class: 'spk-head' },
+      el('div', { class: 'spk-head-title' },
+        el('span', { class: 'spk-kicker', text: 'GAME' }),
+        el('span', { class: 'spk-name', text: 'Arcade' })),
+    ),
+    sparkles,
+    jackpotPost(info),
+  );
+
+  function jackpotPost(info) {
+    return el('button', { class: 'jp-post', onclick: () => {
+      haptic('medium');
+      navigate('/spin/play');
+    } },
+      el('div', { class: 'jp-post-art' },
+        el('div', { class: 'jp-mini-wheel' },
+          el('div', { class: 'wheel-face', style: `background:conic-gradient(${SEGMENTS.map((s, i) => `${s.bg} ${i * SEG}deg ${(i + 1) * SEG}deg`).join(',')})` }),
+          el('div', { class: 'jp-mini-hub' })),
+        el('i', { class: 'jp-post-star s1' }),
+        el('i', { class: 'jp-post-star s2' }),
       ),
-      el('div', { style: 'text-align:right' },
-        el('div', { class: 'muted fs-12 fw-700', text: 'COST PER SPIN' }),
-        el('div', { class: 'row', style: 'gap:7px;margin-top:3px;justify-content:flex-end' },
-          coinDot(), el('span', { class: 'fw-800', text: fmt(info.cost) }),
-        ),
+      el('div', { class: 'jp-post-body' },
+        el('div', { class: 'jp-post-kicker' }, '✦ LUCKY SPIN'),
+        el('div', { class: 'jp-post-title', text: 'JACKPOT SPIN' }),
+        el('div', { class: 'jp-post-sub' }, 'Spin • Win • Collect'),
+        el('div', { class: 'jp-post-cost' }, coinIcon(13), el('span', {}, `${fmt(info.cost)} COINS`)),
       ),
+      el('div', { class: 'jp-post-chev' }, '›'),
+    );
+  }
+}
+
+/* ================= DEDICATED SPIN PAGE (machine) ================= */
+export async function renderPlay(container) {
+  container.classList.add('jp-page', 'jp-machine');
+  container.append(el('div', { class: 'skeleton', style: 'height:520px;border-radius:24px' }));
+  let info;
+  try {
+    info = await api.get('/spin/info');
+  } catch (e) {
+    container.innerHTML = '';
+    container.append(el('p', { class: 'muted center mt-20', text: e.message }));
+    return;
+  }
+  await store.refreshMe();
+  container.innerHTML = '';
+  spinning = false;
+
+  /* header: back + balance */
+  container.append(
+    el('div', { class: 'spk-head' },
+      el('button', { class: 'spk-back', 'aria-label': 'Back', onclick: () => {
+        if (!spinning) navigate('/spin');
+      } }, icon('back')),
+      el('div', { class: 'spk-head-title' },
+        el('span', { class: 'spk-kicker', text: 'LUCKY SPIN' }),
+        el('span', { class: 'spk-name', text: 'Jackpot Spin' })),
+    ),
+    el('div', { class: 'jp-title-wrap' },
+      el('h1', { class: 'jp-title', text: 'JACKPOT SPIN' }),
+      el('div', { class: 'jp-tagline', text: 'SPIN • WIN • COLLECT' }),
     ),
   );
 
-  /* Reel */
-  const reelWindow = el('div', { class: 'reel-window' },
-    el('div', { class: 'reel-side top' }),
-    el('div', { class: 'reel-center-line' }),
-    el('div', { class: 'reel-side bot' }),
+  /* wheel: static frame (hub + rings) with a rotating face inside */
+  const wheel = el('div', { class: 'wheel', style: `width:${WHEEL}px;height:${WHEEL}px` },
+    el('div', { class: 'wheel-rot' }, wheelLayers(FACE)),
   );
-  container.append(reelWindow);
+  wheel.append(el('div', { class: 'wheel-hub' }, el('span', { text: 'SPIN' })));
+  const statusEl = el('p', { class: 'spk-status', text: '' });
 
-  const statusEl = el('p', {
-    class: 'center muted fs-13 mt-8',
-    text: spinning ? '' : 'Press SPIN — the result is decided by the server.',
-  });
-  container.append(statusEl);
+  container.append(
+    el('div', { class: 'jp-wheel-zone' },
+      el('div', { class: 'jp-wheel-stage' },
+        el('div', { class: 'jp-wheel-glow' }),
+        el('div', { class: 'jp-wheel-ring outer' }),
+        el('div', { class: 'jp-wheel-ring inner' }),
+        wheel,
+        el('div', { class: 'jp-pointer' },
+          el('span', { class: 'jp-pointer-gem' })),
+        el('div', { class: 'jp-sparkles' },
+          ...[0, 1, 2, 3].map((i) => el('i', { class: `jp-spark s${i % 3}`, style: `animation-delay:${i * 1.1}s;left:${12 + i * 22}%` }))),
+      ),
+      statusEl,
+    ),
+  );
 
-  /* Spin button */
-  const spinBtn = el('button', {
-    class: 'btn btn-primary btn-block btn-lg mt-12',
-    style: 'padding:16px;font-size:17px;letter-spacing:1px',
-    onclick: () => doSpin(),
-  }, icon('zap'), `SPIN · ${fmt(info.cost)}`);
-  container.append(spinBtn);
-
+  /* CTA */
+  const cta = el('button', { class: 'jp-cta', onclick: () => doSpin() },
+    el('span', { class: 'jp-cta-main' }, icon('zap'), 'SPIN NOW'),
+    el('span', { class: 'jp-cta-cost' }, coinIcon(12), el('span', {}, `${fmt(info.cost)} COINS`)),
+  );
   if (!info.can_afford) {
-    spinBtn.setAttribute('disabled', '');
+    cta.setAttribute('disabled', '');
     statusEl.textContent = "You don't have enough coins for a spin.";
   }
+  container.append(cta);
 
-  /* Odds disclosure */
-  const oddsBox = el('details', { class: 'card mt-20' },
-    el('summary', { class: 'fw-800 fs-14', style: 'cursor:pointer;display:flex;align-items:center;gap:8px' },
-      icon('list'), 'Spin Odds'),
-    el('div', { class: 'mt-12' },
-      info.odds.map((o) =>
-        el('div', { class: 'odds-row' },
-          el('span', {}, `${o.emoji} ${o.name}`),
-          el('span', { class: 'muted' },
-            o.chance_percent > 0
-              ? `${o.chance_percent}% · ${o.count_in_game} in pool`
-              : `0% · none in game`),
-        )),
-    ),
-  );
-  container.append(oddsBox);
-
-  /* Reel logic */
-  const track = el('div', { class: 'reel-track' });
-  reelWindow.prepend(track);
-
-  async function fillTrack() {
-    const res = await api.get('/characters/latest', { limit: 24 });
-    const pool = shuffle(res.items);
-    // enough items to cover 2+ screens while scrolling
-    const items = [];
-    for (let i = 0; i < 40; i++) {
-      items.push(pool[i % pool.length]);
-    }
-    track.innerHTML = '';
-    items.forEach((c) => {
-      const it = el('div', { class: 'reel-item' });
-      const img = el('img', {
-        src: c.img_url,
-        loading: 'lazy',
-        style: `--rc:${c.rarity_color}`,
-      });
-      img.addEventListener('error', () => {
-        it.innerHTML = `<div style="height:128px;width:96px;border-radius:16px;border:2px solid ${c.rarity_color};display:grid;place-items:center;font-size:34px;font-weight:800;color:${c.rarity_color}">${(c.name||'?')[0]}</div>`;
-      });
-      it.append(img);
-      track.append(it);
-    });
-    return items;
-  }
-
-  const ITEM_H = 168;
-  let items = await fillTrack();
-  track.style.transform = `translateY(-${ITEM_H * 4}px)`;
+  onCleanup(() => { spinning = false; });
 
   async function doSpin() {
-    if (spinning || !items.length) return;
+    if (spinning) return;
     spinning = true;
     haptic('medium');
-    spinBtn.setAttribute('disabled', '');
+    cta.setAttribute('disabled', '');
+    cta.classList.add('loading');
     statusEl.textContent = '';
-
-    // Start the reel animation immediately.
-    const startOffset = ITEM_H * 4;
-    track.style.transition = 'none';
-    track.style.transform = `translateY(0px)`;
-    void track.offsetWidth;
-    track.style.transition = 'transform 3.2s cubic-bezier(.15,.85,.25,1)';
-    track.style.transform = `translateY(-${startOffset + ITEM_H * 18}px)`;
 
     let result;
     try {
       result = await api.post('/spin');
     } catch (e) {
       spinning = false;
-      spinBtn.removeAttribute('disabled');
+      cta.classList.remove('loading');
+      cta.removeAttribute('disabled');
       toast(e.message, 'error');
       return;
     }
 
-    // Wait for animation to finish, then land precisely on the winner.
-    await sleep(3200);
-    const winnerIdx = findWinnerIndex(result.character.id);
-    track.style.transition = 'transform .5s ease-out';
-    track.style.transform = `translateY(-${winnerIdx * ITEM_H + (ITEM_H - 140) / 2 - 14}px)`;
+    const segIdx = SEG_IDX[result.outcome] ?? 0;
+    const target = 360 * 6 + (360 - (segIdx * SEG + SEG / 2)) - (rotation % 360);
+    rotation += target + (Math.random() * 12 - 6);
+    const rot = wheel.querySelector('.wheel-rot');
+    rot.style.transition = 'transform 4.6s cubic-bezier(.1,.82,.18,1)';
+    rot.style.transform = `rotate(${rotation}deg)`;
 
-    await sleep(520);
-    showResult(result);
-    balEl.textContent = fmt(result.balance_after);
-    store.refreshMe();
-
-    spinning = false;
-    spinBtn.removeAttribute('disabled');
-    info.balance = result.balance_after;
-    info.can_afford = result.balance_after >= info.cost;
-    if (!info.can_afford) {
-      spinBtn.setAttribute('disabled', '');
-      statusEl.textContent = "You don't have enough coins for another spin.";
-    }
+    setTimeout(() => {
+      // subtle highlight on the winning sector (lives on the rotating face)
+      const face = wheel.querySelector('.wheel-face');
+      const oldGlow = face.querySelector('.wheel-win-glow');
+      if (oldGlow) oldGlow.remove();
+      face.append(el('div', {
+        class: 'wheel-win-glow',
+        style: `background:conic-gradient(from ${segIdx * SEG}deg, rgba(255,255,255,.20) 0 ${SEG}deg, transparent ${SEG}deg 360deg)`,
+      }));
+      showResult(result);
+      const bal = document.getElementById('jp-bal');
+      if (bal) bal.textContent = fmt(result.balance_after);
+      store.refreshMe();
+      info.balance = result.balance_after;
+      info.can_afford = result.balance_after >= info.cost;
+      if (!info.can_afford) {
+        cta.setAttribute('disabled', '');
+        statusEl.textContent = "You don't have enough coins for another spin.";
+      }
+      spinning = false;
+      cta.classList.remove('loading');
+      cta.removeAttribute('disabled');
+    }, 4900);
   }
-
-  function findWinnerIndex(charId) {
-    for (let i = items.length - 1; i >= 20; i--) {
-      if (items[i].id === charId) return i;
-    }
-    // Not in the filler list — swap the middle slot with the winner.
-    items[25] = result_char();
-    const it = track.children[25];
-    if (it && it.querySelector('img')) {
-      it.querySelector('img').src = result.character.img_url;
-    }
-    return 25;
-
-    function result_char() {
-      return result.character;
-    }
-  }
-
-  onCleanup(() => { spinning = false; });
 
   function showResult(result) {
-    const c = result.character;
-    const content = el('div', { class: 'center' },
-      el('div', { class: 'spin-result-pop' },
-        c.is_new_character ? el('span', { class: 'new-badge', text: 'NEW CHARACTER' }) : null,
-        (() => {
-          const img = el('img', {
-            class: 'spin-result-img',
-            src: c.img_url,
-            style: `--rc:${c.rarity_color}`,
-            alt: c.name,
-          });
-          return img;
-        })(),
-        el('h2', { text: c.name, style: 'font-size:21px' }),
-        el('p', { class: 'muted fs-13 mt-8', text: `${c.anime} · ID #${c.id}` }),
-        el('div', { class: 'mt-8', style: 'display:flex;justify-content:center' },
-          rarityBadge(c.rarity_name, c.rarity_emoji, c.rarity_color),
-        ),
-        el('div', { class: 'row mt-16', style: 'gap:10px' },
-          el('button', { class: 'btn btn-ghost grow', onclick: () => ov.close(), text: 'Stay here' }),
-          el('button', { class: 'btn btn-primary grow', onclick: () => { ov.close(); navigate(`/char/${c.id}`); } },
-            icon('crown'), 'View'),
-        ),
-      ),
-    );
+    let content;
+    if (result.kind === 'coins') {
+      content = el('div', { class: 'jp-res' },
+        el('div', { class: 'jp-res-pop' },
+          el('div', { class: 'jp-won' }, '✦ YOU WON ✦'),
+          el('div', { class: 'jp-coin-win' }, coinIcon(30), el('span', {}, `+${fmt(result.coins)}`)),
+          el('div', { class: 'jp-coin-label', text: 'COINS' }),
+          el('p', { class: 'muted fs-13 mt-8', text: 'Coins added to your balance.' }),
+          el('button', { class: 'btn btn-primary btn-block mt-16', onclick: () => ov.close() }, 'COLLECT'),
+        ));
+    } else {
+      const c = result.character;
+      content = el('div', { class: 'jp-res' },
+        el('div', { class: 'jp-res-pop' },
+          el('div', { class: 'jp-won' }, '✦ YOU WON ✦'),
+          el('div', { class: 'spk-char-frame', style: `--rc:${c.rarity_color}` },
+            c.is_new_character ? el('span', { class: 'new-badge', text: 'NEW' }) : null,
+            artImg(c, 'sp-char-img')),
+          el('p', { class: 'muted fs-12 mt-12', text: 'You received' }),
+          el('h2', { class: 'spk-char-name', text: c.name }),
+          el('div', { class: 'mt-8', style: 'display:flex;justify-content:center' },
+            rarityBadge(c.rarity_name, c.rarity_emoji, c.rarity_color)),
+          el('p', { class: 'muted fs-12 mt-12', text: 'Added to your Harem' }),
+          el('div', { class: 'row mt-12', style: 'gap:10px' },
+            el('button', { class: 'btn btn-ghost grow', onclick: () => ov.close(), text: 'COLLECT' }),
+            el('button', { class: 'btn btn-primary grow', onclick: () => { ov.close(); navigate(`/char/${c.id}`); } },
+              icon('crown'), 'View'),
+          ),
+        ));
+    }
     const ov = openSheet(content, { closable: false });
-    haptic(c.rarity >= 4 ? 'success' : 'light');
+    haptic(result.kind === 'character' && result.character.rarity >= 4 ? 'success' : 'light');
   }
 }
 
-function coinDot() {
-  return el('span', {
-    style: 'width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 32% 30%,#FFE7A8,#F5B93E 70%);box-shadow:inset 0 -1px 2px rgba(120,60,0,.35)',
+function wheelLayers(size) {
+  const R = size / 2;
+  const grad = SEGMENTS.map((s, i) => `${s.bg} ${i * SEG}deg ${(i + 1) * SEG}deg`).join(',');
+  const parts = [];
+  SEGMENTS.forEach((s, i) => {
+    // upright stacked label pinned to the middle of the segment
+    const a = i * SEG + SEG / 2;
+    parts.push(el('span', {
+      class: 'wheel-label',
+      style: `transform:translate(-50%,-50%) rotate(${a}deg) translateY(-${R * 0.68}px) rotate(${-a}deg);color:${s.fg}`,
+    },
+      el('i', { class: 'wl-ic', text: s.emoji }),
+      el('b', { class: 'wl-tx wl-strong', text: s.top }),
+      s.bottom ? el('b', { class: 'wl-tx', text: s.bottom }) : null,
+    ));
   });
+  return el('div', {
+    class: 'wheel-face',
+    style: `background:conic-gradient(${grad})`,
+  }, parts);
 }
 
-function shuffle(arr) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
+function coinIcon(size = 14) {
+  return el('span', { class: 'sp-coin', style: `--sz:${size}px` });
 }

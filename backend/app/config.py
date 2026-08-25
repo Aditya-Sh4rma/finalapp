@@ -43,7 +43,7 @@ class Settings:
     DEV_MODE = os.getenv("DEV_MODE", "0") == "1"
 
     WELCOME_COINS = _int("WELCOME_COINS", 5000)
-    SPIN_COST = _int("SPIN_COST", 500)
+    SPIN_COST = _int("SPIN_COST", 200)
 
     SELL_VALUES = _list_int("SELL_VALUES", [150, 400, 1000, 2500, 6000, 15000])
     EVENT_SELL_MULTIPLIER = _float("EVENT_SELL_MULTIPLIER", 1.5)
@@ -57,6 +57,9 @@ class Settings:
     MAX_TRADE_SLOTS_PER_SIDE = _int("MAX_TRADE_SLOTS_PER_SIDE", 6)
 
     CHAT_MAX_MESSAGE_LENGTH = _int("CHAT_MAX_MESSAGE_LENGTH", 2000)
+
+    # Public support group opened from Settings -> Support Chat
+    SUPPORT_CHAT_URL = os.getenv("SUPPORT_CHAT_URL", "https://t.me/SamuraisSupport")
 
     SCHEDULER_INTERVAL_SECONDS = _int("SCHEDULER_INTERVAL_SECONDS", 15)
 

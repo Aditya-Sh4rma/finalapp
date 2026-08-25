@@ -98,7 +98,7 @@ Then in @BotFather → your bot → *Bot Settings → Menu Button*, set the Mini
 
 ## Configuration (all via .env)
 
-See `.env.example`. Highlights: `WELCOME_COINS=5000`, `SPIN_COST=500`,
+See `.env.example`. Highlights: `WELCOME_COINS=5000`, `SPIN_COST=200`,
 `SELL_VALUES=150,400,1000,2500,6000,15000`, `BID_INCREMENT_PERCENT=5`,
 `AUCTION_FEE_PERCENT=0`, `TRADE_TTL_HOURS=48`.
 

@@ -16,7 +16,7 @@ import * as createAuction from './pages/createAuction.js';
 import * as trades from './pages/trades.js';
 import * as tradeNew from './pages/tradeNew.js';
 import * as globalChat from './pages/globalChat.js';
-import * as notifications from './pages/notifications.js';
+import * as notifications from './pages/notifications.js?v=2';   // v2: null/dup fixes
 import * as profile from './pages/profile.js';
 import * as leaderboard from './pages/leaderboard.js';
 import * as transactions from './pages/transactions.js';
@@ -103,6 +103,7 @@ async function bootstrap() {
     { pattern: '/char/:id', page: character },
     { pattern: '/search', page: search },
     { pattern: '/spin', page: spin },
+    { pattern: '/spin/play', page: { render: spin.renderPlay } },
     { pattern: '/auction', page: auction },
     { pattern: '/auction/:id', page: auctionDetail },
     { pattern: '/create-auction', page: createAuction },

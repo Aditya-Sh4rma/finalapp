@@ -9,6 +9,22 @@ RARITY_MAP = {
 
 RARITY_WEIGHTS = {1: 100, 2: 50, 3: 25, 4: 12, 5: 5, 6: 2}
 
+# Spin reward stage: nine outcomes, one per wheel segment. Each character
+# rarity is its own outcome; probabilities are strongly weighted toward
+# low-value rewards and Seraphic is the rarest of all.
+SPIN_OUTCOME_WEIGHTS = {
+    "common": 38,      # ~38%
+    "rare": 18,        # ~18%
+    "legendary": 8,    # ~8%
+    "mythic": 4,       # ~4%
+    "astral": 2,       # ~2%
+    "seraphic": 1,     # ~1%  — extremely rare
+    "coins_50": 15,    # ~15%
+    "coins_100": 9,    # ~9%
+    "coins_200": 5,    # ~5%
+}
+SPIN_COIN_REWARDS = {"coins_50": 50, "coins_100": 100, "coins_200": 200}
+
 RARITY_COLORS = {
     1: "#5B8DEF",
     2: "#FF9E45",

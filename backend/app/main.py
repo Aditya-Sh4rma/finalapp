@@ -38,12 +38,20 @@ async def lifespan(app: FastAPI):
             logger.info("character image cache purged (post-validation reset)")
     except Exception:
         pass
+    # Warm sticker pack cache in the BACKGROUND so the first picker open is
+    # instant and app startup is never blocked by the ~40s Telegram fetch.
+    from backend.app.services import stickers as _stk
+
+    sticker_task = _stk.start_background_refresh()
+
     task = start_scheduler()
     logger.info("%s started", settings.APP_NAME)
     yield
     task.cancel()
+    sticker_task.cancel()
     with suppress(asyncio.CancelledError):
         await task
+        await sticker_task
     await close()
     logger.info("shutdown complete")
 
@@ -88,7 +96,9 @@ async def no_cache_app_shell(request: Request, call_next):
     if not path.startswith("/api"):
         ct = resp.headers.get("content-type", "")
         if any(x in ct for x in ("text/html", "javascript", "text/css")):
-            resp.headers["Cache-Control"] = "no-cache"
+            # no-store: some webviews heuristically cache subresources and skip
+            # revalidation even for no-cache, keeping stale bundles for days.
+            resp.headers["Cache-Control"] = "no-store"
     return resp
 
 

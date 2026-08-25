@@ -17,4 +17,6 @@ async def get_leaderboard(
 
         raise ApiError(400, "BAD_CATEGORY",
                        f"Category must be one of {valid_categories()}")
+    # Entries already carry photo_url (Telegram session photo, same source as
+    # Global Chat); the frontend falls back to initials when it is absent.
     return await leaderboard(category, tg.id, min(limit, 100))

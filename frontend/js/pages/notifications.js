@@ -59,6 +59,7 @@ export async function render(container) {
       return;
     }
     container.innerHTML = '';
+    list.innerHTML = '';   // rebuild from scratch: never accumulate old rows
     container.append(
       el('div', { class: 'row-between mb-12' },
         el('h2', { class: 'fs-18', text: 'Notifications' }),
@@ -94,12 +95,14 @@ export async function render(container) {
       el('div', { class: 'notif-ic', style: `color:${meta.color};border-color:${meta.color}33;background:${meta.color}14` },
         icon(meta.ic)),
       el('div', { class: 'grow' },
-        el('h4', { text: n.title }),
+        el('h4', { text: n.title || '' }),
         n.body ? el('p', { text: n.body }) : null,
         el('div', { class: 'notif-time', text: timeAgo(n.created_at) }),
       ),
-      !n.read ? el('span', { class: 'unread-ind' }) : null,
     );
+    // NB: never pass `null` to the raw DOM append() below — ParentNode.append
+    // stringifies it into visible "null" text (el() filters, append() doesn't).
+    if (!n.read) row.append(el('span', { class: 'unread-ind' }));
 
     if (route) {
       row.style.cursor = 'pointer';

@@ -33,6 +33,7 @@ async def meta(tg: TgUser = Depends(get_current_user)):
 
     return {
         "chat_max_message_length": s.CHAT_MAX_MESSAGE_LENGTH,
+        "support_chat_url": s.SUPPORT_CHAT_URL,
         "img_ver": str(int(_time.time())) if not hasattr(s, "_BOOT") else s._BOOT,
     }
 

@@ -6,8 +6,6 @@ import { haptic } from '../tg.js';
 const CATS = [
   ['coins', 'Richest'],
   ['characters', 'Collectors'],
-  ['value', 'Net Value'],
-  ['spins', 'Spins'],
 ];
 
 export async function render(container) {
@@ -40,9 +38,21 @@ export async function render(container) {
 
   function fmtScore(v) {
     if (cat === 'coins') return fmt(v);
-    if (cat === 'value') return fmt(v);
-    if (cat === 'characters') return `${fmt(v)} chars`;
-    return `${fmt(v)} spins`;
+    return `${fmt(v)} chars`;
+  }
+
+  /* Telegram PFP from the Mini App session (same source as Global Chat);
+     initials fallback when the user has no photo on file. */
+  function lbAvatar(e, cls) {
+    const wrap = el('span', { class: cls, style: 'padding:0' });
+    const fill = () => { wrap.textContent = (e.name || '?')[0].toUpperCase(); };
+    if (e.photo_url) {
+      const img = el('img', { src: e.photo_url, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' });
+      img.addEventListener('error', fill);
+      wrap.append(img);
+      img.complete && img.naturalWidth === 0 && fill();
+    } else fill();
+    return wrap;
   }
 
   async function load() {
@@ -65,7 +75,7 @@ export async function render(container) {
         const e = res.entries[idx];
         podium.append(
           el('div', { class: `pod ${cls[idx]}` },
-            el('div', { class: `p-av ${''}`, text: (e.name || '?')[0].toUpperCase() }),
+            lbAvatar(e, 'p-av'),
             el('div', { class: 'medal', text: ['#'+(idx+1)][0] }),
             el('div', { class: 'p-name', text: e.name }),
             el('div', { class: 'p-score', text: fmtScore(e.score) }),
@@ -80,7 +90,7 @@ export async function render(container) {
         rows.append(
           el('div', { class: `lb-row${e.user_id === store.me?.id ? ' me-row' : ''}` },
             el('span', { class: 'lb-rank', text: '#' + e.rank }),
-            el('span', { class: 'lb-av', text: (e.name || '?')[0].toUpperCase() }),
+            lbAvatar(e, 'lb-av'),
             el('span', { class: 'lb-name', text: e.name + (e.user_id === store.me?.id ? ' (you)' : '') }),
             el('span', { class: 'lb-score', text: fmtScore(e.score) }),
           ),

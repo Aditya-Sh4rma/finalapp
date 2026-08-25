@@ -8,6 +8,7 @@ let CHAT_MAX = 2000;
 const GROUP_WINDOW_MS = 180000;
 
 export async function render(container) {
+  container.classList.add('gc-fixed');
   /* ---- state ---- */
   let pollIv = null;
   let presenceIv = null;
@@ -133,7 +134,10 @@ export async function render(container) {
       class: `gmsg-row ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''}`,
       'data-mid': m.id,
     });
-    row.append(makeAvatar(m, grouped));
+    msgEls.set(m.id, row);
+    // Telegram-group style: other users show a PFP; own messages get none
+    // (no photo, no initials, no reserved spacer) — layout adjusts naturally.
+    if (!mine) row.append(makeAvatar(m, grouped));
 
     const col = el('div', { class: 'gmsg-col' });
     if (!mine && !grouped)
@@ -142,19 +146,37 @@ export async function render(container) {
     // reply quote
     if (m.reply_preview) {
       const rp = m.reply_preview;
-      col.append(el('div', { class: 'reply-quote' },
+      const rq = el('div', { class: 'reply-quote' },
         el('div', { class: 'reply-quote-name',
           text: rp.unavailable ? '' : (rp.name || '?') }),
         el('div', { class: 'reply-quote-text',
           text: rp.unavailable ? 'Original message unavailable'
-            : (rp.text || (rp.message_type === 'sticker' ? 'Sticker' : '')) })));
+            : (rp.text || (rp.message_type === 'sticker' ? 'Sticker' : '')) }));
+      if (!rp.unavailable)
+        rq.addEventListener('click', (e) => { e.stopPropagation(); scrollToMessage(rp.id); });
+      col.append(rq);
     }
 
-    // sticker (video/webm) or text bubble
+    // sticker bubble: correct element per media type (video vs static image);
+    // legacy messages (sticker_is_video null/undefined) fall back to URL extension
     if (m.sticker_url && m.message_type === 'sticker') {
-      col.append(el('video', { class: 'chat-sticker-img', src: m.sticker_url,
-                               autoplay: true, loop: true, muted: true,
-                               playsinline: true }));
+      const isVid = m.sticker_is_video === true ||
+        (m.sticker_is_video == null && /\.(webm|mp4)(\?|$)/.test(m.sticker_url));
+      let media;
+      if (isVid) {
+        media = el('video', { class: 'chat-sticker-img', src: m.sticker_url,
+                              autoplay: true, loop: true, muted: true,
+                              playsinline: true });
+      } else {
+        media = el('img', { class: 'chat-sticker-img', src: m.sticker_url,
+                            alt: '', referrerpolicy: 'no-referrer' });
+      }
+      media.addEventListener('error', () => {
+        const ph = el('div', { class: 'gmsg-bubble muted', style: 'font-size:12px' },
+          'Sticker unavailable');
+        media.replaceWith(ph);
+      });
+      col.append(media);
     } else {
       col.append(el('div', { class: 'gmsg-bubble', text: m.text || '' }));
     }
@@ -162,6 +184,10 @@ export async function render(container) {
     col.append(el('div', { class: 'msg-time', style: mine ? 'text-align:right' : '',
                            text: fmtTime(m.created_at) }));
     row.append(col);
+
+    const replyBtn = el('button', { class: 'gmsg-reply-btn', title: 'Reply' }, icon('reply'));
+    replyBtn.addEventListener('click', (e) => { e.stopPropagation(); startReplyFn(m); });
+    row.append(replyBtn);
 
     const emptyPh = scrollEl.querySelector('.empty-state');
     if (emptyPh) emptyPh.remove();
@@ -189,6 +215,7 @@ export async function render(container) {
     try {
       const res = await api.get('/chat/global', { limit: 50 });
       scrollEl.innerHTML = '';
+      msgEls.clear();
       if (!res.items.length) {
         scrollEl.append(el('div', { class: 'empty-state', style: 'margin:auto' },
           el('div', { class: 'es-icon' }, icon('chat')),
@@ -283,9 +310,17 @@ export async function render(container) {
     stickerGrid.innerHTML = '';
     if (!pk) return;
     for (const s of pk.stickers || []) {
-      stickerGrid.append(el('img', { src: s.url, loading: 'lazy', alt: s.id,
+      const common = { loading: 'lazy', alt: '',
         style: 'width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;cursor:pointer;',
-        onclick: () => { sendStickerMessage(s.id, pk.id); stickerPanelEl.style.display = 'none'; } }));
+        onclick: () => { sendStickerMessage(s.id, pk.id); stickerPanel.style.display = 'none'; } };
+      // Static preview for every grid cell (thumbnail when available); only
+      // fall back to a non-playing <video> frame for thumbnails-less videos.
+      let node;
+      if (s.is_video && s.preview_url === s.url)
+        node = el('video', { ...common, src: s.url, muted: true, playsinline: true, preload: 'metadata' });
+      else
+        node = el('img', { ...common, src: s.preview_url || s.url });
+      stickerGrid.append(node);
     }
   }
 
@@ -301,7 +336,7 @@ export async function render(container) {
       if (replyingTo) body.reply_to_message_id = replyingTo.id;
       const m = api.post('/chat/global', body).then(msg => {
         appendMsg(msg); lastTs = msg.created_at; scrollToBottom(true);
-        cancelReply(); api.post('/chat/global/read').catch(() => {});
+        closeReplyBar(); api.post('/chat/global/read').catch(() => {});
       }).catch(e => { throw e; });
       // don't await — keep input responsive
       m.finally(() => sendBtn.removeAttribute('disabled'));
@@ -341,12 +376,18 @@ export async function render(container) {
     stickerGrid.innerHTML = '';
     if (!pk) return;
     for (const s of pk.stickers || []) {
-      stickerGrid.append(el('img', { src: s.url, loading: 'lazy', alt: s.id,
+      const common = { loading: 'lazy', alt: '',
         style: 'width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;cursor:pointer;',
         onclick() {
           sendStickerMessage(s.id, pk.id);
-          stickerPanelEl.style.display = 'none';
-        }}));
+          stickerPanel.style.display = 'none';
+        }};
+      let node;
+      if (s.is_video && s.preview_url === s.url)
+        node = el('video', { ...common, src: s.url, muted: true, playsinline: true, preload: 'metadata' });
+      else
+        node = el('img', { ...common, src: s.preview_url || s.url });
+      stickerGrid.append(node);
     }
   }
 
@@ -357,17 +398,19 @@ export async function render(container) {
       if (replyingTo) body.reply_to_message_id = replyingTo.id;
       const m = await api.post('/chat/global', body);
       appendMsg(m); lastTs = m.created_at; scrollToBottom(true);
+      closeReplyBar();
     } catch (e) { toast(e.message, 'error'); }
   }
 
   /* ---- wire up events ---- */
+  sendBtn.addEventListener('mousedown', e => e.preventDefault()); // keep input focused
   sendBtn.addEventListener('click', () => doSend());
   composerInput.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
   });
   stickerToggleBtn.addEventListener('click', () => {
     haptic();
-    stickerPanelEl.style.display = stickerPanelEl.style.display === 'none' ? '' : 'none';
+    stickerPanel.style.display = stickerPanel.style.display === 'none' ? '' : 'none';
     if (!packsLoaded) loadAndShowPacks();
     setTimeout(() => composerInput.focus(), 50);
   });
@@ -376,7 +419,7 @@ export async function render(container) {
   scrollEl.addEventListener('scroll', () => {
     userScrolledUp = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight > 80;
     if (scrollEl.scrollTop < 60 && oldestTs && !noMoreHistory)
-      loadOlder(loadOlderBtn);
+      loadOlder(olderBtn);
   });
 
   /* ---- hide topbar for full-page chat ---- */

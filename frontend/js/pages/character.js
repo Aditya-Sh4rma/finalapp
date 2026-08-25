@@ -96,7 +96,7 @@ export async function render(container, params) {
     onclick: () => {
       haptic();
       if (c.available < 1) return toast('No unlocked copies available', 'error');
-      navigate(`/trade/new?char=${c.id}`);
+      navigate(`/trades/new?char=${c.id}`);
     },
   }, icon('swap'), 'Trade');
 

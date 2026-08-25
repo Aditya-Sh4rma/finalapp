@@ -35,6 +35,7 @@ def serialize_message(doc: dict) -> dict:
         "sticker_id": doc.get("sticker_id"),
         "sticker_pack_id": doc.get("sticker_pack_id"),
         "sticker_url": doc.get("sticker_url"),
+        "sticker_is_video": doc.get("sticker_is_video"),
         "reply_to_message_id": doc.get("reply_to_message_id"),
         "reply_preview": doc.get("reply_preview"),
         "created_at": iso(doc.get("created_at")),
@@ -54,21 +55,23 @@ async def send_global(me, text: str | None = None, *,
 
     msg_type = "text"
     sticker_url = None
+    sticker_is_video = False
 
     if sticker_id:
         from backend.app.services.stickers import fetch_sticker_set
-        entry = await fetch_sticker_set(pack_id)
+        entry = await fetch_sticker_set(sticker_pack_id)
         if not entry or not entry.get("stickers"):
             raise ApiError(400, "INVALID_PACK", "Sticker pack not found")
         match = None
         for s in entry["stickers"]:
-            if s["id"] == sticker_id or s["id"].startswith(sticker_id[:16]):
-                match = s
-                break
+            if s["id"] == sticker_id:   # exact match only: file_ids share long
+                match = s               # prefixes, so prefix matching would
+                break                   # always hit the first sticker
         if not match:
             raise ApiError(400, "INVALID_STICKER", "Sticker not found in pack")
         msg_type = "sticker"
         sticker_url = match["url"]
+        sticker_is_video = bool(match.get("is_video"))
 
     if not text and msg_type != "sticker":
         raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
@@ -110,6 +113,7 @@ async def send_global(me, text: str | None = None, *,
         "sticker_id": sticker_id if sticker_id else None,
         "sticker_pack_id": sticker_pack_id if sticker_id else None,
         "sticker_url": sticker_url,
+        "sticker_is_video": sticker_is_video if sticker_id else None,
         "reply_to_message_id": reply_to_message_id,
         "reply_preview": reply_preview,
         "created_at": now,

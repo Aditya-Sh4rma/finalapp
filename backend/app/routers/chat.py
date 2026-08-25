@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.app.auth import TgUser, get_current_user
@@ -118,12 +118,13 @@ async def list_sticker_packs(tg: TgUser = Depends(get_current_user)):
         if entry:
             packs_out.append({
                 "id": p["set_name"],
-                "title": entry.get("title", p["set_name"]),
+                "title": p.get("title") or entry.get("title", p["set_name"]),
                 "count": entry["count"],
                 "stickers": [
                     {
                         "id": s["id"],
                         "url": s["url"],
+                        "preview_url": s.get("preview_url") or s["url"],
                         "is_video": s.get("is_video", False),
                     }
                     for s in entry.get("stickers", [])
@@ -131,35 +132,31 @@ async def list_sticker_packs(tg: TgUser = Depends(get_current_user)):
             })
     return {"packs": packs_out}
 
+@router.get("/stickers/file/{resource:path}")
+async def serve_sticker_file(resource: str):
+    """Proxy Telegram sticker media without exposing the bot token.
 
-@router.get("/stickers/file/{file_path:path}")
-async def serve_sticker_file(file_path: str, tg: TgUser = Depends(get_current_user)):
-    """Proxy Telegram sticker file content without exposing bot token."""
-    from fastapi.responses import Response
-    from backend.app.services import stickers as _stk
+    Unauthenticated like characters/{id}/image: <img>/<video> tags cannot
+    send Authorization headers, and sticker sets are public Telegram content.
 
-    token = _stk._token()
-    url = f"https://api.telegram.org/file/bot{token}/{file_path}"
-    try:
-        async with httpx.AsyncClient(timeout=15) as cli:
-            r = await cli.get(url)
-            if r.status_code == 200 and len(r.content) > 100:
-                media_type = "video/webm" if ".webp" not in file_path else "image/webp"
-                if ".webm" in file_path:
-                    media_type = "video/webm"
-                elif ".png" in file_path:
-                    media_type = "image/png"
-                else:
-                    media_type = "image/jpeg"
-                return Response(content=r.content, media_type=media_type,
-                                headers={"Cache-Control": "public, max-age=86400"})
-    except Exception:
-        pass
-    raise HTTPException(status_code=404, detail="Sticker file not found")
+    Accepts either:
+      - a Telegram file_id (self-healing: the downloadable path is resolved
+        on demand and cached server-side for 45 min, so expired paths from
+        the metadata cache can never break media), or
+      - a legacy stored file path (old messages).
+    """
+    if not resource or resource.startswith("/") or ".." in resource:
+        raise HTTPException(status_code=404, detail="Sticker file not found")
 
-@router.get("/stickers/file/{file_path:path}")
-async def serve_sticker_file(file_path: str, tg: TgUser = Depends(get_current_user)):
-    """Proxy Telegram sticker file content without exposing bot token."""
+    from backend.app.services.stickers import resolve_file_path
+
+    if "/" in resource:
+        file_path = resource                       # legacy path from old messages
+    else:
+        file_path = await resolve_file_path(resource)
+        if not file_path:
+            raise HTTPException(status_code=404, detail="Sticker file not found")
+
     import os as _os
     from fastapi.responses import Response
 
@@ -170,17 +167,16 @@ async def serve_sticker_file(file_path: str, tg: TgUser = Depends(get_current_us
 
     import httpx as _hx
     try:
-        async with _hx.AsyncClient(timeout=15) as cli:
+        async with _hx.AsyncClient(timeout=20) as cli:
             r = await cli.get(url)
-            if r.status_code == 200 and len(r.content) > 100:
-                mt = "video/webm" if file_path.endswith(".webp") or "webp" in file_path else (
-                      "image/webp" if file_path.endswith(".webp") else
+            if r.status_code == 200 and len(r.content) > 50:
+                mt = ("image/webp" if file_path.endswith(".webp") else
+                      "image/png" if file_path.endswith(".png") else
+                      "image/jpeg" if file_path.endswith((".jpg", ".jpeg")) else
+                      "video/webm" if file_path.endswith(".webm") else
                       "video/mp4" if file_path.endswith(".mp4") else
                       "application/octet-stream")
-                # Telegram video stickers are .tgs (gzipped JSON) or .webm files
-                # Bot API serves them as application/octet-stream typically
-                return Response(content=r.content,
-                                media_type="video/webm" if ".webp" not in file_path else "image/webp",
+                return Response(content=r.content, media_type=mt,
                                 headers={"Cache-Control": "public, max-age=86400"})
     except Exception:
         pass

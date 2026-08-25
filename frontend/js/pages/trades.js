@@ -23,7 +23,7 @@ export async function render(container) {
   });
 
   const newBtn = el('button', { class: 'btn btn-primary btn-sm' }, icon('plus'), 'New Trade');
-  newBtn.addEventListener('click', () => navigate('/trade/new'));
+  newBtn.addEventListener('click', () => navigate('/trades/new'));
 
   container.append(
     el('div', { class: 'row-between mb-12' },
@@ -54,7 +54,7 @@ export async function render(container) {
           box === 'incoming'
             ? 'When someone offers you a trade it will appear here.'
             : 'Propose a trade to swap characters or coins with other players.',
-          el('button', { class: 'btn btn-primary mt-16', onclick: () => navigate('/trade/new'), text: 'New Trade' })));
+          el('button', { class: 'btn btn-primary mt-16', onclick: () => navigate('/trades/new'), text: 'New Trade' })));
         return;
       }
       res.items.forEach((t) => list.append(tradeCard(t)));

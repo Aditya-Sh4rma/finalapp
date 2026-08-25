@@ -162,7 +162,8 @@
 }
 .lb-row.me-row { background: rgba(var(--accent-rgb),.13); border: 1px solid rgba(var(--accent-rgb),.35); }
 .lb-rank { width: 28px; text-align: center; font-weight: 800; color: var(--muted); font-size: 13.5px; }
-.lb-av { width: 36px; height: 36px; border-radius: 50%; background: var(--card-2); display: grid; place-items: center; font-size: 13px; font-weight: 800; color: var(--muted); }
+.lb-av { width: 36px; height: 36px; border-radius: 50%; background: var(--card-2); display: grid; place-items: center; font-size: 13px; font-weight: 800; color: var(--muted); overflow: hidden; }
+.p-av img, .lb-av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
 .lb-name { font-weight: 700; font-size: 13.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lb-score { font-weight: 800; font-size: 13px; color: var(--gold); }
 
@@ -337,6 +338,17 @@
 }
 .gmsg-row.mine.grouped .gmsg-bubble { border-radius: 5px 16px 5px 16px; }
 
+/* ===== Sticker message (compact, Telegram-like) ===== */
+.chat-sticker-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 150px;
+  max-height: 150px;
+  border-radius: 12px;
+  background: var(--card);
+}
+
 /* ===== Sticker picker ===== */
 .sticker-panel {
   background: var(--surface);
@@ -376,6 +388,7 @@
   padding: 8px 12px; margin-bottom: 6px;
 }
 .rm-btn { color: var(--muted); cursor: pointer; }
+.rm-btn svg { width: 16px; height: 16px; }
 
 /* ===== Reply quote inside bubble ===== */
 .reply-quote {
@@ -420,3 +433,15 @@
 .gmsg-row:focus-within .gmsg-reply-btn { opacity: 1; }
 .gmsg-reply-btn:hover { background: var(--hover-soft); }
 .gmsg-reply-btn svg { width: 14px; height: 14px; }
+
+/* ===== Global chat fixed layout: only the message list scrolls ===== */
+.gc-fixed {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--tabbar-h) - env(safe-area-inset-bottom, 0px) - 32px);
+  min-height: 0;
+}
+.gc-fixed .chat-composer { position: static; }
+@media (hover: none) {
+  .gmsg-reply-btn { opacity: .55; }
+}
