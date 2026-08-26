@@ -24,6 +24,11 @@ DISCONNECT_GRACE = 60          # seconds before a dropped player is removed
 WAITING_TTL = 15 * 60          # waiting rooms expire after ~15 min
 FINISHED_TTL = 45              # result visible ~45s, then cleanup
 
+# Natural bot "thinking" window (seconds) — centralized so a future
+# difficulty system can tune one knob without touching game flow.
+BOT_THINK_MIN = 2.0
+BOT_THINK_MAX = 3.0
+
 ROOMS: dict[str, dict] = {}
 CONNS: dict[str, dict[int, set]] = {}      # room_id -> user_id -> {asyncio.Queue}
 _sweeper_task: asyncio.Task | None = None
@@ -360,7 +365,7 @@ def _maybe_schedule_bot(room: dict) -> None:
 
 
 async def _bot_turn_later(room_id: str, gen: int) -> None:
-    await asyncio.sleep(random.uniform(1.1, 1.8))
+    await asyncio.sleep(random.uniform(BOT_THINK_MIN, BOT_THINK_MAX))
     room = ROOMS.get(room_id)
     if not room or room["status"] != "playing":
         return

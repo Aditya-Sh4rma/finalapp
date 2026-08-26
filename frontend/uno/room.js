@@ -26,6 +26,7 @@ export async function render(container, params) {
     latest: null,
     result: null,            // null until backend reports finished
     shownResultKey: null,    // idempotency: one result screen per game end
+    lastTopKey: null,
     fxSeq: 0,
     handSig: '', handMounted: false, prevLen: 0,
     chat: { open: false, unread: 0, logEl: null, lastLen: -1 },
@@ -49,9 +50,15 @@ export async function render(container, params) {
   container.classList.add('uo-board');
 
   /* ------------------------------ shell -------------------------------- */
-  const banner = el('div', { class: 'uo-turn-banner' });
+  /* players-around-table layout: opponent chips on top, game table in the
+     middle, current-user bar + fanned hand at the bottom */
   const oppsRow = el('div', { class: 'uo-opps' });
   const center = el('div', { class: 'uo-center' });
+  const table = el('div', { class: 'uo-table' },
+    el('div', { class: 'table-glow' }),
+    center,
+  );
+  const youBar = el('div', { class: 'uo-youbar' });
   const effectStrip = el('div', {});
   const handWrap = el('div', { class: 'uo-hand-wrap' });
   const actions = el('div', { class: 'uo-actions' });
@@ -70,10 +77,10 @@ export async function render(container, params) {
       codeChip,
       el('button', { class: 'uo-exit', onclick: () => doExit() }, 'EXIT'),
     ),
-    banner,
     oppsRow,
-    center,
+    table,
     effectStrip,
+    youBar,
     handWrap,
     actions,
   );
@@ -227,16 +234,11 @@ export async function render(container, params) {
     }
 
     if (state.status === 'waiting') {
-      banner.className = 'uo-turn-banner';
       const me = state.players.find((p) => p.you);
-      const canStart = me?.host && state.players.length >= 2;
-      banner.textContent = me?.host
-        ? (canStart ? 'Everyone is in — tap START to deal' : 'Waiting for players to join…')
-        : 'Waiting for host to start…';
-      if (me?.host) {
-        banner.onclick = () => doStart();
-        banner.style.cursor = 'pointer';
-      }
+      renderYouBar(state, { waiting: true,
+        text: me?.host
+          ? (state.players.length >= 2 ? 'Tap START to deal' : 'Waiting for players…')
+          : 'Waiting for host…' });
       renderOpponents(state);
       renderCenter(state);
       renderHand(state);
@@ -244,13 +246,24 @@ export async function render(container, params) {
       return;
     }
 
-    banner.onclick = null;
-    banner.style.cursor = '';
-    banner.className = 'uo-turn-banner' + (state.turn_is_you ? ' mine' : '');
-    banner.textContent = state.turn_is_you
-      ? 'YOUR TURN' + (state.must_play_drawn ? ' — play the drawn card or pass' : '')
-      : `${state.turn_name}'s turn`;
+    // bot-play flight: discard top changed while a bot had the turn
+    const topKey = state.top ? `${state.top.c}${state.top.v}` : '';
+    const prevTurnBot = view.latest?.players?.[view.latest.turn_idx ?? -1]?.is_bot;
+    if (view.latest && topKey !== view.lastTopKey && prevTurnBot) {
+      flyCard(
+        rectOf('.uo-opp .uo-avatar.bot'),
+        rectOf('.uo-discard-wrap'),
+        cardEl(state.top, { size: 'sm' }));
+    }
+    view.lastTopKey = topKey;
 
+    renderYouBar(state, {
+      yourTurn: state.turn_is_you,
+      mustPlayDrawn: state.must_play_drawn,
+      thinking: !state.turn_is_you &&
+        !!state.players[state.turn_idx ?? -1]?.is_bot,
+      turnName: state.turn_name,
+    });
     renderOpponents(state);
     renderCenter(state);
 
@@ -274,21 +287,32 @@ export async function render(container, params) {
 
   function renderOpponents(state) {
     oppsRow.innerHTML = '';
+    const turnId = state.players[state.turn_idx ?? -1]?.id;
     state.players.forEach((p) => {
       if (p.you) return;
-      oppsRow.append(el('div', { class: 'uo-opp' + (p.turn ? ' turn' : '') },
-        el('div', { class: 'uo-opp-name' + (p.connected === false ? ' away' : '') },
-          p.is_bot ? el('span', { class: 'bot-tag' }, 'BOT') : null,
-          p.host ? el('span', { class: 'host-mark' }, icon('crown')) : null,
-          ` ${p.name}`,
-          p.connected === false ? el('i', { class: 'away-tag' }, ' · away') : null),
-        el('div', { class: 'uo-opp-count' }, el('b', {}, String(p.count)), ' cards'),
+      const isTurn = state.status === 'playing' && p.id === turnId;
+      const thinking = isTurn && p.is_bot;
+      oppsRow.append(el('div',
+        { class: `uo-opp${isTurn ? ' turn' : ''}${thinking ? ' thinking' : ''}` },
+        el('div', { class: 'uo-avatar' + (p.is_bot ? ' bot' : '') },
+          p.is_bot ? botFace() : initialOf(p.name)),
+        el('span', { class: 'uo-opp-count' }, String(p.count)),
+        el('div', { class: 'uo-meta' },
+          el('span', { class: 'uo-opp-name' },
+            p.host ? el('span', { class: 'host-mark' }, icon('crown')) : null,
+            ` ${p.name}`),
+          el('span', { class: 'uo-opp-sub' },
+            thinking ? 'Thinking' :
+            p.is_bot ? 'BOT' :
+            p.connected === false ? 'Away' : 'Player')),
       ));
     });
     if (!oppsRow.children.length) {
-      oppsRow.append(el('div', { class: 'uo-opp', style: 'flex:1' },
-        el('div', { class: 'uo-opp-name', text: 'Share your code so friends can join' }),
-        el('div', { class: 'uo-opp-count', text: `${state.players.length}/4 seated` })));
+      oppsRow.append(el('div', { class: 'uo-opp invite' },
+        el('div', { class: 'uo-avatar empty' }, '+'),
+        el('div', { class: 'uo-meta' },
+          el('span', { class: 'uo-opp-name', text: 'Open seat' }),
+          el('span', { class: 'uo-opp-sub', text: 'Share your room code' }))));
     }
   }
 
@@ -310,6 +334,50 @@ export async function render(container, params) {
       backEl(),
       dirSvg(state.direction));
     center.append(el('div', { class: 'uo-center-inner' }, deck, discard));
+  }
+
+  function initialOf(name) {
+    return (name || '?').trim().charAt(0).toUpperCase();
+  }
+
+  function botFace() {
+    const s = document.createElement('span');
+    s.className = 'bot-svg';
+    s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'
+      + '<rect x="4.5" y="8" width="15" height="10.5" rx="3.2"/>'
+      + '<path d="M12 8V4.8"/><circle cx="12" cy="3.7" r="1.05" fill="currentColor" stroke="none"/>'
+      + '<circle cx="9.3" cy="12.9" r="1.2" fill="currentColor" stroke="none"/>'
+      + '<circle cx="14.7" cy="12.9" r="1.2" fill="currentColor" stroke="none"/>'
+      + '<path d="M9.6 16h4.8"/></svg>';
+    return s;
+  }
+
+  function renderYouBar(state, o = {}) {
+    youBar.innerHTML = '';
+    const me = state.players.find((p) => p.you) || { name: 'You' };
+    let statusText = o.text || '';
+    let cls = '';
+    if (!o.waiting) {
+      if (o.yourTurn) {
+        cls = ' mine';
+        statusText = 'YOUR TURN' + (o.mustPlayDrawn ? ' — play the drawn card or pass' : '');
+      } else if (o.thinking) {
+        cls = ' think';
+        statusText = `${o.turnName || 'Bot'} is thinking…`;
+      } else {
+        statusText = `${o.turnName || ''}\u2019s turn`;
+      }
+    }
+    youBar.append(
+      el('div', { class: 'uo-youbar-inner' },
+        el('div', { class: 'uo-avatar you' }, initialOf(me.name)),
+        el('div', { class: 'uo-youmeta' },
+          el('span', { class: 'uo-youname' },
+            me.host ? el('span', { class: 'host-mark' }, icon('crown')) : null,
+            ` ${me.name} `),
+          el('span', { class: 'uo-youcards', text: `${state.your_hand?.length ?? me.count ?? 0} cards · You` })),
+        el('div', { class: 'uo-status' + cls, text: statusText })),
+    );
   }
 
   function dirSvg(direction) {
@@ -343,10 +411,16 @@ export async function render(container, params) {
 
     const scrollBox = handWrap.querySelector('.uo-hand');
     const keepScroll = scrollBox ? scrollBox.scrollLeft : 0;
+    const n = state.your_hand.length;
+    // fan step shrinks as the hand grows so it always fits the viewport
+    const step = n <= 5 ? 7 : n <= 8 ? 5 : n <= 12 ? 3.6 : 2.6;
     handWrap.innerHTML = '';
     handWrap.append(
-      el('div', { class: 'uo-hand-label' }, `YOUR HAND · ${state.your_hand.length} CARDS`),
-      el('div', { class: 'uo-hand' + (state.your_hand.length > 6 ? ' tight' : '') },
+      el('div', { class: 'uo-hand-label' }, `YOUR HAND · ${n} CARDS`),
+      el('div', {
+        class: 'uo-hand fan' + (n > 7 ? ' tight' : ''),
+        style: `--n:${n};--step:${step}deg`,
+      },
         state.your_hand.map((c, i) => {
           const cls = [];
           if (state.playable[i]) cls.push('playable');
@@ -354,6 +428,8 @@ export async function render(container, params) {
           if (state.must_play_drawn && i === state.your_hand.length - 1) cls.push('drawn');
           if ((grew && i >= view.prevLen - 1) || firstDeal) cls.push('dealt');
           const card = cardEl(c, { classes: cls, idx: i });
+          card.style.setProperty('--rot',
+            `${((i - (n - 1) / 2) * step).toFixed(2)}deg`);
           if (state.playable[i]) {
             card.addEventListener('click', (ev) => playCard(state, i, c, ev.currentTarget));
           }
