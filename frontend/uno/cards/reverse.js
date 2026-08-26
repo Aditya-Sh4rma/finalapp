@@ -2,8 +2,18 @@
    Reference-style UNO Reverse artwork:
    - Card keeps its own vivid color
    - Large white tilted oval
-   - Two separate solid card-color opposing arrows inside the oval
+   - Two separate solid card-color opposing ribbon arrows inside the oval
    - Small solid-white Reverse symbols in top-left and bottom-right
+
+   Arrow geometry (viewBox 100×100, oval spans y≈27..73):
+     Arrow 1 → head points RIGHT (reads upper-right after the -30° tilt).
+               Centerline y=40, rounded tail at x=26, apex at x=80.
+     Arrow 2 → head points LEFT (reads lower-left). Centerline y=60,
+               rounded tail at x=74, apex at x=20.
+     Both bodies are 13 units thick with a gentle ribbon bow; centerlines
+     are 20 units apart → a consistent ~5-unit white diagonal gap between
+     the two ribbons. Every arrow is positioned independently — no shared
+     centerline, no rotate-about-center trick.
 */
 
 import {
@@ -18,64 +28,54 @@ import {
  * Main Reverse artwork
  *
  * The white oval is provided by addOval().
- * This SVG contains ONLY the two green/red/blue/yellow
- * opposing arrows.
+ * This SVG contains ONLY the two red/blue/green/yellow
+ * opposing ribbon arrows — thick solid fills, no strokes.
  * --------------------------------------------------------------- */
 
 function svgReverse(color) {
+  // Arrow 1: rounded tail lower-left → sharp head upper-right
+  const arrowRight = `
+      <path
+        d="
+          M26 33.5
+          C36 31.8 46 31.8 56 33.5
+          L56 28
+          L80 40
+          L56 52
+          L56 46.5
+          C46 48.2 36 48.2 26 46.5
+          A6.5 6.5 0 0 1 26 33.5
+          Z
+        "
+        fill="${color}"
+      />`;
+
+  // Arrow 2: rounded tail upper-right → sharp head lower-left
+  // (independent coordinates — offset one body-width + gap from Arrow 1)
+  const arrowLeft = `
+      <path
+        d="
+          M74 53.5
+          C64 51.8 54 51.8 44 53.5
+          L44 48
+          L20 60
+          L44 72
+          L44 66.5
+          C54 68.2 64 68.2 74 66.5
+          A6.5 6.5 0 0 1 74 53.5
+          Z
+        "
+        fill="${color}"
+      />`;
+
   return `
     <svg
       viewBox="0 0 100 100"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-
-      <!-- UPPER-RIGHT ARROW -->
-      <path
-        d="
-          M24 58
-          C22 54 23 50 26 47
-          L55 19
-          L55 29
-          L68 29
-          L68 16
-          L82 30
-          L82 43
-          C82 47 79 50 75 50
-          L63 50
-          L63 59
-          L35 85
-          C31 89 25 88 22 84
-          C19 80 20 74 24 70
-          L38 57
-          Z
-        "
-        fill="${color}"
-      />
-
-      <!-- LOWER-LEFT ARROW -->
-      <path
-        d="
-          M76 42
-          C78 46 77 50 74 53
-          L45 81
-          L45 71
-          L32 71
-          L32 84
-          L18 70
-          L18 57
-          C18 53 21 50 25 50
-          L37 50
-          L37 41
-          L65 15
-          C69 11 75 12 78 16
-          C81 20 80 26 76 30
-          L62 43
-          Z
-        "
-        fill="${color}"
-      />
-
+      ${arrowRight}
+      ${arrowLeft}
     </svg>
   `;
 }
@@ -85,65 +85,12 @@ function svgReverse(color) {
  * Small corner Reverse artwork
  *
  * Corners must be WHITE because they sit directly on the
- * colored card background.
+ * colored card background. Same ribbon construction and
+ * proportions as the main symbol, only scaled down.
  * --------------------------------------------------------------- */
 
 function svgCornerReverse() {
-  return `
-    <svg
-      viewBox="0 0 100 100"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-
-      <!-- upper-right small arrow -->
-      <path
-        d="
-          M27 56
-          C25 53 26 50 29 47
-          L48 28
-          L48 35
-          L57 35
-          L57 25
-          L67 35
-          L67 44
-          C67 47 65 49 62 49
-          L53 49
-          L53 56
-          L35 74
-          C32 77 28 76 26 73
-          C24 70 24 66 27 63
-          L37 53
-          Z
-        "
-        fill="#FFFFFF"
-      />
-
-      <!-- lower-left small arrow -->
-      <path
-        d="
-          M73 44
-          C75 47 74 50 71 53
-          L52 72
-          L52 65
-          L43 65
-          L43 75
-          L33 65
-          L33 56
-          C33 53 35 51 38 51
-          L47 51
-          L47 44
-          L65 26
-          C68 23 72 24 74 27
-          C76 30 76 34 73 37
-          L63 47
-          Z
-        "
-        fill="#FFFFFF"
-      />
-
-    </svg>
-  `;
+  return svgReverse('#FFFFFF');
 }
 
 
@@ -157,7 +104,7 @@ export function render(face, card) {
   /*
    * IMPORTANT:
    * Use the existing shared oval infrastructure from base.js.
-   * Do not create a separate oval implementation here.
+   * (addOval is idempotent — safe even though the registry also calls it.)
    */
   addOval(face);
 

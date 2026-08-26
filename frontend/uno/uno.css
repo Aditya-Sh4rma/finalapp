@@ -83,7 +83,7 @@
 .uo-card::before {                              /* inset colored panel */
   content: ""; position: absolute; z-index: 0;
   inset: var(--frame);
-  border-radius: calc(var(--rad) - var(--frame) + 1px);
+  border-radius: max(4px, calc(var(--rad) - var(--frame) + 1px));
   background: var(--body);
 }
 .uo-card.sz-lg { --cw: 76px; --ch: 110px; --rad: 14px; --numsize: 35px; --cornsize: 26px; --frame: 4.5px; }
@@ -103,6 +103,21 @@
   border-radius: 50%;
   background: #FFFFFF;
 }
+
+/* +4 Wild: oval slimmed and stretched — sweeps from the left end up to
+   the right upper corner (white-on-white overflow is invisible by design) */
+.uo-card.c-w .oval:not(.quad) {
+  width: 118%;
+  height: 45%;
+  transform: translate(-50%,-50%) rotate(-38deg);
+}
+/* smaller "+4" corner labels on this card */
+.uo-card.c-w .cnr {
+  font-size: calc(var(--cornsize) * 0.7);
+}
+/* thick 15px white frame on the +4 wild card */
+.uo-card.c-w { --frame: 15px; }
+.uo-card.c-w.sz-xs { --frame: 7px; }
 
 /* Colour Change: four-color quadrant ellipse (reference colours) */
 .uo-card .oval.quad {
@@ -140,24 +155,9 @@
 .uo-card .d2-mini.back  { transform: translate(-88%,-34%) rotate(-30deg); }
 .uo-card .d2-mini.front { transform: translate(-12%,-66%) rotate(-30deg); }
 
-/* Wild +4: four overlapping WHITE mini-cards with colored insets */
-.uo-card .w4-stack { width: 72%; aspect-ratio: 1 / 1.1; }
-.uo-card .w4-mini {
-  position: absolute; left: 50%; top: 50%;
-  width: 46%; height: 52%;
-  border-radius: 14%;
-  background: #FFFFFF;
-  border: 2px solid #1F1F1F;
-  display: grid; place-items: center;
-}
-.uo-card .w4-mini .w4-inset {
-  width: 74%; height: 74%;
-  border-radius: 18%;
-}
-.uo-card .w4-mini.b { transform: translate(-6%, -108%) rotate(-30deg); }
-.uo-card .w4-mini.r { transform: translate(-96%, -38%) rotate(-30deg); }
-.uo-card .w4-mini.y { transform: translate(-30%,  -2%) rotate(-30deg); }
-.uo-card .w4-mini.g { transform: translate( 42%,  34%) rotate(-30deg); }
+/* Wild +4: four overlapping mini-cards rendered as one inline SVG */
+.uo-card .w4-stack { width: 76%; display: block; }
+.uo-card .w4-stack svg { width: 100%; height: auto; display: block; }
 
 /* corner indices — LARGE white artwork like the reference */
 .uo-card .cnr {

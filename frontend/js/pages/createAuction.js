@@ -57,28 +57,41 @@ export async function render(container, params, query) {
   container.append(el('div', { class: 'form-label mt-20', text: 'Character' }));
   const pickerGrid = el('div', { class: 'auc-grid' });
 
-  function renderPicker() {
-    pickerGrid.innerHTML = '';
-    items.forEach((c) => {
-      const art = buildCharArt(c);
-      art.append(el('span', { class: 'count-chip',
-        style: 'position:absolute;bottom:8px;right:8px;top:auto',
-        text: `${c.available} avail` }));
+  /* Build the grid ONCE and keep element refs; selection only toggles
+     classes in place. Rebuilding the whole grid on every tap re-loaded
+     every thumbnail and replayed the card-in animation — the "blinking". */
+  const cardEls = new Map();
+  function paintSelection() {
+    cardEls.forEach((elm, c) => {
       const sel = selected && selected.id === c.id;
-      pickerGrid.append(el('div', {
-        class: `auc-card${sel ? ' selected' : ''}`,
-        style: sel ? `border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)` : '',
-        onclick: () => { haptic(); selected = c; renderPicker(); renderSummary(); },
-      }, art,
-        el('div', { class: 'ac-body' },
-          el('div', { class: 'ac-name', text: c.name }),
-          el('div', { class: 'ac-sub', text: `${c.rarity_emoji} ${c.rarity_name}` }),
-          el('div', { class: 'ac-sub', text: `ID #${c.id}` }),
-        ),
-      ));
+      elm.classList.toggle('selected', sel);
+      elm.style.borderColor = sel ? 'var(--accent)' : '';
+      elm.style.boxShadow = sel ? '0 0 0 1px var(--accent)' : '';
     });
   }
-  renderPicker();
+  items.forEach((c) => {
+    const art = buildCharArt(c);
+    art.append(el('span', { class: 'count-chip',
+      style: 'position:absolute;bottom:8px;right:8px;top:auto',
+      text: `${c.available} avail` }));
+    const card = el('div', { class: 'auc-card' }, art,
+      el('div', { class: 'ac-body' },
+        el('div', { class: 'ac-name', text: c.name }),
+        el('div', { class: 'ac-sub', text: `${c.rarity_emoji} ${c.rarity_name}` }),
+        el('div', { class: 'ac-sub', text: `ID #${c.id}` }),
+      ),
+    );
+    card.addEventListener('click', () => {
+      if (selected && selected.id === c.id) return;   // already selected — no-op
+      haptic();
+      selected = c;
+      paintSelection();
+      renderSummary();
+    });
+    cardEls.set(c, card);
+    pickerGrid.append(card);
+  });
+  paintSelection();
   container.append(pickerGrid);
 
   /* ---- SECTION 2: starting bid ---- */
@@ -144,6 +157,8 @@ export async function render(container, params, query) {
                                  onclick: submit }, icon('gavel'), 'List Auction');
   container.append(listBtn);
 
+  let busy = false;
+
   function validate() {
     const start = parseInt(startInput.value, 10);
     const bnRaw = parseInt(buyInput.value, 10);
@@ -155,6 +170,7 @@ export async function render(container, params, query) {
   }
 
   async function submit() {
+    if (busy) return;                        // double-tap / in-flight guard
     const err = validate();
     if (err) return toast(err, 'error');
     const start = parseInt(startInput.value, 10);
@@ -168,20 +184,28 @@ export async function render(container, params, query) {
             ` · ${duration >= 24 ? duration / 24 + 'd' : duration + 'h'}.`,
       confirmText: 'List Auction',
     });
-    if (!ok) return;
+    if (!okGo) return;                       // was: `ok` (ReferenceError) — the
+                                             // reason listings never went through
 
+    busy = true;
+    listBtn.setAttribute('disabled', '');
+    const prevLabel = listBtn.textContent;
+    listBtn.textContent = 'Listing…';
     try {
-      haptic('success');
       await api.post('/auctions', {
         character_id: selected.id,
         starting_bid: start,
         buy_now_price: bn,
         duration_hours: duration,
       });
+      haptic('success');
       toast('Auction is live', 'success');
       navigate('/auction?tab=mine');
     } catch (e) {
-      toast(e.message, 'error');
+      toast(e.message || 'Could not create the auction. Try again.', 'error');
+      busy = false;
+      listBtn.removeAttribute('disabled');
+      listBtn.textContent = prevLabel;
     }
   }
 

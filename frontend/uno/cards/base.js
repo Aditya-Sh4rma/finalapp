@@ -31,11 +31,14 @@ export function makeFace(card, opts = {}) {
   return face;
 }
 
-/** The signature tilted white oval. quad=true → four-color (Colour Change). */
+/** The signature tilted white oval. quad=true → four-color (Colour Change).
+    Idempotent: card modules may also call this — only one oval is added. */
 export function addOval(face, quad = false) {
+  if (face._oval) return face._oval;
   const oval = document.createElement('span');
   oval.className = 'oval' + (quad ? ' quad' : '');
   face.append(oval);
+  face._oval = oval;
   return oval;
 }
 
