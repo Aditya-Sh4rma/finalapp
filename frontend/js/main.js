@@ -16,7 +16,7 @@ import * as createAuction from './pages/createAuction.js';
 import * as trades from './pages/trades.js';
 import * as tradeNew from './pages/tradeNew.js';
 import * as globalChat from './pages/globalChat.js';
-import * as notifications from './pages/notifications.js?v=2';   // v2: null/dup fixes
+import * as notifications from './pages/notifications.js';
 import * as profile from './pages/profile.js';
 import * as leaderboard from './pages/leaderboard.js';
 import * as transactions from './pages/transactions.js';
@@ -24,6 +24,7 @@ import * as settings from './pages/settings.js';
 import * as unoLobby from '../uno/lobby.js';
 import * as unoRoom from '../uno/room.js';
 import * as brickStacker from '../brickstacker/game.js';
+import * as mines from '../mines/game.js';
 
 function renderTopbar() {
   const bar = document.getElementById('topbar');
@@ -121,6 +122,7 @@ async function bootstrap() {
     { pattern: '/transactions', page: transactions },
     { pattern: '/settings', page: settings },
     { pattern: '/brickstacker', page: brickStacker },
+    { pattern: '/mines', page: mines },
   ]);
 
   if (!isTelegram()) {
