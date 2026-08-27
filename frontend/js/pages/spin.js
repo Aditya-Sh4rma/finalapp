@@ -5,13 +5,11 @@ import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
 import { renderEntry } from '../../uno/entry.js';
 import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js';
 
 let spinning = false;
 let rotation = 0;
 
-/* The nine wheel segments — one per backend outcome (visual order only;
-   probabilities live server-side). No character images inside the wheel.
-   Labels render as compact two-line stacks so nothing crosses a separator. */
 const SEGMENTS = [
   { outcome: 'common',    emoji: '🔵', top: 'COMMON',    bg: '#3157D6', fg: '#C3D7FF' },
   { outcome: 'coins_50',  emoji: '🪙', top: '+50',  bottom: 'COINS', bg: '#109B6E', fg: '#9CFFD8' },
@@ -26,11 +24,9 @@ const SEGMENTS = [
 const SEG = 360 / SEGMENTS.length;
 const SEG_IDX = Object.fromEntries(SEGMENTS.map((s, i) => [s.outcome, i]));
 const WHEEL = 272;
-const FACE = WHEEL - 10;   /* face fills .wheel-rot exactly (inside the 5px
-                              metallic frame) so its center == rotation axis */
+const FACE = WHEEL - 10;
 
 export async function render(container) {
-  /* ================= GAME PAGE (lobby) ================= */
   container.classList.add('jp-page');
   container.append(el('div', { class: 'skeleton', style: 'height:260px;border-radius:24px' }));
   let info;
@@ -57,9 +53,9 @@ export async function render(container) {
     jackpotPost(info),
     unoEntry(),
     renderBsEntry(),
+    renderMnEntry(),
   );
 
-  /* compact UNO entry — built by the UNO module with real mini cards */
   function unoEntry() {
     return renderEntry();
   }
@@ -87,7 +83,6 @@ export async function render(container) {
   }
 }
 
-/* ================= DEDICATED SPIN PAGE (machine) ================= */
 export async function renderPlay(container) {
   container.classList.add('jp-page', 'jp-machine');
   container.append(el('div', { class: 'skeleton', style: 'height:520px;border-radius:24px' }));
@@ -103,7 +98,6 @@ export async function renderPlay(container) {
   container.innerHTML = '';
   spinning = false;
 
-  /* header: back + balance */
   container.append(
     el('div', { class: 'spk-head' },
       el('button', { class: 'spk-back', 'aria-label': 'Back', onclick: () => {
@@ -119,7 +113,6 @@ export async function renderPlay(container) {
     ),
   );
 
-  /* wheel: static frame (hub + rings) with a rotating face inside */
   const wheel = el('div', { class: 'wheel', style: `width:${WHEEL}px;height:${WHEEL}px` },
     el('div', { class: 'wheel-rot' }, wheelLayers(FACE)),
   );
@@ -142,7 +135,6 @@ export async function renderPlay(container) {
     ),
   );
 
-  /* CTA */
   const cta = el('button', { class: 'jp-cta', onclick: () => doSpin() },
     el('span', { class: 'jp-cta-main' }, icon('zap'), 'SPIN NOW'),
     el('span', { class: 'jp-cta-cost' }, coinIcon(12), el('span', {}, `${fmt(info.cost)} COINS`)),
@@ -182,7 +174,6 @@ export async function renderPlay(container) {
     rot.style.transform = `rotate(${rotation}deg)`;
 
     setTimeout(() => {
-      // subtle highlight on the winning sector (lives on the rotating face)
       const face = wheel.querySelector('.wheel-face');
       const oldGlow = face.querySelector('.wheel-win-glow');
       if (oldGlow) oldGlow.remove();
@@ -247,7 +238,6 @@ function wheelLayers(size) {
   const grad = SEGMENTS.map((s, i) => `${s.bg} ${i * SEG}deg ${(i + 1) * SEG}deg`).join(',');
   const parts = [];
   SEGMENTS.forEach((s, i) => {
-    // upright stacked label pinned to the middle of the segment
     const a = i * SEG + SEG / 2;
     parts.push(el('span', {
       class: 'wheel-label',
