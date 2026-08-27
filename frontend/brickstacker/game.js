@@ -65,6 +65,11 @@ let flashes = [];
 let floats = [];
 let holderOpen = 0;
 
+let stars = [];
+let bgGrad = null;
+let bgVignette = null;
+let bgGradKey = '';
+
 let gameResult = null;
 let sessionToken = null;
 
@@ -157,6 +162,10 @@ function teardown() {
   particles = [];
   flashes = [];
   floats = [];
+  stars = [];
+  bgGrad = null;
+  bgVignette = null;
+  bgGradKey = '';
   gameResult = null;
 }
 
@@ -197,6 +206,8 @@ function onResize() {
     for (const p of particles) p.y += dy;
     for (const f of floats) f.y += dy;
   }
+  initStars();
+  bgGradKey = '';
 }
 
 function onKeyDown(e) {
@@ -290,6 +301,7 @@ function resetGame() {
   holderOpen = 0;
   gameResult = null;
   gradCache.clear();
+  bgGradKey = '';
   if (scoreEl) scoreEl.textContent = '0';
   if (heightEl) heightEl.textContent = '0';
 
@@ -347,7 +359,7 @@ function loop(t) {
   const dt = Math.min(t - lastTime, 33);
   lastTime = t;
   update(dt);
-  render_frame();
+  render_frame(t);
   raf = requestAnimationFrame(loop);
 }
 
@@ -407,9 +419,57 @@ function update(dt) {
   }
 }
 
-function render_frame() {
+function initStars() {
+  stars = [];
+  const n = Math.max(18, Math.round((W * H) / 11000));
+  for (let i = 0; i < n; i++) {
+    stars.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: Math.random() * 1.2 + 0.5,
+      a: Math.random() * 0.45 + 0.15,
+      ph: Math.random() * Math.PI * 2,
+    });
+  }
+}
+
+function drawBackground(t) {
+  const hue = 218 + Math.min(height * 1.4, 120);
+  const key = `${Math.round(hue)}-${W}x${H}`;
+  if (key !== bgGradKey || !bgGrad) {
+    bgGrad = ctx2d.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, `hsl(${hue}, 48%, 13%)`);
+    bgGrad.addColorStop(0.55, `hsl(${hue}, 42%, 9%)`);
+    bgGrad.addColorStop(1, `hsl(${hue}, 38%, 6%)`);
+    bgVignette = ctx2d.createRadialGradient(
+      W / 2, H * 0.42, Math.min(W, H) * 0.35,
+      W / 2, H * 0.42, Math.max(W, H) * 0.75,
+    );
+    bgVignette.addColorStop(0, 'rgba(0,0,0,0)');
+    bgVignette.addColorStop(1, 'rgba(0,0,0,0.38)');
+    bgGradKey = key;
+  }
+  ctx2d.fillStyle = bgGrad;
+  ctx2d.fillRect(0, 0, W, H);
+
+  ctx2d.fillStyle = '#fff';
+  for (const s of stars) {
+    const y = (((s.y + scroll * 0.35) % H) + H) % H;
+    const tw = 0.65 + 0.35 * Math.sin(t * 0.0018 + s.ph);
+    ctx2d.globalAlpha = s.a * tw;
+    ctx2d.beginPath();
+    ctx2d.arc(s.x, y, s.r, 0, Math.PI * 2);
+    ctx2d.fill();
+  }
+  ctx2d.globalAlpha = 1;
+
+  ctx2d.fillStyle = bgVignette;
+  ctx2d.fillRect(0, 0, W, H);
+}
+
+function render_frame(t) {
   if (!ctx2d) return;
-  ctx2d.clearRect(0, 0, W, H);
+  drawBackground(t || 0);
   ctx2d.save();
   ctx2d.translate(shakeAmount, scroll);
 
