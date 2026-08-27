@@ -253,10 +253,24 @@
     0 0 26px rgba(52,152,219,.12);
   transition: transform .14s ease, box-shadow .2s ease;
   overflow: hidden;
+  animation: bs-entry-glow 3.2s ease-in-out infinite;
 }
 .bs-entry::before {
   content: ""; position: absolute; left: 10%; right: 10%; top: 0; height: 1px;
   background: linear-gradient(90deg, transparent, rgba(241,196,15,.5), rgba(52,152,219,.5), transparent);
+}
+.bs-entry::after {
+  content: ""; position: absolute; top: -60%; bottom: -60%;
+  width: 46px; left: 0;
+  background: linear-gradient(100deg,
+    transparent,
+    rgba(255,255,255,.09) 40%,
+    rgba(241,196,15,.14) 50%,
+    rgba(255,255,255,.09) 60%,
+    transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  pointer-events: none;
+  animation: bs-entry-shine 4.2s ease-in-out infinite;
 }
 .bs-entry:active {
   transform: scale(.977);
@@ -265,9 +279,45 @@
     0 8px 20px rgba(0,0,0,.5),
     0 0 34px rgba(52,152,219,.2);
 }
+@keyframes bs-entry-shine {
+  0%, 64% { transform: translateX(-140%) skewX(-18deg); }
+  86%, 100% { transform: translateX(340%) skewX(-18deg); }
+}
+@keyframes bs-entry-glow {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 1px rgba(241,196,15,.3),
+      0 14px 30px rgba(0,0,0,.42),
+      0 0 26px rgba(52,152,219,.12);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1px rgba(241,196,15,.45),
+      0 14px 30px rgba(0,0,0,.42),
+      0 0 34px rgba(241,196,15,.14);
+  }
+}
 .bs-entry-art {
   position: relative; flex-shrink: 0;
   width: 86px; height: 86px;
+}
+.bs-entry-fx {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.bs-entry-spark {
+  position: absolute; top: 18%;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: #FFE066;
+  box-shadow: 0 0 8px 2px rgba(241,196,15,.55);
+  opacity: 0;
+  animation: bs-spark-twinkle 2.6s ease-in-out infinite;
+}
+@keyframes bs-spark-twinkle {
+  0%, 100% { opacity: 0; transform: scale(.4); }
+  12% { opacity: 1; transform: scale(1.25); }
+  24% { opacity: 0; transform: scale(.4); }
 }
 .bs-brick-stack {
   position: absolute; inset: 0;
@@ -278,11 +328,17 @@
 .bs-mini-brick {
   height: 12px; border-radius: 3px;
   box-shadow: 0 2px 4px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.2);
+  animation: bs-brick-bounce 2.4s ease-in-out infinite;
 }
-.bs-mini-brick.b1 { width: 52px; background: #E74C3C; }
-.bs-mini-brick.b2 { width: 48px; background: #3498DB; }
-.bs-mini-brick.b3 { width: 44px; background: #2ECC71; }
-.bs-mini-brick.b4 { width: 40px; background: #F1C40F; }
+.bs-mini-brick.b1 { width: 52px; background: #E74C3C; animation-delay: 0s; }
+.bs-mini-brick.b2 { width: 48px; background: #3498DB; animation-delay: .15s; }
+.bs-mini-brick.b3 { width: 44px; background: #2ECC71; animation-delay: .3s; }
+.bs-mini-brick.b4 { width: 40px; background: #F1C40F; animation-delay: .45s; }
+@keyframes bs-brick-bounce {
+  0%, 100% { transform: translateY(0); }
+  18% { transform: translateY(-4px); }
+  36% { transform: translateY(0); }
+}
 .bs-falling-brick {
   position: absolute; top: 12px; left: 50%;
   transform: translateX(-50%);
