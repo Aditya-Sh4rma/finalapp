@@ -119,7 +119,7 @@ function setActiveTab(path) {
   document.querySelectorAll('.tab-item').forEach((t) => t.classList.remove('active'));
   let key = '/';
   if (path.startsWith('/harem') || path.startsWith('/char')) key = '/harem';
-  else if (path.startsWith('/spin') || path.startsWith('/uno') || path.startsWith('/brickstacker')) key = '/spin';
+  else if (path.startsWith('/spin') || path.startsWith('/uno') || path.startsWith('/brickstacker') || path.startsWith('/mines')) key = '/spin';
   else if (path.startsWith('/auction')) key = '/auction';
   else if (path === '/profile') key = '/profile';
   else if (path === '/') key = '/';
