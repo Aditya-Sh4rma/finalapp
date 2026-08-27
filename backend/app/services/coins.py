@@ -1,9 +1,3 @@
-"""Mini-App coin economy.
-
-All balances live in `miniapp_users.coins` (Mini-App DB).
-Full immutable ledger in `coin_transactions`.
-Atomic guarded debit prevents negative balance / double-spend.
-"""
 from pymongo import ReturnDocument
 
 from backend.app.config import settings
@@ -17,6 +11,7 @@ TX_TYPES = {
     "trade_payment_in", "trade_payment_out",
     "uno_room", "uno_refund",
     "brickstacker", "brickstacker_refund",
+    "mines", "mines_win",
 }
 
 
@@ -73,7 +68,6 @@ async def debit(
     source: str = "",
     **kwargs,
 ) -> int:
-    """Atomically subtract coins. Raises InsufficientCoins on failure."""
     if amount <= 0:
         raise ApiError(400, "BAD_AMOUNT", "Amount must be positive")
     doc = await users.find_one_and_update(
@@ -100,7 +94,6 @@ async def credit(
     source: str = "",
     **kwargs,
 ) -> int:
-    """Atomically add coins."""
     if amount <= 0:
         raise ApiError(400, "BAD_AMOUNT", "Amount must be positive")
     doc = await users.find_one_and_update(
