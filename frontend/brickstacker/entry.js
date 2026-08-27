@@ -20,6 +20,14 @@ export function renderEntry() {
     }
   }).catch(() => {});
 
+  const sparkles = el('div', { class: 'bs-entry-fx' });
+  for (let i = 0; i < 3; i++) {
+    sparkles.append(el('i', {
+      class: 'bs-entry-spark',
+      style: `left:${15 + i * 30}%;animation-delay:${(i * 0.6).toFixed(1)}s`,
+    }));
+  }
+
   return el('button', {
     class: 'bs-entry',
     'aria-label': 'Open Brick Stacker',
@@ -29,6 +37,7 @@ export function renderEntry() {
     },
   },
     el('div', { class: 'bs-entry-art' },
+      sparkles,
       el('div', { class: 'bs-holder-line' }),
       el('div', { class: 'bs-falling-brick' }),
       el('div', { class: 'bs-brick-stack' },
