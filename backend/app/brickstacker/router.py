@@ -1,27 +1,21 @@
-"""Brick Stacker HTTP API.
-
-Reuses shared auth, coin service, and config. Game state lives entirely
-on the client (Canvas). Server validates sessions and awards coins.
-"""
-import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from backend.app.auth import TgUser, get_current_user
+from backend.app.brickstacker.engine import calculate_reward, validate_result
 from backend.app.config import settings
 from backend.app.db import brickstacker_sessions, brickstacker_scores
 from backend.app.services import coins
 from backend.app.utils import ApiError, utcnow
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/brickstacker", tags=["brickstacker"])
 
 CHARGE_TX = "brickstacker"
-REFUND_TX = "brickstacker_refund"
-TOKEN_TTL_SECONDS = 300  # 5 minutes
+START_REUSE_SECONDS = 300
+SESSION_MAX_AGE_SECONDS = 600
 
 
 class StartResponse(BaseModel):
@@ -48,28 +42,23 @@ async def config(tg: TgUser = Depends(get_current_user)):
     best = await _get_best(tg.id)
     return {
         "cost": settings.BRICK_STACKER_COST,
+        "coins_per_brick": settings.BRICK_STACKER_COINS_PER_BRICK,
         "balance": balance,
         "best_height": best["height"] if best else 0,
         "best_score": best["score"] if best else 0,
-        "reward_tiers": [
-            {"min": lo, "max": hi, "coins": c}
-            for lo, hi, c in settings.BRICK_STACKER_REWARD_TIERS
-        ],
     }
 
 
 @router.post("/start", response_model=StartResponse)
 async def start_game(tg: TgUser = Depends(get_current_user)):
-    # Check for active session
     active = await brickstacker_sessions.find_one({
-        "user_id": tg.id, "used": False,
-        "created_at": {"$gte": utcnow() - timedelta(seconds=TOKEN_TTL_SECONDS)},
+        "user_id": tg.id,
+        "used": False,
+        "created_at": {"$gte": utcnow() - timedelta(seconds=START_REUSE_SECONDS)},
     })
     if active:
-        # Reuse existing valid session
         return StartResponse(token=active["token"], balance=await coins.get_balance(tg.id))
 
-    # Debit entry fee
     try:
         balance = await coins.debit(
             tg.id, settings.BRICK_STACKER_COST, CHARGE_TX,
@@ -92,35 +81,33 @@ async def start_game(tg: TgUser = Depends(get_current_user)):
 
 @router.post("/result", response_model=ResultResponse)
 async def submit_result(req: ResultRequest, tg: TgUser = Depends(get_current_user)):
-    # Validate token
-    session = await brickstacker_sessions.find_one({
-        "token": req.token,
-        "user_id": tg.id,
-    })
+    session = await brickstacker_sessions.find_one_and_update(
+        {
+            "token": req.token,
+            "user_id": tg.id,
+            "used": False,
+            "created_at": {"$gte": utcnow() - timedelta(seconds=SESSION_MAX_AGE_SECONDS)},
+        },
+        {"$set": {"used": True}},
+    )
     if not session:
+        existing = await brickstacker_sessions.find_one({
+            "token": req.token,
+            "user_id": tg.id,
+        })
+        if existing and existing.get("used"):
+            raise ApiError(409, "ALREADY_CLAIMED", "Reward already claimed for this session")
         raise ApiError(400, "INVALID_TOKEN", "Invalid or expired game session")
-    if session["used"]:
-        raise ApiError(409, "ALREADY_CLAIMED", "Reward already claimed for this session")
 
-    # Validate result
-    from backend.app.brickstacker.engine import validate_result, calculate_reward
     if not validate_result(req.height, req.score):
         raise ApiError(400, "INVALID_RESULT", "Invalid game result")
 
-    # Mark token used
-    await brickstacker_sessions.update_one(
-        {"token": req.token},
-        {"$set": {"used": True}},
-    )
-
-    # Calculate and credit reward
     reward = calculate_reward(req.height)
     balance = await coins.credit(
         tg.id, reward, CHARGE_TX,
         source=f"brickstacker_h{req.height}",
     )
 
-    # Update high score
     best = await _get_best(tg.id)
     is_new = not best or req.height > best["height"]
     if is_new:
