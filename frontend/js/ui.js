@@ -17,7 +17,6 @@ export function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-/* ---------- Icons (stroke style) ---------- */
 const I = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
   crown: '<path d="M3 8l4.5 3L12 4l4.5 7L21 8l-1.5 11h-15z"/><path d="M5 19h14"/>',
@@ -46,6 +45,8 @@ const I = {
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   gem: '<path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M12 3l-4 6 4 12 4-12-4-6"/>',
+  volumeOn: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
+  volumeOff: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/>',
   sticker:
     '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M14 4v5a1 1 0 0 0 1 1h5"/><circle cx="9" cy="10" r="0.5" fill="currentColor" stroke="none"/><path d="M8 15c1 1 2.5 1.5 4 1.5s3-.5 4-1.5"/>',
   reply:
@@ -63,9 +64,8 @@ export function icon(name, cls = '') {
   return span;
 }
 
-/* ---------- Formatting ---------- */
 export function fmt(n) {
-  if (n === null || n === undefined) return '—';
+  if (n === null || n === undefined || Number.isNaN(Number(n))) return '—';
   return Number(n).toLocaleString('en-US');
 }
 
@@ -97,7 +97,6 @@ export function countdownParts(msLeft) {
   };
 }
 
-/* ---------- Reusable components ---------- */
 export function coinIcon(size = 18) {
   return el('span', { class: 'coin-dot', style: `width:${size}px;height:${size}px;display:inline-block;border-radius:50%;background:radial-gradient(circle at 32% 30%,#FFE7A8,#F5B93E 70%);box-shadow:inset 0 -1px 2px rgba(120,60,0,.35);flex-shrink:0` });
 }
@@ -141,8 +140,6 @@ export function charCard(c, { count = null, onClick = null, sub = null } = {}) {
   return card;
 }
 
-/* Standalone artwork element for non-grid surfaces (thumbs, heroes, rows).
-   Same layered fallback: stored URL -> telegra.ph mirror -> placeholder. */
 export function artImg(c, className = '', style = '') {
   const rc = c?.rarity_color || '#9691AE';
   const initial = (c?.name || '?').trim()[0] || '?';
@@ -152,7 +149,6 @@ export function artImg(c, className = '', style = '') {
     el('div', { class: 'af-name', text: c?.name || '' }),
   );
 
-  // Same resolution chain as buildCharArt (resolver -> stored -> mirror).
   const ver = window.__IMG_VER || '1';
   const sources = [];
   if (c?.id != null)
@@ -179,11 +175,6 @@ export function artImg(c, className = '', style = '') {
   return img;
 }
 
-/* Layered character artwork:
-   1. stored img_url (existing bot source)
-   2. telegra.ph mirror of graph.org paths (legacy Telegraph twin host)
-   3. generated rarity-gradient placeholder (initial letter)
-   No character data is modified; fallbacks are view-only. */
 export function buildCharArt(c, { aspect = null } = {}) {
   const rc = c.rarity_color || '#9691AE';
   const style = `--rc:${rc}` + (aspect ? `;aspect-ratio:${aspect}` : '');
@@ -200,9 +191,6 @@ export function buildCharArt(c, { aspect = null } = {}) {
     return;
   };
 
-  // Resolution chain: backend channel-resolver -> stored URL -> mirror ->
-  // generated placeholder. The resolver recovers ORIGINAL artwork from the
-  // game's public media channel using each character's message_id.
   const ver = window.__IMG_VER || '1';
   const sources = [];
   if (c.id != null)
@@ -253,9 +241,9 @@ export function emptyState(iconName, title, subtitle, actionEl = null) {
   );
 }
 
-/* ---------- Toast ---------- */
 export function toast(message, type = '') {
   const root = document.getElementById('toast-root');
+  if (!root) return;
   const t = el('div', { class: `toast ${type}`, text: message });
   root.append(t);
   setTimeout(() => {
@@ -264,9 +252,9 @@ export function toast(message, type = '') {
   }, 2600);
 }
 
-/* ---------- Modal / bottom sheet ---------- */
 export function openSheet(contentEl, { onClose = null, closable = true } = {}) {
   const overlayRoot = document.getElementById('overlay-root');
+  if (!overlayRoot) return null;
   const overlay = el('div', { class: 'overlay' });
   const sheet = el('div', { class: 'sheet' },
     closable ? el('div', { class: 'grabber' }) : null,
@@ -318,7 +306,6 @@ export function confirmDialog({ title, body, confirmText = 'Confirm', danger = f
   });
 }
 
-/* ---------- Shared bits ---------- */
 export function coinDot(size = 16) {
   return el('span', {
     style: `width:${size}px;height:${size}px;border-radius:50%;flex-shrink:0;background:radial-gradient(circle at 32% 30%,#FFE7A8,#F5B93E 70%);box-shadow:inset 0 -1px 2px rgba(120,60,0,.35);display:inline-block`,
@@ -347,7 +334,7 @@ export function cdTimer(endsAtIso, { compact = false } = {}) {
     );
     wrap.append(segs[u]);
   });
-  let iv = setInterval(() => {
+  const tick = () => {
     let left = new Date(endsAtIso).getTime() - Date.now();
     if (left <= 0) {
       left = 0;
@@ -359,16 +346,11 @@ export function cdTimer(endsAtIso, { compact = false } = {}) {
     segs.m.querySelector('b').textContent = String(Math.floor((t % 3600) / 60)).padStart(2, '0');
     segs.s.querySelector('b').textContent = String(t % 60).padStart(2, '0');
     if (left < 5 * 60000) wrap.classList.add('urgent');
-  }, 1000);
+  };
+  let iv = setInterval(tick, 1000);
   liveTimers.add(iv);
   wrap.stop = () => { clearInterval(iv); liveTimers.delete(iv); };
-  (function tickOnce() {
-    const t = Math.max(0, Math.floor((new Date(endsAtIso).getTime() - Date.now()) / 1000));
-    segs.d.querySelector('b').textContent = String(Math.floor(t / 86400));
-    segs.h.querySelector('b').textContent = String(Math.floor((t % 86400) / 3600)).padStart(2, '0');
-    segs.m.querySelector('b').textContent = String(Math.floor((t % 3600) / 60)).padStart(2, '0');
-    segs.s.querySelector('b').textContent = String(t % 60).padStart(2, '0');
-  })();
+  tick();
   return wrap;
 }
 
