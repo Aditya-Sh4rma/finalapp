@@ -27,8 +27,6 @@ async def lifespan(app: FastAPI):
     from backend.app.uno import rooms as uno_rooms
 
     await connect()
-    # Purge any character-image cache entries produced before strict
-    # per-post validation existed (guards against wrong-art caching).
     from backend.app.services import char_images as _ci
 
     try:
@@ -39,8 +37,6 @@ async def lifespan(app: FastAPI):
             logger.info("character image cache purged (post-validation reset)")
     except Exception:
         pass
-    # Warm sticker pack cache in the BACKGROUND so the first picker open is
-    # instant and app startup is never blocked by the ~40s Telegram fetch.
     from backend.app.services import stickers as _stk
 
     sticker_task = _stk.start_background_refresh()
@@ -62,7 +58,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None)
 
-from backend.app.routers import (  # noqa: E402
+from backend.app.routers import (
     auctions,
     avatars,
     chat,
@@ -76,6 +72,7 @@ from backend.app.routers import (  # noqa: E402
 )
 from backend.app.uno.router import router as uno_router  # noqa: E402
 from backend.app.brickstacker.router import router as brickstacker_router  # noqa: E402
+from backend.app.mines.router import router as mines_router  # noqa: E402
 
 PREFIX = settings.API_PREFIX
 for router in (
@@ -91,21 +88,18 @@ for router in (
     leaderboard.router,
     uno_router,
     brickstacker_router,
+    mines_router,
 ):
     app.include_router(router, prefix=PREFIX)
 
 
 @app.middleware("http")
 async def no_cache_app_shell(request: Request, call_next):
-    """HTML/JS/CSS must always revalidate - otherwise webviews may keep an
-    old bundle (heuristic caching) and miss deployed fixes."""
     resp = await call_next(request)
     path = request.url.path
     if not path.startswith("/api"):
         ct = resp.headers.get("content-type", "")
         if any(x in ct for x in ("text/html", "javascript", "text/css")):
-            # no-store: some webviews heuristically cache subresources and skip
-            # revalidation even for no-cache, keeping stale bundles for days.
             resp.headers["Cache-Control"] = "no-store"
     return resp
 
