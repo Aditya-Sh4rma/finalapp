@@ -20,8 +20,16 @@ export function renderEntry() {
     }
   }).catch(() => {});
 
+  const sparkles = el('div', { class: 'mn-entry-fx' });
+  for (let i = 0; i < 3; i++) {
+    sparkles.append(el('i', {
+      class: 'mn-entry-spark',
+      style: `left:${15 + i * 30}%;animation-delay:${(i * 0.6).toFixed(1)}s`,
+    }));
+  }
+
   const artGrid = el('div', { class: 'mn-entry-grid' });
-  const mineAt = 7;
+  const mineAt = Math.floor(Math.random() * 9);
   for (let i = 0; i < 9; i++) {
     artGrid.append(el('span', {
       class: 'mn-entry-cell' + (i === mineAt ? ' is-mine' : ''),
@@ -37,7 +45,10 @@ export function renderEntry() {
       navigate('/mines');
     },
   },
-    el('div', { class: 'mn-entry-art' }, artGrid),
+    el('div', { class: 'mn-entry-art' },
+      sparkles,
+      artGrid,
+    ),
     el('div', { class: 'mn-entry-body' },
       el('div', { class: 'mn-entry-kicker' }, 'ARCADE'),
       el('div', { class: 'mn-entry-title', text: 'MINES' }),
