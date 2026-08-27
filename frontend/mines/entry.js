@@ -1,0 +1,49 @@
+import { api } from '../js/api.js';
+import { el } from '../js/ui.js';
+import { navigate } from '../js/router.js';
+import { haptic } from '../js/tg.js';
+
+export function renderEntry() {
+  const metaEl = el('div', { class: 'mn-entry-meta' });
+
+  api.get('/mines/config').then(cfg => {
+    if (!metaEl.isConnected || !cfg) return;
+    metaEl.append(
+      el('span', { class: 'mn-entry-coin' }),
+      el('span', { text: `from ${cfg.min_bet}` }),
+    );
+    if (cfg.max_multiplier) {
+      metaEl.append(
+        el('span', { text: '•' }),
+        el('span', { text: `up to ${Math.round(cfg.max_multiplier)}×` }),
+      );
+    }
+  }).catch(() => {});
+
+  const artGrid = el('div', { class: 'mn-entry-grid' });
+  const mineAt = 7;
+  for (let i = 0; i < 9; i++) {
+    artGrid.append(el('span', {
+      class: 'mn-entry-cell' + (i === mineAt ? ' is-mine' : ''),
+      text: i === mineAt ? '💣' : '💎',
+    }));
+  }
+
+  return el('button', {
+    class: 'mn-entry',
+    'aria-label': 'Open Mines',
+    onclick: () => {
+      haptic('medium');
+      navigate('/mines');
+    },
+  },
+    el('div', { class: 'mn-entry-art' }, artGrid),
+    el('div', { class: 'mn-entry-body' },
+      el('div', { class: 'mn-entry-kicker' }, 'ARCADE'),
+      el('div', { class: 'mn-entry-title', text: 'MINES' }),
+      el('div', { class: 'mn-entry-sub' }, 'Pick gems • Dodge mines • Cash out'),
+      metaEl,
+    ),
+    el('div', { class: 'mn-entry-chev', 'aria-hidden': 'true' }, '›'),
+  );
+}
