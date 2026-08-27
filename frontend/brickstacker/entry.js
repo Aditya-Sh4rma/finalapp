@@ -1,10 +1,25 @@
-/* Brick Stacker entry post for the Game Page.
-   Stacked brick artwork + text, navigates to /brickstacker. */
+import { api } from '../js/api.js';
 import { el } from '../js/ui.js';
 import { navigate } from '../js/router.js';
 import { haptic } from '../js/tg.js';
 
 export function renderEntry() {
+  const metaEl = el('div', { class: 'bs-entry-meta' });
+
+  api.get('/brickstacker/config').then(cfg => {
+    if (!metaEl.isConnected || !cfg) return;
+    metaEl.append(
+      el('span', { class: 'bs-coin-dot' }),
+      el('span', { text: String(cfg.cost) }),
+    );
+    if (cfg.best_height > 0) {
+      metaEl.append(
+        el('span', { text: '•' }),
+        el('span', { text: `BEST ${cfg.best_height}` }),
+      );
+    }
+  }).catch(() => {});
+
   return el('button', {
     class: 'bs-entry',
     'aria-label': 'Open Brick Stacker',
@@ -27,6 +42,7 @@ export function renderEntry() {
       el('div', { class: 'bs-entry-kicker' }, 'ARCADE'),
       el('div', { class: 'bs-entry-title', text: 'BRICK STACKER' }),
       el('div', { class: 'bs-entry-sub' }, 'Stack high • Earn coins'),
+      metaEl,
     ),
     el('div', { class: 'bs-entry-chev', 'aria-hidden': 'true' }, '›'),
   );
