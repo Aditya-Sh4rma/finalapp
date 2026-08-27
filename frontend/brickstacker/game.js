@@ -1,162 +1,202 @@
-/* Brick Stacker — Canvas game engine.
-   Self-contained module: physics, rendering, particles, camera, scoring. */
 import { api } from '../js/api.js';
-import { el, icon, fmt, toast, openSheet } from '../js/ui.js';
+import { store } from '../js/store.js';
+import { el, icon, fmt, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
 import { haptic } from '../js/tg.js';
 import { playPlace, playPerfect, playMiss, playCombo, playDrop, playGameOver,
          toggleMute, isMuted } from './sounds.js';
 
-/* ── constants ── */
 const BRICK_COLORS = [
   '#E74C3C', '#3498DB', '#2ECC71', '#F1C40F',
   '#9B59B6', '#E67E22', '#1ABC9C', '#FF6B81',
 ];
-const TOLERANCE = 0.18;          /* overlap below this = miss */
-const PERFECT_THRESHOLD = 0.95;  /* overlap above this = perfect */
-const MIN_BRICK_RATIO = 0.25;    /* min brick width as fraction of playfield */
-const SPEED_STEP = 0.18;         /* px/frame speed increase per brick */
-const WIDTH_STEP = 0.008;        /* brick width decrease per brick */
+const BASE_COLOR = '#5D6D7E';
+const TOLERANCE = 0.18;
+const PERFECT_THRESHOLD = 0.95;
+const MIN_BRICK_WIDTH = 20;
+const MAX_SPEED = 9;
+const SPEED_STEP = 0.18;
 const INITIAL_SPEED = 2.5;
 const INITIAL_WIDTH_RATIO = 0.78;
+const MAX_COMBO = 10;
 const GRAVITY = 0.6;
 const MAX_FALL_SPEED = 18;
 const CAMERA_LERP = 0.07;
 const SHAKE_DURATION = 70;
-const PARTICLE_LIFE = 300;
-const MAX_PARTICLES = 40;
+const PERFECT_SHAKE = 90;
+const PARTICLE_LIFE = 320;
+const MAX_PARTICLES = 60;
+const FLASH_LIFE = 130;
 
-/* ── state ── */
-let state = 'IDLE';  /* IDLE | COUNTDOWN | PLAYING | LANDING | GAME_OVER | RESULT */
-let canvas, ctx2d, dpr;
-let W, H;            /* canvas logical size */
+let viewGen = 0;
+let state = 'IDLE';
+let ctx2d = null;
+let dpr = 1;
+let W = 0;
+let H = 0;
 let raf = 0;
 let lastTime = 0;
+let countdownTimer = null;
+let missTimer = null;
+let starting = false;
 
-/* game objects */
-let tower = [];       /* { x, w, color } — each placed brick */
-let topBrick = null;  /* current brick at top */
-let holderX = 0;      /* holder horizontal position */
-let moveDir = 1;      /* 1=right, -1=left */
+let tower = [];
+let topBrick = null;
+let moveDir = 1;
 let moveSpeed = 0;
-let brickW = 0;       /* current brick width in px */
-let brickH = 0;       /* brick height in px */
-let baseY = 0;        /* Y of the base platform */
-let towerTop = 0;     /* Y of tower's top surface */
+let brickW = 0;
+let brickH = 0;
+let baseY = 0;
+let towerTop = 0;
 let score = 0;
 let height = 0;
 let combo = 0;
+let lastColorIdx = -1;
 
-/* falling brick state */
-let falling = null;   /* { x, y, vy, color, w } or null */
-let shearing = null;  /* { x, y, vy, w, color } — piece falling off */
+let falling = null;
+let shearing = null;
 
-/* camera */
-let camY = 0;
-let targetCamY = 0;
+let scroll = 0;
 let shakeEnd = 0;
 let shakeAmount = 0;
 
-/* particles */
 let particles = [];
+let flashes = [];
+let floats = [];
+let holderOpen = 0;
 
-/* floating texts */
-let floats = [];      /* { text, x, y, vy, life, maxLife, color } */
-
-/* holder */
-let holderOpen = 0;   /* 0 = closed, 1 = fully open */
-
-/* result */
-let gameResult = null; /* { coins_won, balance_after, best_height, is_new_best } */
+let gameResult = null;
 let sessionToken = null;
 
-/* UI elements */
-let headerEl, scoreEl, canvasEl, muteBtn, overlayEl;
-let containerRef = null;
+let headerEl = null;
+let scoreEl = null;
+let heightEl = null;
+let canvasEl = null;
+let muteBtn = null;
+let overlayEl = null;
 
-/* ── entry point ── */
+const gradCache = new Map();
+
 export async function render(container) {
-  containerRef = container;
+  viewGen++;
+  const gen = viewGen;
   container.classList.add('bs-page');
 
-  /* hide global topbar/tabbar */
   const topbar = document.getElementById('topbar');
   const tabbar = document.getElementById('tabbar');
   if (topbar) topbar.style.display = 'none';
   if (tabbar) tabbar.style.display = 'none';
 
-  /* game header */
   headerEl = el('div', { class: 'bs-header' },
     el('button', { class: 'bs-hdr-btn', 'aria-label': 'Back', onclick: exitGame }, icon('back')),
     el('div', { class: 'bs-hdr-title' }, 'BRICK STACKER'),
-    el('div', { class: 'bs-hdr-score-wrap' },
-      el('span', { class: 'bs-hdr-score-label', text: 'SCORE' }),
-      el('span', { class: 'bs-hdr-score', text: '0' }),
+    el('div', { class: 'bs-hdr-stats' },
+      el('div', { class: 'bs-hdr-stat' },
+        el('span', { class: 'bs-hdr-score-label', text: 'HEIGHT' }),
+        el('span', { class: 'bs-hdr-height', text: '0' }),
+      ),
+      el('div', { class: 'bs-hdr-stat' },
+        el('span', { class: 'bs-hdr-score-label', text: 'SCORE' }),
+        el('span', { class: 'bs-hdr-score', text: '0' }),
+      ),
     ),
-    el('button', { class: 'bs-hdr-btn bs-mute-btn', 'aria-label': 'Mute', onclick: () => {
-      const m = toggleMute();
-      muteBtn.innerHTML = m ? icon('lock') : icon('settings');
-      haptic();
-    } }, icon('settings')),
+    el('button', { class: 'bs-hdr-btn bs-mute-btn', 'aria-label': 'Toggle sound', onclick: toggleSound }),
   );
   scoreEl = headerEl.querySelector('.bs-hdr-score');
+  heightEl = headerEl.querySelector('.bs-hdr-height');
   muteBtn = headerEl.querySelector('.bs-mute-btn');
-  if (isMuted()) muteBtn.innerHTML = icon('lock');
+  updateMuteIcon();
 
-  /* canvas */
   canvasEl = document.createElement('canvas');
   canvasEl.className = 'bs-canvas';
-
-  /* overlay (idle/result) */
   overlayEl = el('div', { class: 'bs-overlay' });
 
   container.append(headerEl, canvasEl, overlayEl);
 
-  /* fetch config */
+  onCleanup(teardown);
+
   let cfg;
   try {
     cfg = await api.get('/brickstacker/config');
   } catch (e) {
+    if (viewGen !== gen) return;
     container.innerHTML = '';
     container.append(el('p', { class: 'muted center mt-20', text: e.message }));
     restoreTopbarTabbar();
     return;
   }
+  if (viewGen !== gen) return;
 
   initCanvas();
   showIdle(cfg);
-
-  onCleanup(() => {
-    cancelAnimationFrame(raf);
-    window.removeEventListener('resize', onResize);
-    document.removeEventListener('keydown', onKeyDown);
-    canvasEl.removeEventListener('pointerdown', onPointer);
-  });
 }
 
-/* ── canvas init ── */
+function teardown() {
+  viewGen++;
+  cancelAnimationFrame(raf);
+  raf = 0;
+  clearTimers();
+  window.removeEventListener('resize', onResize);
+  document.removeEventListener('keydown', onKeyDown);
+  if (canvasEl) canvasEl.removeEventListener('pointerdown', onPointer);
+  if (state === 'GAME_OVER' && sessionToken) submitInBackground();
+  state = 'IDLE';
+  starting = false;
+  sessionToken = null;
+  restoreTopbarTabbar();
+  headerEl = null;
+  scoreEl = null;
+  heightEl = null;
+  canvasEl = null;
+  muteBtn = null;
+  overlayEl = null;
+  tower = [];
+  topBrick = null;
+  falling = null;
+  shearing = null;
+  particles = [];
+  flashes = [];
+  floats = [];
+  gameResult = null;
+}
+
+function clearTimers() {
+  if (countdownTimer !== null) { clearTimeout(countdownTimer); countdownTimer = null; }
+  if (missTimer !== null) { clearTimeout(missTimer); missTimer = null; }
+}
+
 function initCanvas() {
   dpr = window.devicePixelRatio || 1;
-  /* wait a frame for layout to settle before measuring */
-  requestAnimationFrame(() => {
-    onResize();
-    /* draw a blank frame so the canvas isn't empty during idle */
-    ctx2d.clearRect(0, 0, W, H);
-  });
+  onResize();
   window.addEventListener('resize', onResize);
   document.addEventListener('keydown', onKeyDown);
   canvasEl.addEventListener('pointerdown', onPointer);
+  requestAnimationFrame(onResize);
 }
 
 function onResize() {
+  if (!canvasEl) return;
   const rect = canvasEl.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  dpr = window.devicePixelRatio || 1;
+  const prevBaseY = baseY;
   W = rect.width;
   H = rect.height;
-  canvasEl.width = W * dpr;
-  canvasEl.height = H * dpr;
+  canvasEl.width = Math.round(W * dpr);
+  canvasEl.height = Math.round(H * dpr);
   ctx2d = canvasEl.getContext('2d');
   ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
   baseY = H - 50;
+  const dy = baseY - prevBaseY;
+  if (dy !== 0 && tower.length) {
+    towerTop += dy;
+    for (const b of tower) if (b.y !== undefined) b.y += dy;
+    if (falling) falling.y += dy;
+    if (shearing) shearing.y += dy;
+    if (topBrick) topBrick.y += dy;
+    for (const p of particles) p.y += dy;
+    for (const f of floats) f.y += dy;
+  }
 }
 
 function onKeyDown(e) {
@@ -167,35 +207,43 @@ function onKeyDown(e) {
 }
 
 function onPointer() {
-  if (state === 'IDLE' || state === 'COUNTDOWN') return;
-  if (state === 'PLAYING') {
-    dropBrick();
-  }
+  if (state === 'PLAYING') dropBrick();
 }
 
-/* ── screens ── */
+function toggleSound() {
+  toggleMute();
+  updateMuteIcon();
+  haptic('light');
+}
+
+function updateMuteIcon() {
+  if (!muteBtn) return;
+  muteBtn.innerHTML = '';
+  muteBtn.append(icon(isMuted() ? 'volumeOff' : 'volumeOn'));
+}
+
 function showIdle(cfg) {
   state = 'IDLE';
   overlayEl.innerHTML = '';
   overlayEl.classList.add('bs-visible');
-
   const canPlay = cfg.balance >= cfg.cost;
-  const bestLine = cfg.best_height > 0
-    ? el('div', { class: 'bs-idle-best' }, `BEST: ${cfg.best_height} bricks`)
-    : null;
+  const perBrick = cfg.coins_per_brick || 1;
 
   overlayEl.append(
     el('div', { class: 'bs-idle' },
       el('div', { class: 'bs-idle-icon' }, '🧱'),
       el('div', { class: 'bs-idle-title', text: 'BRICK STACKER' }),
       el('div', { class: 'bs-idle-sub' }, 'Stack as high as you can!'),
-      bestLine,
+      cfg.best_height > 0
+        ? el('div', { class: 'bs-idle-best' }, `BEST: ${cfg.best_height} bricks`)
+        : null,
+      el('div', { class: 'bs-idle-perk' }, `Earn ${perBrick} coin${perBrick > 1 ? 's' : ''} per brick`),
       el('div', { class: 'bs-idle-cost' },
         el('span', { class: 'bs-coin-dot' }),
         el('span', { text: `${fmt(cfg.cost)} COINS` }),
       ),
       canPlay
-        ? el('button', { class: 'btn btn-primary btn-block bs-play-btn', onclick: () => startGame(cfg) },
+        ? el('button', { class: 'btn btn-primary btn-block bs-play-btn', onclick: startGame },
             icon('zap'), 'PLAY')
         : el('div', { class: 'bs-idle-err', text: 'Not enough coins' }),
       el('button', { class: 'btn btn-ghost btn-block bs-exit-btn', onclick: exitGame }, 'EXIT'),
@@ -203,62 +251,79 @@ function showIdle(cfg) {
   );
 }
 
-function startGame(cfg) {
+function startGame() {
+  if (starting || state === 'COUNTDOWN' || state === 'PLAYING' || state === 'LANDING') return;
+  starting = true;
   haptic('medium');
-  api.post('/brickstacker/start').then(r => {
+  const gen = viewGen;
+  api.post('/brickstacker/start', {}, { timeout: 15000 }).then(r => {
+    if (viewGen !== gen) return;
+    starting = false;
     sessionToken = r.token;
+    store.refreshMe();
     overlayEl.classList.remove('bs-visible');
     overlayEl.innerHTML = '';
     resetGame();
     state = 'COUNTDOWN';
-    countdown(3);
+    countdown(3, gen);
   }).catch(e => {
+    if (viewGen !== gen) return;
+    starting = false;
     toast(e.message, 'error');
   });
 }
 
 function resetGame() {
+  if (!W || !H) onResize();
   tower = [];
   falling = null;
   shearing = null;
   particles = [];
+  flashes = [];
   floats = [];
   score = 0;
   height = 0;
   combo = 0;
-  camY = 0;
-  targetCamY = 0;
+  scroll = 0;
   shakeEnd = 0;
+  shakeAmount = 0;
   holderOpen = 0;
   gameResult = null;
-  scoreEl.textContent = '0';
+  gradCache.clear();
+  if (scoreEl) scoreEl.textContent = '0';
+  if (heightEl) heightEl.textContent = '0';
 
-  /* brick sizing */
   brickH = Math.max(22, Math.min(34, W * 0.07));
   moveSpeed = INITIAL_SPEED;
-  brickW = W * INITIAL_WIDTH_RATIO;
+  brickW = Math.max(MIN_BRICK_WIDTH, W * INITIAL_WIDTH_RATIO);
 
-  /* base platform */
-  tower.push({ x: W / 2, w: W * 0.55, color: '#5D6D7E' });
-  towerTop = baseY;
+  tower.push({ x: W / 2, w: W * 0.55, color: BASE_COLOR });
+  towerTop = baseY - brickH;
 
-  /* spawn first brick above screen */
   spawnBrick();
 }
 
+function randomBrickColor() {
+  let idx = Math.floor(Math.random() * BRICK_COLORS.length);
+  if (idx === lastColorIdx) idx = (idx + 1) % BRICK_COLORS.length;
+  lastColorIdx = idx;
+  return BRICK_COLORS[idx];
+}
+
 function spawnBrick() {
-  const w = Math.max(W * MIN_BRICK_RATIO, brickW);
-  brickW = w;
-  const x = W / 2;
-  const y = towerTop - H - brickH;  /* start above viewport */
-  const color = BRICK_COLORS[height % BRICK_COLORS.length];
-  topBrick = { x, y, w, color };
+  brickW = Math.max(MIN_BRICK_WIDTH, brickW);
+  topBrick = {
+    x: W / 2,
+    y: towerTop - H - brickH,
+    w: brickW,
+    color: randomBrickColor(),
+  };
   moveDir = Math.random() > 0.5 ? 1 : -1;
-  holderX = x;
   holderOpen = 0;
 }
 
-function countdown(n) {
+function countdown(n, gen) {
+  if (viewGen !== gen) return;
   if (n <= 0) {
     overlayEl.classList.remove('bs-visible');
     overlayEl.innerHTML = '';
@@ -269,107 +334,88 @@ function countdown(n) {
   }
   overlayEl.innerHTML = '';
   overlayEl.classList.add('bs-visible');
-  overlayEl.append(
-    el('div', { class: 'bs-countdown' }, String(n))
-  );
+  overlayEl.append(el('div', { class: 'bs-countdown' }, String(n)));
   haptic('light');
-  setTimeout(() => countdown(n - 1), 700);
+  countdownTimer = setTimeout(() => countdown(n - 1, gen), 700);
 }
 
-/* ── game loop ── */
 function loop(t) {
-  if (state === 'RESULT' || state === 'IDLE') return;
+  if (state === 'RESULT' || state === 'IDLE') {
+    raf = 0;
+    return;
+  }
   const dt = Math.min(t - lastTime, 33);
   lastTime = t;
-
   update(dt);
   render_frame();
-
-  if (state === 'PLAYING' || state === 'LANDING') {
-    raf = requestAnimationFrame(loop);
-  } else if (state === 'GAME_OVER') {
-    raf = requestAnimationFrame(loop);
-  }
+  raf = requestAnimationFrame(loop);
 }
 
 function update(dt) {
-  if (state === 'PLAYING' && topBrick) {
-    /* move brick horizontally */
-    topBrick.x += moveSpeed * moveDir;
-    holderX = topBrick.x;
+  const k = dt / 16.667;
 
-    /* bounce at edges */
+  if (state === 'PLAYING' && topBrick) {
+    topBrick.x += moveSpeed * moveDir * k;
     const half = topBrick.w / 2;
     if (topBrick.x + half > W - 8) { moveDir = -1; topBrick.x = W - 8 - half; }
     if (topBrick.x - half < 8) { moveDir = 1; topBrick.x = 8 + half; }
-
-    /* move brick down towards tower */
-    if (topBrick.y < towerTop - brickH) {
-      topBrick.y += 3.5;
-    }
+    if (topBrick.y < towerTop - brickH) topBrick.y += 3.5 * k;
   }
 
-  /* update falling brick in LANDING or GAME_OVER states */
   if ((state === 'LANDING' || state === 'GAME_OVER') && falling) {
-    falling.vy += GRAVITY;
-    if (falling.vy > MAX_FALL_SPEED) falling.vy = MAX_FALL_SPEED;
-    falling.y += falling.vy;
-
-    /* check if brick has reached tower top (only during LANDING) */
+    falling.vy = Math.min(falling.vy + GRAVITY * k, MAX_FALL_SPEED);
+    falling.y += falling.vy * k;
     if (state === 'LANDING' && falling.y + brickH >= towerTop) {
       falling.y = towerTop - brickH;
       checkCollision();
     }
-
-    if (falling && falling.y > H + camY + 100) falling = null;
+    if (falling && falling.y > H - scroll + 120) falling = null;
   }
 
   if (shearing) {
-    shearing.vy += GRAVITY;
-    shearing.y += shearing.vy;
-    if (shearing.y > H + camY + 100) shearing = null;
+    shearing.vy += GRAVITY * k;
+    shearing.y += shearing.vy * k;
+    if (shearing.y > H - scroll + 120) shearing = null;
   }
 
-  /* camera — only update during gameplay */
-  if (state === 'PLAYING' || state === 'LANDING' || state === 'GAME_OVER') {
-    const camTarget = Math.max(0, towerTop - H * 0.55);
-    camY += (camTarget - camY) * CAMERA_LERP;
-  }
+  const camTarget = Math.max(0, H * 0.55 - towerTop);
+  const f = 1 - Math.pow(1 - CAMERA_LERP, Math.max(k, 0.1));
+  scroll += (camTarget - scroll) * f;
 
-  /* shake decay */
-  if (Date.now() < shakeEnd) {
-    shakeAmount = (Math.random() - 0.5) * 4;
-  } else {
-    shakeAmount = 0;
-  }
+  if (Date.now() < shakeEnd) shakeAmount = (Math.random() - 0.5) * 4;
+  else shakeAmount = 0;
 
-  /* update particles */
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
-    p.x += p.vx;
-    p.y += p.vy;
-    p.vy += 0.15;
+    p.x += p.vx * k;
+    p.y += p.vy * k;
+    p.vy += 0.15 * k;
     p.life -= dt;
     if (p.life <= 0) particles.splice(i, 1);
   }
 
-  /* update floating texts */
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    flashes[i].life -= dt;
+    if (flashes[i].life <= 0) flashes.splice(i, 1);
+  }
+
   for (let i = floats.length - 1; i >= 0; i--) {
-    const f = floats[i];
-    f.y += f.vy;
-    f.life -= dt;
-    if (f.life <= 0) floats.splice(i, 1);
+    const fl = floats[i];
+    fl.y += fl.vy * k;
+    fl.life -= dt;
+    if (fl.life <= 0) floats.splice(i, 1);
   }
 }
 
-/* ── rendering ── */
 function render_frame() {
+  if (!ctx2d) return;
   ctx2d.clearRect(0, 0, W, H);
   ctx2d.save();
-  ctx2d.translate(shakeAmount, -camY);
+  ctx2d.translate(shakeAmount, scroll);
 
   drawRuler();
   drawTower();
+  drawFlashes();
   drawFalling();
   drawShearing();
   drawHolder();
@@ -382,76 +428,85 @@ function render_frame() {
 
 function drawRuler() {
   const step = brickH * 5;
-  const start = Math.floor(camY / step) * step;
-  const end = camY + H + step;
+  const top = -scroll;
+  const bottom = H - scroll;
+  let y = Math.floor(top / step) * step;
 
   ctx2d.textAlign = 'right';
   ctx2d.textBaseline = 'middle';
 
-  for (let y = start; y <= end; y += step) {
-    const screenY = y + brickH;
+  for (; y <= bottom + step; y += step) {
     const label = Math.round((baseY - y) / brickH);
     if (label <= 0) continue;
 
-    /* dashed line */
     ctx2d.strokeStyle = 'rgba(255,255,255,0.08)';
     ctx2d.lineWidth = 1;
     ctx2d.setLineDash([4, 4]);
     ctx2d.beginPath();
-    ctx2d.moveTo(32, screenY);
-    ctx2d.lineTo(W - 8, screenY);
+    ctx2d.moveTo(32, y + brickH);
+    ctx2d.lineTo(W - 8, y + brickH);
     ctx2d.stroke();
     ctx2d.setLineDash([]);
 
-    /* label */
-    ctx2d.fillStyle = 'rgba(255,255,255,0.25)';
-    ctx2d.font = '600 11px Manrope, sans-serif';
-    ctx2d.fillText(String(label), 26, screenY);
+    const major = label % 10 === 0;
+    ctx2d.fillStyle = major ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.22)';
+    ctx2d.font = major ? '700 12px Manrope, sans-serif' : '600 11px Manrope, sans-serif';
+    ctx2d.fillText(String(label), 26, y + brickH);
   }
 }
 
 function drawTower() {
-  if (tower.length === 0) return;
-  for (let i = 0; i < tower.length; i++) {
+  const n = tower.length;
+  if (!n) return;
+  let start = Math.floor((baseY - H + scroll) / brickH) - 1;
+  if (start < 0) start = 0;
+  for (let i = start; i < n; i++) {
     const b = tower[i];
-    const y = i === 0 ? baseY - brickH : tower[i - 1].y - brickH;
-    b.y = y;  /* cache for later use */
+    const y = baseY - (i + 1) * brickH;
+    b.y = y;
     drawBrick(b.x, y, b.w, brickH, b.color);
   }
 }
 
-function drawBrick(x, y, w, h, color) {
-  const left = x - w / 2;
-  const top = y;
-
-  /* main face */
-  ctx2d.fillStyle = color;
-  ctx2d.beginPath();
-  roundRect(ctx2d, left, top, w, h, 3);
-  ctx2d.fill();
-
-  /* top highlight */
-  ctx2d.fillStyle = 'rgba(255,255,255,0.22)';
-  ctx2d.beginPath();
-  roundRect(ctx2d, left, top, w, h * 0.35, 3);
-  ctx2d.fill();
-
-  /* bottom shadow */
-  ctx2d.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx2d.beginPath();
-  roundRect(ctx2d, left, top + h * 0.7, w, h * 0.3, 3);
-  ctx2d.fill();
-
-  /* right edge shadow */
-  ctx2d.fillStyle = 'rgba(0,0,0,0.15)';
-  ctx2d.fillRect(left + w - 3, top + 2, 3, h - 4);
-
-  /* left edge highlight */
-  ctx2d.fillStyle = 'rgba(255,255,255,0.12)';
-  ctx2d.fillRect(left, top + 2, 2, h - 4);
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((n & 255) * f));
+  return `rgb(${r},${g},${b})`;
 }
 
-/* roundRect polyfill for older browsers */
+function drawBrick(x, y, w, h, color) {
+  const left = x - w / 2;
+  let g = gradCache.get(color);
+  if (!g) {
+    g = ctx2d.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, shade(color, 1.2));
+    g.addColorStop(0.45, color);
+    g.addColorStop(1, shade(color, 0.8));
+    gradCache.set(color, g);
+  }
+  ctx2d.save();
+  ctx2d.translate(0, y);
+  ctx2d.fillStyle = g;
+  ctx2d.beginPath();
+  roundRect(ctx2d, left, 0, w, h, 3);
+  ctx2d.fill();
+  ctx2d.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx2d.beginPath();
+  roundRect(ctx2d, left, 0, w, h * 0.35, 3);
+  ctx2d.fill();
+  ctx2d.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx2d.beginPath();
+  roundRect(ctx2d, left, h * 0.7, w, h * 0.3, 3);
+  ctx2d.fill();
+  ctx2d.fillStyle = 'rgba(0,0,0,0.15)';
+  ctx2d.fillRect(left + w - 3, 2, 3, h - 4);
+  ctx2d.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx2d.fillRect(left, 2, 2, h - 4);
+  ctx2d.restore();
+}
+
 function roundRect(c, x, y, w, h, r) {
   if (c.roundRect) {
     c.roundRect(x, y, w, h, r);
@@ -480,11 +535,9 @@ function drawHolder() {
   const cy = topBrick.y - 6;
   const armLen = 16 + holderOpen * 12;
 
-  /* vertical rod */
   ctx2d.fillStyle = '#7F8C8D';
   ctx2d.fillRect(cx - 2, cy - armLen - 14, 4, 14);
 
-  /* left arm */
   ctx2d.strokeStyle = '#95A5A6';
   ctx2d.lineWidth = 3;
   ctx2d.lineCap = 'round';
@@ -493,13 +546,11 @@ function drawHolder() {
   ctx2d.lineTo(cx - topBrick.w / 2 - 2, cy + 4);
   ctx2d.stroke();
 
-  /* right arm */
   ctx2d.beginPath();
   ctx2d.moveTo(cx + 2, cy - armLen + 2);
   ctx2d.lineTo(cx + topBrick.w / 2 + 2, cy + 4);
   ctx2d.stroke();
 
-  /* claw tips */
   ctx2d.fillStyle = '#BDC3C7';
   ctx2d.beginPath();
   ctx2d.arc(cx - topBrick.w / 2 - 2, cy + 4, 3, 0, Math.PI * 2);
@@ -519,6 +570,17 @@ function drawShearing() {
   ctx2d.globalAlpha = 0.7;
   drawBrick(shearing.x, shearing.y, shearing.w, brickH, shearing.color);
   ctx2d.globalAlpha = 1;
+}
+
+function drawFlashes() {
+  if (!flashes.length) return;
+  ctx2d.globalCompositeOperation = 'lighter';
+  for (const f of flashes) {
+    const a = Math.max(0, f.life / f.maxLife);
+    ctx2d.fillStyle = `rgba(255,240,200,${(a * 0.35).toFixed(3)})`;
+    ctx2d.fillRect(f.x - f.w / 2, f.y - 5, f.w, 10);
+  }
+  ctx2d.globalCompositeOperation = 'source-over';
 }
 
 function drawParticles() {
@@ -547,13 +609,11 @@ function drawFloats() {
   ctx2d.globalAlpha = 1;
 }
 
-/* ── brick drop ── */
 function dropBrick() {
   if (!topBrick) return;
   state = 'LANDING';
   playDrop();
   holderOpen = 1;
-
   falling = {
     x: topBrick.x,
     y: topBrick.y,
@@ -564,7 +624,6 @@ function dropBrick() {
   topBrick = null;
 }
 
-/* ── collision ── */
 function checkCollision() {
   if (!falling) return;
 
@@ -574,25 +633,21 @@ function checkCollision() {
   const fallLeft = falling.x - falling.w / 2;
   const fallRight = falling.x + falling.w / 2;
 
-  /* horizontal overlap */
   const overlapLeft = Math.max(prevLeft, fallLeft);
   const overlapRight = Math.min(prevRight, fallRight);
   const overlapW = Math.max(0, overlapRight - overlapLeft);
   const ratio = overlapW / falling.w;
 
   if (ratio < TOLERANCE) {
-    /* MISS */
     onMiss();
     return;
   }
 
-  /* placement */
   const isPerfect = ratio >= PERFECT_THRESHOLD;
   const placedW = isPerfect ? prev.w : overlapW;
-  const placedX = (overlapLeft + overlapRight) / 2;
+  const placedX = isPerfect ? prev.x : (overlapLeft + overlapRight) / 2;
 
   if (!isPerfect && ratio < 0.6) {
-    /* poor placement — shear off unsupported portion */
     const shearW = falling.w - overlapW;
     const shearX = fallLeft < prevLeft
       ? placedX - placedW / 2 - shearW / 2
@@ -606,42 +661,47 @@ function checkCollision() {
     };
   }
 
-  /* add brick to tower */
+  const impactY = towerTop;
   tower.push({ x: placedX, w: placedW, color: falling.color });
   height = tower.length - 1;
-  towerTop = towerTop - brickH;
+  towerTop -= brickH;
 
-  /* scoring */
+  spawnImpact(placedX, impactY, placedW, falling.color, isPerfect);
+
   if (isPerfect) {
     combo++;
-    const bonus = 2 + combo;
+    const bonus = 2 + Math.min(combo, MAX_COMBO);
     score += bonus;
     playPerfect();
     if (combo >= 2) playCombo(combo);
-    spawnParticles(placedX, towerTop, falling.color, 12);
     floats.push({
       text: combo >= 2 ? `PERFECT ×${combo}` : 'PERFECT!',
-      x: placedX, y: towerTop - 20,
+      x: placedX, y: towerTop - 16,
       vy: -1.2, life: 900, maxLife: 900,
       color: '#FFD700',
     });
-    shakeEnd = Date.now() + SHAKE_DURATION;
+    shakeEnd = Date.now() + PERFECT_SHAKE;
+    haptic('medium');
   } else {
     combo = 0;
     score += 1;
-    playPlace();
-    spawnParticles(placedX, towerTop, falling.color, 6);
+    if (shearing) playMiss();
+    else playPlace();
     shakeEnd = Date.now() + 40;
+    haptic('light');
   }
 
-  scoreEl.textContent = String(score);
-  haptic('light');
+  if (scoreEl) {
+    scoreEl.textContent = String(score);
+    scoreEl.classList.remove('bs-pop');
+    void scoreEl.offsetWidth;
+    scoreEl.classList.add('bs-pop');
+  }
+  if (heightEl) heightEl.textContent = String(height);
 
-  /* increase difficulty */
-  moveSpeed = Math.min(9, INITIAL_SPEED + height * SPEED_STEP);
-  brickW = Math.max(W * MIN_BRICK_RATIO, W * INITIAL_WIDTH_RATIO - height * WIDTH_STEP * W);
+  moveSpeed = Math.min(MAX_SPEED, INITIAL_SPEED + height * SPEED_STEP);
+  brickW = Math.max(MIN_BRICK_WIDTH, placedW);
 
-  /* camera will follow */
   falling = null;
   state = 'PLAYING';
   spawnBrick();
@@ -651,21 +711,29 @@ function onMiss() {
   state = 'GAME_OVER';
   playGameOver();
   haptic('heavy');
-
-  /* give the missed brick some initial velocity so it falls off screen */
   if (falling) falling.vy = 2;
-
-  /* show result after a delay */
-  setTimeout(() => submitResult(), 1200);
+  const gen = viewGen;
+  missTimer = setTimeout(() => {
+    missTimer = null;
+    if (viewGen !== gen) return;
+    submitResult();
+  }, 1200);
 }
 
-/* ── particles ── */
-function spawnParticles(x, y, color, count) {
+function spawnImpact(x, y, w, color, perfect) {
+  flashes.push({ x, y, w, life: FLASH_LIFE, maxLife: FLASH_LIFE });
+  spawnParticles(x, y, color, perfect ? 14 : 8, true);
+  if (perfect) spawnParticles(x, y, '#FFD700', 8, true);
+}
+
+function spawnParticles(x, y, color, count, spread) {
   for (let i = 0; i < count && particles.length < MAX_PARTICLES; i++) {
+    const dir = Math.random() < 0.5 ? -1 : 1;
     particles.push({
-      x, y,
-      vx: (Math.random() - 0.5) * 6,
-      vy: -Math.random() * 4 - 1,
+      x: x + (Math.random() - 0.5) * 10,
+      y: y - Math.random() * 4,
+      vx: spread ? dir * (1 + Math.random() * 4) : (Math.random() - 0.5) * 6,
+      vy: spread ? -Math.random() * 2.5 : -Math.random() * 4 - 1,
       r: Math.random() * 2.5 + 1,
       color,
       life: PARTICLE_LIFE,
@@ -674,73 +742,101 @@ function spawnParticles(x, y, color, count) {
   }
 }
 
-/* ── result ── */
 async function submitResult() {
-  if (state === 'RESULT') return;
+  if (state === 'RESULT' || !sessionToken) return;
   state = 'RESULT';
-
+  const gen = viewGen;
+  const token = sessionToken;
   try {
-    const r = await api.post('/brickstacker/result', {
-      token: sessionToken,
-      height,
-      score,
-    });
+    const r = await api.post('/brickstacker/result',
+      { token, height, score }, { timeout: 15000 });
     gameResult = r;
+    store.refreshMe();
   } catch (e) {
-    gameResult = { coins_won: 0, balance_after: 0, best_height: height, is_new_best: false, error: e.message };
+    gameResult = {
+      coins_won: 0, balance_after: 0,
+      best_height: height, is_new_best: false, error: e.message,
+    };
   }
-
+  if (viewGen !== gen) return;
   showResultScreen();
 }
 
+function submitInBackground() {
+  const token = sessionToken;
+  if (!token) return;
+  const h = height;
+  const s = score;
+  api.post('/brickstacker/result', { token, height: h, score: s }, { timeout: 15000 })
+    .then(() => store.refreshMe())
+    .catch(() => {});
+}
+
 function showResultScreen() {
+  if (!overlayEl) return;
+  const r = gameResult || {};
+  const isNew = !!r.is_new_best;
   overlayEl.innerHTML = '';
   overlayEl.classList.add('bs-visible');
-  const r = gameResult;
-  const isNew = r.is_new_best;
 
-  overlayEl.append(
-    el('div', { class: 'bs-result' },
-      el('div', { class: 'bs-res-card' },
-        el('div', { class: 'bs-res-title' }, isNew ? '★ NEW BEST! ★' : 'GAME OVER'),
-        el('div', { class: 'bs-res-row' },
-          el('div', { class: 'bs-res-stat' },
-            el('div', { class: 'bs-res-label', text: 'HEIGHT' }),
-            el('div', { class: 'bs-res-val', text: String(height) }),
-          ),
-          el('div', { class: 'bs-res-stat' },
-            el('div', { class: 'bs-res-label', text: 'SCORE' }),
-            el('div', { class: 'bs-res-val', text: String(score) }),
-          ),
-        ),
-        el('div', { class: 'bs-res-coins' },
+  const card = el('div', { class: 'bs-res-card' + (isNew ? ' bs-res-card-best' : '') },
+    el('div', { class: 'bs-res-title' }, isNew ? '★ NEW BEST! ★' : 'GAME OVER'),
+    el('div', { class: 'bs-res-row' },
+      el('div', { class: 'bs-res-stat' },
+        el('div', { class: 'bs-res-label', text: 'HEIGHT' }),
+        el('div', { class: 'bs-res-val', text: String(height) }),
+      ),
+      el('div', { class: 'bs-res-stat' },
+        el('div', { class: 'bs-res-label', text: 'SCORE' }),
+        el('div', { class: 'bs-res-val', text: String(score) }),
+      ),
+    ),
+    r.error
+      ? el('div', { class: 'bs-res-err', text: `Reward not credited: ${r.error}` })
+      : el('div', { class: 'bs-res-coins' },
           el('span', { class: 'bs-coin-dot bs-coin-dot-lg' }),
           el('span', { class: 'bs-res-coins-val', text: `+${fmt(r.coins_won)}` }),
         ),
-        el('div', { class: 'bs-res-buttons' },
-          el('button', { class: 'btn btn-primary btn-block', onclick: replay }, icon('zap'), 'PLAY AGAIN'),
-          el('button', { class: 'btn btn-ghost btn-block', onclick: exitGame }, 'EXIT'),
-        ),
-      )
-    )
+    el('div', { class: 'bs-res-best', text: `BEST HEIGHT: ${r.best_height || height}` }),
+    el('div', { class: 'bs-res-buttons' },
+      el('button', { class: 'btn btn-primary btn-block', onclick: replay }, icon('zap'), 'PLAY AGAIN'),
+      el('button', { class: 'btn btn-ghost btn-block', onclick: exitGame }, 'EXIT'),
+    ),
   );
+
+  if (isNew) addConfetti(card);
+  overlayEl.append(el('div', { class: 'bs-result' }, card));
+}
+
+function addConfetti(card) {
+  const colors = ['#F1C40F', '#E74C3C', '#3498DB', '#2ECC71', '#9B59B6', '#E67E22'];
+  for (let i = 0; i < 16; i++) {
+    card.append(el('i', {
+      class: 'bs-confetti',
+      style: `left:${5 + Math.random() * 90}%;background:${colors[i % colors.length]};animation-delay:${(Math.random() * 0.5).toFixed(2)}s;animation-duration:${(1.4 + Math.random() * 0.9).toFixed(2)}s`,
+    }));
+  }
 }
 
 function replay() {
   haptic('medium');
+  const gen = viewGen;
   api.get('/brickstacker/config').then(cfg => {
+    if (viewGen !== gen) return;
     if (cfg.balance < cfg.cost) {
       toast('Not enough coins', 'error');
       return;
     }
-    startGame(cfg);
+    startGame();
   }).catch(e => toast(e.message, 'error'));
 }
 
 function exitGame() {
-  cancelAnimationFrame(raf);
-  state = 'IDLE';
-  restoreTopbarTabbar();
+  if (state === 'GAME_OVER' && sessionToken) {
+    submitInBackground();
+    sessionToken = null;
+  }
+  teardown();
   navigate('/spin');
 }
 
@@ -750,5 +846,3 @@ function restoreTopbarTabbar() {
   if (topbar) topbar.style.display = '';
   if (tabbar) tabbar.style.display = '';
 }
-
-/* ── collision trigger (called from loop when landing) ── */
