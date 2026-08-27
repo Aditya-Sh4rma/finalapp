@@ -3,19 +3,15 @@ import { el, icon } from './ui.js';
 const routes = [];
 const pageEl = () => document.getElementById('page');
 let cleanupFns = [];
-let navSeq = 0; // monotonically increasing navigation generation
+let navSeq = 0;
 let navController = new AbortController();
 
-/** Signal for the CURRENT navigation. GET requests issued by a page are
- *  aborted automatically when the user navigates away, so stale pages can
- *  never saturate the backend queue and delay the active page. */
 export function currentNavSignal() {
   return navController.signal;
 }
 
 export function registerRoutes(defs) {
   defs.forEach(({ pattern, page }) => {
-    // Accept either a bare render function or a page module exporting render().
     const fn = typeof page === 'function' ? page : page && page.render;
     if (typeof fn !== 'function') {
       throw new Error(
@@ -37,10 +33,6 @@ export function navigate(hash) {
 function parseHash() {
   let raw = location.hash || '';
 
-  // Every internal route starts with "#/". Anything else in the fragment is a
-  // launch parameter blob injected by Telegram (tgWebAppData=… on some clients,
-  // or raw auth_date=/query_id=/user=… on others) -> resolve to Home and
-  // normalize the address bar so refresh/reopen behave identically.
   if (!raw || !raw.startsWith('#/')) {
     try {
       history.replaceState(null, '', location.pathname + location.search + '#/');
@@ -52,13 +44,13 @@ function parseHash() {
 }
 
 function parseHashFrom(raw) {
-  let h = raw.slice(1); // drop leading '#'
+  let h = raw.slice(1);
   const qIdx = h.indexOf('?');
   let query = {};
   if (qIdx >= 0) {
     const qs = new URLSearchParams(h.slice(qIdx + 1));
     for (const [k, v] of qs.entries()) {
-      if (!/^tg[A-Z]/.test(k)) query[k] = v; // never treat Telegram params as app state
+      if (!/^tg[A-Z]/.test(k)) query[k] = v;
     }
     h = h.slice(0, qIdx);
   }
@@ -66,9 +58,9 @@ function parseHashFrom(raw) {
 }
 
 export async function renderRoute() {
-  navController.abort();                 // kill stale pages' in-flight GETs
+  navController.abort();
   navController = new AbortController();
-  const gen = ++navSeq;                    // this navigation's generation id
+  const gen = ++navSeq;
   import('./ui.js').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
@@ -83,11 +75,8 @@ export async function renderRoute() {
     }
   }
 
-  setActiveTab(path);                      // nav state always follows the LAST event
+  setActiveTab(path);
 
-  // Each navigation renders into its OWN view node. A superseded page keeps
-  // mutating its orphaned node - which is no longer in the document - so a
-  // slow async render can never overwrite the currently displayed page.
   const host = pageEl();
   host.innerHTML = '';
   window.scrollTo(0, 0);
@@ -104,7 +93,7 @@ export async function renderRoute() {
 
   try {
     await match.page(view, params, query);
-    if (gen !== navSeq && view.parentNode) view.remove(); // stale finish
+    if (gen !== navSeq && view.parentNode) view.remove();
   } catch (e) {
     console.error('Page error:', e);
     if (gen !== navSeq) return;
@@ -130,10 +119,10 @@ function setActiveTab(path) {
   document.querySelectorAll('.tab-item').forEach((t) => t.classList.remove('active'));
   let key = '/';
   if (path.startsWith('/harem') || path.startsWith('/char')) key = '/harem';
-  else if (path.startsWith('/spin') || path.startsWith('/uno')) key = '/spin';
+  else if (path.startsWith('/spin') || path.startsWith('/uno') || path.startsWith('/brickstacker')) key = '/spin';
   else if (path.startsWith('/auction')) key = '/auction';
   else if (path === '/profile') key = '/profile';
-  else if (path === '/' ) key = '/';
+  else if (path === '/') key = '/';
   const tab = document.querySelector(`.tab-item[data-key="${key}"]`);
   if (tab) tab.classList.add('active');
 }
