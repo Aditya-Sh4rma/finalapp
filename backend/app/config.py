@@ -45,7 +45,6 @@ class Settings:
     WELCOME_COINS = _int("WELCOME_COINS", 5000)
     SPIN_COST = _int("SPIN_COST", 200)
 
-    # UNO multiplayer room creation fee (single source of truth)
     UNO_ROOM_COST = _int("UNO_ROOM_COST", 200)
 
     SELL_VALUES = _list_int("SELL_VALUES", [150, 400, 1000, 2500, 6000, 15000])
@@ -59,39 +58,23 @@ class Settings:
     TRADE_TTL_HOURS = _int("TRADE_TTL_HOURS", 48)
     MAX_TRADE_SLOTS_PER_SIDE = _int("MAX_TRADE_SLOTS_PER_SIDE", 6)
 
-    # Brick Stacker game
     BRICK_STACKER_COST = _int("BRICK_STACKER_COST", 50)
     BRICK_STACKER_MAX_HEIGHT = _int("BRICK_STACKER_MAX_HEIGHT", 999)
-    BRICK_STACKER_REWARD_TIERS = [
-        (1,   5,   10),
-        (6,   15,  25),
-        (16,  30,  75),
-        (31,  50,  200),
-        (51,  100, 500),
-        (101, 999, 1000),
-    ]
+    BRICK_STACKER_COINS_PER_BRICK = _int("BRICK_STACKER_COINS_PER_BRICK", 1)
+    BRICK_STACKER_MAX_COMBO = _int("BRICK_STACKER_MAX_COMBO", 10)
 
     CHAT_MAX_MESSAGE_LENGTH = _int("CHAT_MAX_MESSAGE_LENGTH", 2000)
 
-    # Public support group opened from Settings -> Support Chat
     SUPPORT_CHAT_URL = os.getenv("SUPPORT_CHAT_URL", "https://t.me/SamuraisSupport")
 
     SCHEDULER_INTERVAL_SECONDS = _int("SCHEDULER_INTERVAL_SECONDS", 15)
 
     PORT = _int("PORT", 8000)
 
-    # Changes every process start; used to bust browser caches for
-    # character artwork after deployments/purges.
     BOOT_ID = f"{_int('PORT', 8000)}-{int(time.time())}"
 
-    # Public media channel that hosts original character artwork
-    # (each anime_characters_lol doc stores its message_id there).
     TELEGRAM_CHANNEL = os.getenv("TELEGRAM_CHANNEL", "bot_Updates_Smr").lstrip("@")
 
-    # OPTIONAL: token of the GAME bot (CatchEmWaifus_Bot). Enables real player
-    # PFPs via getUserProfilePhotos. If unset we fall back to reading the game
-    # bot's own .env if it exists on this box; otherwise avatars degrade to
-    # initials for users who never started the Mini App's bot.
     GAME_BOT_TOKEN = os.getenv("GAME_BOT_TOKEN", "")
     if not GAME_BOT_TOKEN:
         _game_env = "/root/Kkyuhu/.env"
