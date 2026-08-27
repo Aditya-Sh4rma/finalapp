@@ -4,6 +4,7 @@ import { navigate, onCleanup } from '../router.js';
 import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
 import { renderEntry } from '../../uno/entry.js';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js';
 
 let spinning = false;
 let rotation = 0;
@@ -55,6 +56,7 @@ export async function render(container) {
     sparkles,
     jackpotPost(info),
     unoEntry(),
+    renderBsEntry(),
   );
 
   /* compact UNO entry — built by the UNO module with real mini cards */

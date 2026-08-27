@@ -59,6 +59,18 @@ class Settings:
     TRADE_TTL_HOURS = _int("TRADE_TTL_HOURS", 48)
     MAX_TRADE_SLOTS_PER_SIDE = _int("MAX_TRADE_SLOTS_PER_SIDE", 6)
 
+    # Brick Stacker game
+    BRICK_STACKER_COST = _int("BRICK_STACKER_COST", 50)
+    BRICK_STACKER_MAX_HEIGHT = _int("BRICK_STACKER_MAX_HEIGHT", 999)
+    BRICK_STACKER_REWARD_TIERS = [
+        (1,   5,   10),
+        (6,   15,  25),
+        (16,  30,  75),
+        (31,  50,  200),
+        (51,  100, 500),
+        (101, 999, 1000),
+    ]
+
     CHAT_MAX_MESSAGE_LENGTH = _int("CHAT_MAX_MESSAGE_LENGTH", 2000)
 
     # Public support group opened from Settings -> Support Chat

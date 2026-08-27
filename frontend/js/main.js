@@ -23,6 +23,7 @@ import * as transactions from './pages/transactions.js';
 import * as settings from './pages/settings.js';
 import * as unoLobby from '../uno/lobby.js';
 import * as unoRoom from '../uno/room.js';
+import * as brickStacker from '../brickstacker/game.js';
 
 function renderTopbar() {
   const bar = document.getElementById('topbar');
@@ -119,6 +120,7 @@ async function bootstrap() {
     { pattern: '/leaderboard', page: leaderboard },
     { pattern: '/transactions', page: transactions },
     { pattern: '/settings', page: settings },
+    { pattern: '/brickstacker', page: brickStacker },
   ]);
 
   if (!isTelegram()) {

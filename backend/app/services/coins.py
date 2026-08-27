@@ -16,6 +16,7 @@ TX_TYPES = {
     "bid_escrow", "bid_refund", "trade_escrow", "trade_refund",
     "trade_payment_in", "trade_payment_out",
     "uno_room", "uno_refund",
+    "brickstacker", "brickstacker_refund",
 }
 
 

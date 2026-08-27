@@ -53,6 +53,8 @@ global_messages = LazyCollection("global_messages", miniapp=True)
 conversations = LazyCollection("conversations", miniapp=True)
 messages = LazyCollection("messages", miniapp=True)
 miniapp_users = LazyCollection("miniapp_users", miniapp=True)
+brickstacker_sessions = LazyCollection("brickstacker_sessions", miniapp=True)
+brickstacker_scores = LazyCollection("brickstacker_scores", miniapp=True)
 
 
 async def connect():
@@ -140,6 +142,11 @@ async def ensure_indexes():
     await messages.create_index([("conversation_id", 1), ("created_at", 1)])
 
     await miniapp_users.create_index([("telegram_id", 1)], unique=True)
+
+    # Brick Stacker indexes
+    await brickstacker_sessions.create_index([("token", 1)])
+    await brickstacker_sessions.create_index([("created_at", 1)], expireAfterSeconds=600)
+    await brickstacker_scores.create_index([("user_id", 1)], unique=True)
 
 
 # legacy aliases for existing service code that references these names

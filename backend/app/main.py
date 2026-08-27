@@ -75,6 +75,7 @@ from backend.app.routers import (  # noqa: E402
     trades,
 )
 from backend.app.uno.router import router as uno_router  # noqa: E402
+from backend.app.brickstacker.router import router as brickstacker_router  # noqa: E402
 
 PREFIX = settings.API_PREFIX
 for router in (
@@ -89,6 +90,7 @@ for router in (
     notifications.router,
     leaderboard.router,
     uno_router,
+    brickstacker_router,
 ):
     app.include_router(router, prefix=PREFIX)
 
