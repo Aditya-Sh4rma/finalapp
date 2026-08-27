@@ -10,13 +10,11 @@ logger = logging.getLogger(__name__)
 bot_client: AsyncIOMotorClient = None
 miniapp_client: AsyncIOMotorClient = None
 
-db: AsyncIOMotorDatabase = None          # bot DB (Character_catcher)
-miniapp_db: AsyncIOMotorDatabase = None  # Mini-App DB (waifu_miniapp)
+db: AsyncIOMotorDatabase = None
+miniapp_db: AsyncIOMotorDatabase = None
 
 
 class LazyCollection:
-    """Proxies a collection resolved lazily from either bot or miniapp DB."""
-
     def __init__(self, name: str, miniapp: bool = False):
         self._name = name
         self._miniapp = miniapp
@@ -37,12 +35,11 @@ class LazyCollection:
         return getattr(self._resolve(), item)
 
 
-# ---- Bot-owned collections (Character_catcher) — READ-ONLY from Mini App ----
 characters = LazyCollection("anime_characters_lol")
 users = LazyCollection("user_collection_lmaoooo")
 sequences = LazyCollection("sequences")
+user_totals = LazyCollection("user_totals_lmaoooo")
 
-# ---- Mini-App collections (waifu_miniapp) ----
 auctions = LazyCollection("auctions", miniapp=True)
 auction_bids = LazyCollection("auction_bids", miniapp=True)
 character_locks = LazyCollection("character_locks", miniapp=True)
@@ -58,7 +55,7 @@ brickstacker_scores = LazyCollection("brickstacker_scores", miniapp=True)
 
 
 async def connect():
-    global client, db, miniapp_db
+    global bot_client, miniapp_client, db, miniapp_db
     kwargs = dict(appname="waifu-miniapp", tz_aware=True)
 
     bot_url = settings.MONGO_URL
@@ -88,7 +85,6 @@ async def close():
 
 
 async def ensure_indexes():
-    # Mini-App indexes
     await auctions.create_index([("status", 1), ("ends_at", 1)])
     await auctions.create_index([("seller_id", 1)])
     await auctions.create_index([("character_id", 1)])
@@ -108,34 +104,22 @@ async def ensure_indexes():
 
     await notifications.create_index([("user_id", 1), ("created_at", -1)])
     await notifications.create_index([("user_id", 1), ("read", 1)])
-    # 30-day TTL on notifications
     try:
         await notifications.create_index(
             [("created_at", 1)], expireAfterSeconds=2592000, name="notif_ttl")
     except Exception:
         pass
     await global_messages.create_index([("created_at", -1)])
-    # 30-day TTL: each message expires individually based on its own created_at
     try:
         await global_messages.drop_index("created_at_1_ttl_2592000")
     except Exception:
         pass
     await global_messages.create_index(
         [("created_at", 1)],
-        expireAfterSeconds=2592000,  # 30 days
+        expireAfterSeconds=2592000,
         name="global_chat_ttl"
     )
     await global_messages.create_index([("user_id", 1), ("created_at", -1)])
-
-    # Notifications 30-day TTL
-    try:
-        await notifications.create_index(
-            [("created_at", 1)],
-            expireAfterSeconds=2592000,
-            name="notifications_ttl"
-        )
-    except Exception:
-        pass
 
     await conversations.create_index([("key", 1)], unique=True, sparse=True)
     await conversations.create_index([("updated_at", -1)])
@@ -143,20 +127,9 @@ async def ensure_indexes():
 
     await miniapp_users.create_index([("telegram_id", 1)], unique=True)
 
-    # Brick Stacker indexes
     await brickstacker_sessions.create_index([("token", 1)])
     await brickstacker_sessions.create_index([("created_at", 1)], expireAfterSeconds=600)
     await brickstacker_scores.create_index([("user_id", 1)], unique=True)
-
-
-# legacy aliases for existing service code that references these names
-def __getattr__(name):
-    if name == "user_totals":
-        return user_totals
-    raise AttributeError(f"module has no attribute {name!r}")
-
-
-user_totals = LazyCollection("user_totals_lmaoooo")
 
 
 async def next_sequence(name: str) -> int:
