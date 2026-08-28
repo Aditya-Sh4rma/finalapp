@@ -141,37 +141,28 @@ def _validate_mafia_action(room: dict, user_id: int, target_id: int) -> None:
 
 
 def resolve_night(room: dict) -> dict:
-    """Resolve every collected night action at once.
-
-    Order: Don redirect -> doctor save -> mafia kill -> detective check.
-    Returns a result dict consumed by rooms.py for broadcast.
-    """
     acts = room["night_actions"]
     players = room["players"]
 
+    don_redirect = None
     redirect = acts.get("redirect", {})
-    don_used = room.get("don_power_used", False)
-
-    killed_id = None
-    saved_id = None
-    check_result = None
-
-    # 1) DON redirect (one-shot power, applies to tonight's kill)
-    if redirect and not don_used:
+    if redirect and not room.get("don_power_used", False):
         don_id = next(iter(redirect))
-        victim_id = redirect[don_id]
-        acts.setdefault("kill", {})[don_id] = victim_id
+        don_redirect = redirect[don_id]
         room["don_power_used"] = True
 
-    # 2) DOCTOR save
+    saved_id = None
     saves = acts.get("save", {})
     if saves:
         doctor_id = next(iter(saves))
         saved_id = saves[doctor_id]
 
-    # 3) MAFIA kill — majority among alive mafia; tie -> random
+    killed_id = None
     kills = acts.get("kill", {})
-    if kills:
+    target = None
+    if don_redirect is not None:
+        target = don_redirect
+    elif kills:
         alive_mafia_ids = [
             pid for pid, p in players.items() if p["alive"] and is_mafia_side(p["role"])
         ]
@@ -183,25 +174,24 @@ def resolve_night(room: dict) -> dict:
             top = max(tally.values())
             finalists = [v for v, c in tally.items() if c == top]
             target = random.choice(finalists)
-            if target != saved_id:
-                players[target]["alive"] = False
-                players[target]["death_reason"] = "killed"
-                players[target]["died_on"] = room["day_number"]
-                killed_id = target
-    # 4) DETECTIVE check
+
+    if target is not None and target != saved_id:
+        players[target]["alive"] = False
+        players[target]["death_reason"] = "killed"
+        players[target]["died_on"] = room["day_number"]
+        killed_id = target
+
     checks = acts.get("check", {})
     if checks:
         det_id = next(iter(checks))
-        target = checks[det_id]
-        target_role = players[target]["role"]
+        t = checks[det_id]
         check_result = {
             "you": det_id,
-            "target": target,
-            "is_mafia": is_mafia_side(target_role),
+            "target": t,
+            "is_mafia": is_mafia_side(players[t]["role"]),
             "night": room["day_number"],
         }
-        history = room.setdefault("detective_history", [])
-        history.append(check_result)
+        room.setdefault("detective_history", []).append(check_result)
 
     return {
         "killed_id": killed_id,
