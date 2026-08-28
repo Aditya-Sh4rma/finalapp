@@ -11,7 +11,7 @@ let creating = false;
 export async function render(container) {
   viewGen++;
   const gen = viewGen;
-  container.classList.add('mf-page mf-lobby-page');
+  container.classList.add('mf-page');
 
   const topbar = document.getElementById('topbar');
   const tabbar = document.getElementById('tabbar');
