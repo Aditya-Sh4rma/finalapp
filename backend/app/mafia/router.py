@@ -27,13 +27,34 @@ def ws_auth(ws: WebSocket) -> TgUser:
 
 @router.get("/config")
 async def config(tg: TgUser = Depends(get_current_user)):
+    active = None
+    for r in rooms.ROOMS.values():
+        p = r["players"].get(tg.id)
+        if p is None:
+            continue
+        if r["phase"] == "finished" and r not in ():
+            pass
+        active = {
+            "room_id": r["id"],
+            "code": r["code"],
+            "phase": r["phase"],
+            "day_number": r["day_number"],
+            "player_count": len(r["players"]),
+            "max_players": r["max_players"],
+            "alive_count": engine.alive_count(r),
+        }
+        break
+
     return {
         "entry_fee": rooms.ENTRY_FEE,
         "min_players": rooms.MIN_PLAYERS,
         "max_players": rooms.MAX_PLAYERS,
+        "town_reward": rooms.TOWN_REWARD,
+        "mafia_reward": rooms.MAFIA_REWARD,
         "phase_durations": rooms.engine.PHASE_DURATIONS,
         "balance": await rooms.coins.get_balance(tg.id),
         "stats": rooms.stats(),
+        "active_room": active,
     }
 
 
