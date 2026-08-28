@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from backend.app.auth import TgUser, get_current_user, validate_init_data
 from backend.app.config import settings
-from backend.app.mafia import rooms
+from backend.app.mafia import engine, rooms
 from backend.app.utils import ApiError
 
 logger = logging.getLogger(__name__)
