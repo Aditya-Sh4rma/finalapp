@@ -6,6 +6,7 @@ import { haptic } from '../tg.js';
 import { renderEntry } from '../../uno/entry.js';
 import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js';
 import { renderEntry as renderMnEntry } from '../../mines/entry.js';
+import { renderEntry as renderMfEntry } from '../../mafia/entry.js';
 
 let spinning = false;
 let rotation = 0;
@@ -54,6 +55,7 @@ export async function render(container) {
     unoEntry(),
     renderBsEntry(),
     renderMnEntry(),
+    renderMfEntry(),
   );
 
   function unoEntry() {
