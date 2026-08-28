@@ -25,6 +25,7 @@ async def lifespan(app: FastAPI):
     from backend.app.db import connect, close
     from backend.app.tasks.scheduler import start_scheduler
     from backend.app.uno import rooms as uno_rooms
+    from backend.app.mafia import rooms as mafia_rooms
 
     await connect()
     from backend.app.services import char_images as _ci
@@ -43,15 +44,18 @@ async def lifespan(app: FastAPI):
 
     task = start_scheduler()
     uno_sweeper = uno_rooms.start_sweeper()
+    mafia_sweeper = mafia_rooms.start_sweeper()
     logger.info("%s started", settings.APP_NAME)
     yield
     task.cancel()
     sticker_task.cancel()
     uno_sweeper.cancel()
+    mafia_sweeper.cancel()
     with suppress(asyncio.CancelledError):
         await task
         await sticker_task
         await uno_sweeper
+        await mafia_sweeper
     await close()
     logger.info("shutdown complete")
 
@@ -73,6 +77,7 @@ from backend.app.routers import (
 from backend.app.uno.router import router as uno_router  # noqa: E402
 from backend.app.brickstacker.router import router as brickstacker_router  # noqa: E402
 from backend.app.mines.router import router as mines_router  # noqa: E402
+from backend.app.mafia.router import router as mafia_router  # noqa: E402
 
 PREFIX = settings.API_PREFIX
 for router in (
@@ -89,6 +94,7 @@ for router in (
     uno_router,
     brickstacker_router,
     mines_router,
+    mafia_router,
 ):
     app.include_router(router, prefix=PREFIX)
 
