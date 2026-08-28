@@ -24,7 +24,7 @@ ROLE_INFO = {
         "name": "Don",
         "emoji": "👑",
         "team": "mafia",
-        "description": "The mafia boss. Once per game, secretly redirect the town's vote.",
+        "description": "The mafia boss. Once per game, personally dictate the night's victim.",
     },
     DETECTIVE: {
         "name": "Detective",
