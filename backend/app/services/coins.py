@@ -12,6 +12,7 @@ TX_TYPES = {
     "uno_room", "uno_refund",
     "brickstacker", "brickstacker_refund",
     "mines", "mines_win",
+    "mafia", "mafia_refund", "mafia_win",
 }
 
 
@@ -53,6 +54,7 @@ async def _log_tx(
         "amount": amount,
         "transaction_type": tx_type,
         "source": source,
+        "related_character_id": related_character_id,
         "related_character_id": related_character_id,
         "related_auction_id": str(related_auction_id) if related_auction_id else None,
         "related_trade_id": related_trade_id,
