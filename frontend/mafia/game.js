@@ -1,8 +1,8 @@
-import { api, ApiError } from '../js/api.js';
+import { api } from '../js/api.js';
 import { store } from '../js/store.js';
 import { el, icon, fmt, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
-import { haptic } from '../js/tg.js';
+import { haptic, isTelegram, initData } from '../js/tg.js';
 import { createChatPanel } from './chat.js';
 import * as cine from './transitions.js';
 import { playTap, playVoteCast, playTickUrgent,
@@ -13,6 +13,7 @@ let ws = null;
 let wsAlive = false;
 let pingTimer = null;
 let reconnectTimer = null;
+let pollTimer = null;
 let room = null;
 let roomId = null;
 let myId = null;
@@ -27,7 +28,6 @@ let chatPanel = null;
 let chatBtn = null;
 
 let lastPhase = null;
-let lastDeathCount = 0;
 let roleShown = false;
 let votePopupOpen = false;
 let tickPlayedAt = -1;
@@ -91,6 +91,7 @@ function teardown() {
   if (ws) { try { ws.close(); } catch (_) {} ws = null; }
   if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  stopPolling();
   if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
   stopAmbience();
   restoreBars();
@@ -103,7 +104,6 @@ function teardown() {
   room = null;
   joined = false;
   lastPhase = null;
-  lastDeathCount = 0;
   roleShown = false;
   votePopupOpen = false;
 }
@@ -129,15 +129,13 @@ async function exitToLobby() {
 
 function wsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const base = `${proto}//${location.host}/api/v1/mafia/ws`;
-  const params = new URLSearchParams();
-  if (window.__TMA_INIT_DATA__) params.set('token', window.__TMA_INIT_DATA__);
+  let auth;
+  if (isTelegram()) auth = 'token=' + encodeURIComponent(initData());
   else {
     const dev = new URLSearchParams(location.search).get('dev_id');
-    if (dev) params.set('dev_id', dev);
+    auth = 'dev_id=' + encodeURIComponent(dev || '');
   }
-  params.set('room', roomId);
-  return `${base}?${params}`;
+  return `${proto}://${location.host}/api/v1/mafia/ws?room=${roomId}&${auth}`;
 }
 
 function connectWs() {
@@ -145,16 +143,18 @@ function connectWs() {
   try {
     ws = new WebSocket(wsUrl());
   } catch (e) {
+    startPolling();
     scheduleReconnect();
     return;
   }
   ws.onopen = () => {
     wsAlive = true;
+    stopPolling();
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (pingTimer) clearInterval(pingTimer);
     pingTimer = setInterval(() => {
       if (ws && ws.readyState === 1) ws.send('ping');
-    }, 10000);
+    }, 25000);
   };
   ws.onmessage = (ev) => {
     let data;
@@ -164,7 +164,10 @@ function connectWs() {
   ws.onclose = () => {
     wsAlive = false;
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
-    if (viewGen > 0 && room && room.phase !== 'finished') scheduleReconnect();
+    if (viewGen > 0 && room && room.phase !== 'finished') {
+      startPolling();
+      scheduleReconnect();
+    }
   };
   ws.onerror = () => {};
 }
@@ -174,7 +177,23 @@ function scheduleReconnect() {
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     if (room && room.phase !== 'finished') connectWs();
+  }, 5000);
+}
+
+function startPolling() {
+  if (pollTimer) return;
+  pollTimer = setInterval(async () => {
+    if (!roomId || (room && room.phase === 'finished')) return;
+    try {
+      const r = await api.get(`/mafia/rooms/${roomId}`);
+      room = r.room;
+      onState();
+    } catch (_) {}
   }, 2500);
+}
+
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
 }
 
 function handleMsg(data) {
@@ -187,12 +206,9 @@ function handleMsg(data) {
     onState();
   } else if (data.t === 'chat') {
     if (chatPanel && data.channel && data.msg) {
-      chatPanel.update(
-        { ...(room.chat || {}), [data.channel]: [
-          ...((room.chat || {})[data.channel] || []), data.msg] },
-        myId,
-        chatAvailability(),
-      );
+      room.chat = { ...(room.chat || {}),
+        [data.channel]: [...((room.chat || {})[data.channel] || []), data.msg] };
+      chatPanel.update(room.chat, myId, chatAvailability());
       updateChatBadge();
     }
   }
@@ -344,7 +360,6 @@ function renderPhase() {
 }
 
 function renderPhaseSoft() {
-  renderHeaderSoft();
   tickTimer();
   if (room.phase === 'day_vote') updateVoteBadges();
   if (room.phase === 'night') updateNightPending();
@@ -373,8 +388,6 @@ function renderHeader() {
     mkMute(),
   );
 }
-
-function renderHeaderSoft() {}
 
 function startTimer() {
   if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
@@ -777,5 +790,3 @@ function renderFinished() {
   );
   screenEl.append(card);
 }
-
-export function renderFinishedScreen() {}
