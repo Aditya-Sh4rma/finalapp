@@ -5,7 +5,7 @@ PHASES = ("lobby", "night", "day_discuss", "day_vote", "resolution", "finished")
 
 PHASE_DURATIONS = {
     "night": 60,
-    "day_discuss": 180,
+    "day_discuss": 90,
     "day_vote": 45,
     "resolution": 12,
 }
