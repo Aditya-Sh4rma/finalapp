@@ -1,24 +1,16 @@
 import re
-import re
+from datetime import timedelta
 
-
-from backend.app.config import settings
 from backend.app.db import users
-from backend.app.utils import iso, serialize_doc
+from backend.app.config import settings
+
+IST_OFFSET = timedelta(hours=5, minutes=30)
 
 
 async def ensure_user(tg_user) -> dict:
-    """Ensure the user exists in both bot DB and Mini-App DB.
-
-    Bot DB: creates a minimal record so harem operations and user lookups
-    work correctly (bot-compatible format).
-    Mini-App DB: stores all Mini-App-owned state (coins, theme, etc).
-    """
     from backend.app.services.miniapp_users import get_miniapp_profile
     ma = await get_miniapp_profile(tg_user)
 
-    # Ensure a minimal record exists in bot DB for user lookups + harem ops.
-    # Only additive/bot-compatible fields — never touches core game data.
     from backend.app.db import users
     await users.update_one(
         {"id": tg_user.id},
@@ -37,7 +29,6 @@ async def ensure_user(tg_user) -> dict:
 
 
 async def get_profile(tg_user) -> dict:
-    """Build the full /me response combining bot + Mini-App data."""
     from backend.app.services.miniapp_users import get_miniapp_profile
     from backend.app.db import notifications
 
@@ -66,9 +57,29 @@ async def get_profile(tg_user) -> dict:
         "unread_global": unread_global,
         "collection_value": 0,
         "character_count": await _bot_character_count(tg_user.id),
-        "streak_count": await _bot_streak(tg_user.id),
+        "streak_count": await _daily_streak(tg_user.id),
     }
     return out
+
+
+async def _daily_streak(user_id: int) -> int:
+    from backend.app.db import miniapp_users
+    from backend.app.utils import utcnow
+
+    doc = await miniapp_users.find_one(
+        {"telegram_id": user_id}, {"streak_day": 1, "streak_last_date": 1})
+    if not doc:
+        return 0
+    day = doc.get("streak_day", 0)
+    last = doc.get("streak_last_date")
+    if not last or not day:
+        return 0
+    now_ist = utcnow() + IST_OFFSET
+    today = now_ist.strftime("%Y-%m-%d")
+    yesterday = (now_ist - timedelta(days=1)).strftime("%Y-%m-%d")
+    if last not in (today, yesterday):
+        return 0
+    return day
 
 
 async def _bot_character_count(user_id: int) -> int:
@@ -114,12 +125,10 @@ async def toggle_favorite(user_id: int, character_id: int) -> bool:
 
 
 async def find_user_by_identifier(identifier: str) -> dict | None:
-    """Search both the bot's user collection AND miniapp_users."""
     ident = (identifier or "").strip().lstrip("@")
     if not ident:
         return None
 
-    # Try bot DB first (players who interacted with the game bot)
     if ident.isdigit():
         doc = await users.find_one({"id": int(ident)}, {"id": 1, "username": 1, "first_name": 1})
         if doc:
@@ -127,14 +136,12 @@ async def find_user_by_identifier(identifier: str) -> dict | None:
 
     escaped = re.escape(ident.lower())
 
-    # Bot DB by username
     doc = await users.find_one(
         {"username": {"$regex": f"^{escaped}$", "$options": "i"}},
         {"id": 1, "username": 1, "first_name": 1})
     if doc:
         return {"id": doc["id"], "username": doc.get("username"), "first_name": doc.get("first_name")}
 
-    # Mini-App DB by telegram_id
     from backend.app.db import miniapp_users
     try:
         uid = int(ident)
@@ -151,7 +158,6 @@ async def find_user_by_identifier(identifier: str) -> dict | None:
 
 
 async def search_all_users(q: str, limit: int = 10):
-    """Search both bot users and miniapp users."""
     from backend.app.db import miniapp_users
     results = []
     seen_ids = set()
@@ -174,6 +180,7 @@ async def search_all_users(q: str, limit: int = 10):
             results.append({"id": uid, "username": u.get("username"), "first_name": u.get("first_name")})
             seen_ids.add(uid)
     return results[:limit]
+
 
 async def search_users(q: str, limit: int = 10) -> list[dict]:
     term = (q or "").strip().lstrip("@")
