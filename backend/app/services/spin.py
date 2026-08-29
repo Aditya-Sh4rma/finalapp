@@ -5,16 +5,13 @@ from backend.app.constants import SPIN_COIN_REWARDS, SPIN_OUTCOME_WEIGHTS
 from backend.app.db import characters, miniapp_users
 from backend.app.services import coins
 from backend.app.services.characters import rarity_distribution, serialize_character
-from backend.app.services.ownership import grant_copy
+from backend.app.services.ownership import grant_copy, owned_count
 from backend.app.utils import ApiError, utcnow
 
 RARITY_OF = {"common": 1, "rare": 2, "legendary": 3, "mythic": 4, "astral": 5, "seraphic": 6}
 
 
 async def spin(tg_user) -> dict:
-    """Server-decided spin. Atomically debits the cost, securely rolls ONE of
-    the nine weighted outcomes and grants exactly it. The client never
-    chooses the reward."""
     balance_before = await coins.debit(
         tg_user.id, settings.SPIN_COST, "spin", source="spin"
     )
@@ -30,7 +27,6 @@ async def spin(tg_user) -> dict:
         else:
             result = await _character_reward(tg_user, RARITY_OF[outcome], balance_before)
     except ApiError:
-        # stock empty for this rarity: refund exactly once
         await coins.credit(tg_user.id, settings.SPIN_COST, "refund", source="spin_retry")
         raise
 
@@ -70,7 +66,7 @@ async def _character_reward(tg_user, rarity: int, balance_before: int) -> dict:
 
 
 async def _coin_reward(tg_user, outcome: str, balance_before: int) -> dict:
-    amount = SPIN_COIN_REWARDS[outcome]              # 50 / 100 / 200 only
+    amount = SPIN_COIN_REWARDS[outcome]
     await coins.credit(tg_user.id, amount, "spin", source="spin_reward")
     balance_after = await coins.get_balance(tg_user.id)
     return {
@@ -84,9 +80,5 @@ async def _coin_reward(tg_user, outcome: str, balance_before: int) -> dict:
 
 
 async def _is_unique_for_user(user_id: int, character_id: int) -> bool:
-    doc = await miniapp_users.find_one(
-        {"id": user_id, "characters.id": character_id},
-        {"characters": {"$elemMatch": {"id": character_id}}},
-    )
-    count = doc["characters"][0]["count"] if doc and doc.get("characters") else 0
+    count = await owned_count(user_id, character_id)
     return count == 1
