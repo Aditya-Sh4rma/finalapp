@@ -197,6 +197,18 @@ async def leave(room: dict, user_id: int) -> bool:
     broadcast(room)
     return False
 
+async def kill_room(room: dict, user_id: int) -> None:
+    require_member(room, user_id)
+    if room["host_id"] != user_id:
+        raise RoomError(403, "NOT_HOST", "Only the host can close the room")
+    if room["phase"] == "lobby":
+        await _refund_and_destroy(room)
+        return
+    winner = "mafia" if engine.alive_mafia(room) else "town"
+    _mark_finished(room, winner, "abandoned")
+    await _pay_rewards(room)
+    broadcast(room, event={"t": "phase", "phase": "finished"})
+
 
 async def start(room: dict, user_id: int) -> None:
     require_member(room, user_id)
