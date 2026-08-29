@@ -218,6 +218,7 @@ function handleMsg(data) {
 
 function onState() {
   const phase = room.phase;
+  if (!phase) return;
 
   if (!roleShown && phase !== 'lobby' && room.you?.role && room.you.alive !== undefined) {
     roleShown = true;
@@ -342,7 +343,7 @@ function updateChatBadge() {
 /* ---------------- PHASE RENDERS ---------------- */
 
 function renderPhase() {
-  if (!screenEl) return;
+  if (!screenEl || !room) return;
   renderHeader();
   startTimer();
   const phase = room.phase;
@@ -459,6 +460,22 @@ function renderLobby() {
     grid,
     startBtn,
   );
+
+  if (isHost) {
+    screenEl.append(el('button', {
+      class: 'btn btn-ghost mf-close-room-btn',
+      onclick: async () => {
+        if (!confirm('Close this room? All players will be removed.')) return;
+        playTap();
+        try {
+          await api.post(`/mafia/rooms/${roomId}/kill`);
+          store.refreshMe();
+          teardown();
+          navigate('/mafia');
+        } catch (e) { toast(e.message, 'error'); }
+      },
+    }, '🗑 CLOSE ROOM'));
+  }
 }
 
 /* ---------------- PLAYER GRID ---------------- */
@@ -613,7 +630,7 @@ function renderDayDiscuss() {
     el('p', { class: 'muted mf-small', text: 'Discuss suspicions. Voting opens soon.' }),
     el('div', { class: 'mf-day-meta' },
       el('span', { text: `👥 ${room.alive_count || alive.length} alive` }),
-      isMafiaTeam() ? el('span', { class: 'mf-mafia-count', text: `🔪 ${room.mafia_partners.length + 1} mafia` }) : null,
+      isMafiaTeam() ? el('span', { class: 'mf-mafia-count', text: `🔪 ${(room.mafia_partners || []).length + 1} mafia` }) : null,
     ),
   );
 
@@ -628,24 +645,28 @@ function renderDayDiscuss() {
 /* ---------------- VOTE ---------------- */
 
 function voteMapFromRoom() {
+  const votes = room.votes || {};
   const map = {};
-  for (const [voter, target] of Object.entries(room.votes || {})) {
+  for (const [voter, target] of Object.entries(votes)) {
     if (target === 'skip') continue;
     map[target] = (map[target] || 0) + 1;
   }
-  const myVote = room.votes?.[String(myId)];
+  const myVote = votes[String(myId)];
   if (myVote && myVote !== 'skip') map.myVote = parseInt(myVote, 10);
   return map;
 }
 
 function renderDayVote() {
+  const votes = room.votes || {};
+  const aliveCount = room.alive_count || 0;
   const you = room.you || {};
-  const voted = room.votes?.[String(myId)] !== undefined;
+  const voted = votes[String(myId)] !== undefined;
+  const votedCount = Object.keys(votes).length;
 
   const bar = el('div', { class: 'mf-vote-bar' },
     el('span', { class: 'mf-vote-bar-label', text: '🗳 VOTE' }),
     el('span', { class: 'mf-vote-bar-count',
-      text: `${Object.keys(room.votes || {}).length}/${room.alive_count} voted` }),
+      text: `${votedCount}/${aliveCount} voted` }),
     you.alive && voted
       ? el('button', { class: 'mf-vote-skip', onclick: () => castVote('skip') }, 'SKIP VOTE')
       : null,
@@ -666,9 +687,9 @@ function renderDayVote() {
   }
 
   if (voted) {
-    const myTarget = room.votes[String(myId)];
+    const myTarget = votes[String(myId)];
     const targetName = myTarget === 'skip' ? 'SKIP'
-      : (room.players || []).find(x => x.id === parseInt(myTarget, 10))?.name;
+      : (room.players || []).find(x => x.id === parseInt(myTarget, 10))?.name || 'Unknown';
     screenEl.append(
       bar,
       el('div', { class: 'mf-card' },
@@ -706,7 +727,7 @@ function updateVoteBadges() {
     cell.classList.toggle('my-vote', map.myVote === pid);
   });
   const cnt = screenEl?.querySelector('.mf-vote-bar-count');
-  if (cnt) cnt.textContent = `${Object.keys(room.votes || {}).length}/${room.alive_count} voted`;
+  if (cnt) cnt.textContent = `${Object.keys(room.votes || {}).length}/${room.alive_count || 0} voted`;
 }
 
 function showVoteConfirm(p) {
