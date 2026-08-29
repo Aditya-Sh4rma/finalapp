@@ -1,7 +1,7 @@
 import { api } from '../js/api.js';
 import { store } from '../js/store.js';
 import { el, icon, fmt, toast } from '../js/ui.js';
-import { navigate } from '../js/router.js';
+import { navigate, onCleanup } from '../js/router.js';
 import { haptic } from '../js/tg.js';
 import { playTap, toggleMute, isMuted } from './sounds.js';
 
@@ -18,6 +18,14 @@ export async function render(container) {
   if (topbar) topbar.style.display = 'none';
   if (tabbar) tabbar.style.display = 'none';
 
+  const restore = () => {
+    const tb = document.getElementById('topbar');
+    const tbb = document.getElementById('tabbar');
+    if (tb) tb.style.display = '';
+    if (tbb) tbb.style.display = '';
+  };
+  onCleanup(restore);
+
   const root = el('div', { class: 'mf-root' });
   container.append(root);
 
@@ -26,6 +34,7 @@ export async function render(container) {
     cfg = await api.get('/mafia/config');
   } catch (e) {
     if (viewGen !== gen) return;
+    restore();
     root.append(
       mkHeader(),
       el('div', { class: 'mf-centered' },
@@ -104,7 +113,7 @@ export async function render(container) {
         el('span', { class: 'mf-active-sub' },
           ar.phase === 'lobby'
             ? `Code ${ar.code} • ${ar.player_count}/${ar.max_players} players`
-            : `Day ${ar.day_number || 1} • ${ar.alive_count}/${ar.player_count} alive`)),
+            : `Day ${ar.day_count || 1} • ${ar.alive_count}/${ar.player_count} alive`)),
       el('button', {
         class: 'btn btn-primary mf-rejoin-btn',
         onclick: () => {
