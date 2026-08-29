@@ -7,6 +7,7 @@ import { renderEntry } from '../../uno/entry.js';
 import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js';
 import { renderEntry as renderMnEntry } from '../../mines/entry.js';
 import { renderEntry as renderMfEntry } from '../../mafia/entry.js';
+import { renderStreakCard } from '../../streak/card.js';
 
 let spinning = false;
 let rotation = 0;
@@ -51,6 +52,7 @@ export async function render(container) {
         el('span', { class: 'spk-name', text: 'Arcade' })),
     ),
     sparkles,
+    renderStreakCard(),
     jackpotPost(info),
     unoEntry(),
     renderBsEntry(),
