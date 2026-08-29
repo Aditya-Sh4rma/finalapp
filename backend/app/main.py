@@ -55,6 +55,7 @@ async def lifespan(app: FastAPI):
         await task
         await sticker_task
         await uno_sweeper
+        await uno_sweeper
         await mafia_sweeper
     await close()
     logger.info("shutdown complete")
@@ -78,6 +79,7 @@ from backend.app.uno.router import router as uno_router  # noqa: E402
 from backend.app.brickstacker.router import router as brickstacker_router  # noqa: E402
 from backend.app.mines.router import router as mines_router  # noqa: E402
 from backend.app.mafia.router import router as mafia_router  # noqa: E402
+from backend.app.routers.streak import router as streak_router  # noqa: E402
 
 PREFIX = settings.API_PREFIX
 for router in (
@@ -95,6 +97,7 @@ for router in (
     brickstacker_router,
     mines_router,
     mafia_router,
+    streak_router,
 ):
     app.include_router(router, prefix=PREFIX)
 
@@ -127,4 +130,4 @@ async def healthz():
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 if FRONTEND_DIR.exists():
-    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="fake-none")
