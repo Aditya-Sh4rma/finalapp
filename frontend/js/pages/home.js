@@ -3,9 +3,17 @@ import { store } from '../store.js';
 import { navigate, onCleanup } from '../router.js';
 import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js';
 import { haptic } from '../tg.js';
+import { renderStreakCard } from '../../streak/card.js';
 
 function greeting() {
-  const h = new Date().getHours();
+  let h;
+  try {
+    h = parseInt(new Intl.DateTimeFormat('en-IN',
+      { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }
+    ).format(new Date()), 10);
+  } catch (_) {
+    h = new Date().getHours();
+  }
   if (h < 5) return 'Up late?';
   if (h < 12) return 'Good morning';
   if (h < 18) return 'Good afternoon';
@@ -80,7 +88,6 @@ export async function render(container) {
     el('div', { class: 'row mt-12', style: 'gap:16px;font-size:12px;color:var(--muted);font-weight:700' },
       el('span', {}, `${fmt(me.character_count)} characters`),
       el('span', {}, `${me.streak_count || 0} day streak`),
-      me.spin_count ? el('span', {}, `${fmt(me.spin_count)} spins`) : null,
     ),
   );
   container.append(balance);
@@ -95,20 +102,8 @@ export async function render(container) {
     ),
   );
 
-  /* Spin banner */
-  container.append(
-    el('button', {
-      class: 'spin-banner',
-      onclick: () => { haptic(); navigate('/spin'); },
-    },
-      el('span', { class: 'sb-orb' }),
-      el('div', { class: 'grow', style: 'text-align:left;position:relative' },
-        el('div', { class: 'sb-title', text: 'Daily Spin' }),
-        el('div', { class: 'sb-sub', text: 'Win rare waifus · from Common to Seraphic' }),
-      ),
-      el('span', { class: 'sb-cta', text: 'SPIN NOW' }),
-    ),
-  );
+  /* Daily streak card (with claim) */
+  container.append(renderStreakCard());
 
   /* Active event strip (derived from characters having events) */
   try {
