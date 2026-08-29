@@ -20,7 +20,6 @@ async def grant_copy(
     touch_catch_streak: bool = False,
     session: AsyncIOMotorClientSession = None,
 ) -> None:
-    """Mirror of the existing bot's grant_character_to_user logic."""
     update = {
         "$inc": {"characters.$.count": 1, "character_count": 1},
         "$set": {},
@@ -49,7 +48,6 @@ async def remove_copies(
     quantity: int = 1,
     session: AsyncIOMotorClientSession = None,
 ) -> bool:
-    """Atomically decrement `quantity` copies; returns False if not enough."""
     res = await users.update_one(
         {
             "id": user_id,
@@ -72,8 +70,7 @@ async def remove_copies(
 
 
 async def compute_streak_update(user_id: int) -> dict:
-    """Same rules as the bot's _compute_streak_update."""
-    from datetime import date
+    from datetime import date, datetime
 
     today = utcnow().date()
     doc = await users.find_one({"id": user_id}, {"last_catch_date": 1, "streak_count": 1})
