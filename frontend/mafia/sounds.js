@@ -3,6 +3,7 @@ let master = null;
 let muted = false;
 let ambienceNodes = null;
 let ambienceTimer = null;
+let lastTickAt = 0;
 
 try { muted = localStorage.getItem('mafia_muted') === '1'; } catch (_) {}
 
@@ -183,6 +184,9 @@ export function playInnocent() {
 
 export function playTickUrgent() {
   if (muted) return;
+  const now = Date.now();
+  if (now - lastTickAt < 850) return;
+  lastTickAt = now;
   const c = getCtx();
   if (!c) return;
   const t = c.currentTime;
