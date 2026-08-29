@@ -266,6 +266,7 @@ export function openSheet(contentEl, { onClose = null, closable = true } = {}) {
   const close = () => {
     if (closed) return;
     closed = true;
+    liveSheets.delete(overlay);
     overlay.style.opacity = '0';
     overlay.style.transition = 'opacity .18s ease';
     setTimeout(() => {
@@ -280,6 +281,7 @@ export function openSheet(contentEl, { onClose = null, closable = true } = {}) {
     });
   }
   overlay.close = close;
+  liveSheets.add(overlay);
   overlayRoot.append(overlay);
   return overlay;
 }
@@ -323,6 +325,7 @@ export function avatarEl(name, url = null, size = 38) {
 }
 
 const liveTimers = new Set();
+const liveSheets = new Set();
 
 export function cdTimer(endsAtIso, { compact = false } = {}) {
   const wrap = el('div', { class: 'cd-timer' });
@@ -357,4 +360,6 @@ export function cdTimer(endsAtIso, { compact = false } = {}) {
 export function stopAllPageTimers() {
   liveTimers.forEach(clearInterval);
   liveTimers.clear();
+  liveSheets.forEach((s) => { try { s.close(); } catch (_) {} });
+  liveSheets.clear();
 }
