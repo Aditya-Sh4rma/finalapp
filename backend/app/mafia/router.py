@@ -29,11 +29,8 @@ def ws_auth(ws: WebSocket) -> TgUser:
 async def config(tg: TgUser = Depends(get_current_user)):
     active = None
     for r in rooms.ROOMS.values():
-        p = r["players"].get(tg.id)
-        if p is None:
+        if tg.id not in r["players"]:
             continue
-        if r["phase"] == "finished" and r not in ():
-            pass
         active = {
             "room_id": r["id"],
             "code": r["code"],
@@ -116,6 +113,13 @@ async def leave_room(rid: str, tg: TgUser = Depends(get_current_user)):
     room = rooms.get(rid)
     closed = await rooms.leave(room, tg.id)
     return {"ok": True, "closed": closed}
+
+
+@router.post("/rooms/{rid}/kill")
+async def kill_room(rid: str, tg: TgUser = Depends(get_current_user)):
+    room = rooms.get(rid)
+    await rooms.kill_room(room, tg.id)
+    return {"ok": True, "closed": True}
 
 
 @router.post("/rooms/{rid}/night-action")
