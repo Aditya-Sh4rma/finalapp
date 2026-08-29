@@ -30,6 +30,7 @@ let chatBtn = null;
 let lastPhase = null;
 let roleShown = false;
 let votePopupOpen = false;
+let exitPopupOpen = false;
 let tickPlayedAt = -1;
 
 export async function render(container, params) {
@@ -106,6 +107,7 @@ function teardown() {
   lastPhase = null;
   roleShown = false;
   votePopupOpen = false;
+  exitPopupOpen = false;
 }
 
 function restoreBars() {
@@ -117,12 +119,54 @@ function restoreBars() {
 
 async function exitToLobby() {
   if (room && room.phase !== 'finished' && joined) {
-    if (!confirm('Leave the game? Leaving mid-game kills your character.')) return;
-    try { await api.post(`/mafia/rooms/${roomId}/leave`); } catch (_) {}
-    store.refreshMe();
+    showExitDialog(room.host_id === myId);
+    return;
   }
   teardown();
   navigate('/mafia');
+}
+
+function showExitDialog(isHost) {
+  if (exitPopupOpen) return;
+  exitPopupOpen = true;
+  haptic('light');
+
+  const ov = el('div', { class: 'mf-confirm' },
+    el('div', { class: 'mf-confirm-card' },
+      el('div', { class: 'mf-confirm-title', text: isHost ? '🚪 Leave Game?' : '🚪 Leave Game?' }),
+      el('p', { class: 'muted mf-small', text: isHost
+        ? 'END the game for everyone (rewards settle) or just leave yourself.'
+        : 'Leaving mid-game kills your character. The game continues.' }),
+      el('div', { class: 'mf-confirm-row' },
+        isHost
+          ? el('button', {
+              class: 'btn btn-danger grow',
+              onclick: () => {
+                ov.remove(); exitPopupOpen = false;
+                api.post(`/mafia/rooms/${roomId}/kill`)
+                  .then(() => { store.refreshMe(); teardown(); navigate('/mafia'); })
+                  .catch(e => toast(e.message, 'error'));
+              },
+            }, 'END GAME')
+          : null,
+        el('button', {
+          class: 'btn btn-ghost grow',
+          onclick: async () => {
+            ov.remove(); exitPopupOpen = false;
+            try { await api.post(`/mafia/rooms/${roomId}/leave`); } catch (_) {}
+            store.refreshMe();
+            teardown();
+            navigate('/mafia');
+          },
+        }, 'LEAVE'),
+        el('button', {
+          class: 'btn btn-ghost grow',
+          onclick: () => { ov.remove(); exitPopupOpen = false; },
+        }, 'CANCEL'),
+      ),
+    ),
+  );
+  document.body.append(ov);
 }
 
 /* ---------------- WS ---------------- */
@@ -464,18 +508,38 @@ function renderLobby() {
   if (isHost) {
     screenEl.append(el('button', {
       class: 'btn btn-ghost mf-close-room-btn',
-      onclick: async () => {
-        if (!confirm('Close this room? All players will be removed.')) return;
-        playTap();
-        try {
-          await api.post(`/mafia/rooms/${roomId}/kill`);
-          store.refreshMe();
-          teardown();
-          navigate('/mafia');
-        } catch (e) { toast(e.message, 'error'); }
-      },
+      onclick: () => showCloseDialog(),
     }, '🗑 CLOSE ROOM'));
   }
+}
+
+function showCloseDialog() {
+  if (exitPopupOpen) return;
+  exitPopupOpen = true;
+  haptic('light');
+
+  const ov = el('div', { class: 'mf-confirm' },
+    el('div', { class: 'mf-confirm-card' },
+      el('div', { class: 'mf-confirm-title', text: '🗑 Close Room?' }),
+      el('p', { class: 'muted mf-small', text: 'All players will be removed. Entry fees refunded (lobby only).' }),
+      el('div', { class: 'mf-confirm-row' },
+        el('button', {
+          class: 'btn btn-danger grow',
+          onclick: () => {
+            ov.remove(); exitPopupOpen = false;
+            api.post(`/mafia/rooms/${roomId}/kill`)
+              .then(() => { store.refreshMe(); teardown(); navigate('/mafia'); })
+              .catch(e => toast(e.message, 'error'));
+          },
+        }, 'CLOSE'),
+        el('button', {
+          class: 'btn btn-ghost grow',
+          onclick: () => { ov.remove(); exitPopupOpen = false; },
+        }, 'CANCEL'),
+      ),
+    ),
+  );
+  document.body.append(ov);
 }
 
 /* ---------------- PLAYER GRID ---------------- */
