@@ -218,7 +218,7 @@ export async function renderPlay(container) {
         el('div', { class: 'jp-res-pop' },
           el('div', { class: 'jp-won' }, '✦ YOU WON ✦'),
           el('div', { class: 'spk-char-frame', style: `--rc:${c.rarity_color}` },
-            c.is_new_character ? el('span', { class: 'new-badge', text: 'NEW' }) : null,
+            result.is_new_character ? el('span', { class: 'new-badge', text: 'NEW' }) : null,
             artImg(c, 'sp-char-img')),
           el('p', { class: 'muted fs-12 mt-12', text: 'You received' }),
           el('h2', { class: 'spk-char-name', text: c.name }),
