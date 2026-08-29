@@ -1,6 +1,7 @@
 import { api } from '../js/api.js';
 import { store } from '../js/store.js';
 import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js';
+import { onCleanup } from '../js/router.js';
 import { haptic } from '../js/tg.js';
 
 let activeOverlay = null;
@@ -21,6 +22,14 @@ const P_X = '<path d="M18 6 6 18M6 6l12 12"/>';
 
 export function renderStreakCard() {
   const card = el('button', { class: 'sk-card sk-loading', 'aria-label': 'Daily streak' });
+
+  onCleanup(() => {
+    if (activeOverlay) {
+      activeOverlay.remove();
+      activeOverlay = null;
+    }
+  });
+
   const refresh = () => {
     api.get('/streak/status').then(st => {
       if (st && card.isConnected) buildCard(card, st, refresh);
