@@ -11,35 +11,137 @@ function overlay(classList = '') {
   return ov;
 }
 
+function skippable(ov, ms) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    ov.addEventListener('pointerdown', finish, { once: true });
+    setTimeout(finish, ms);
+  });
+}
+
+function letterTitle(text, cls = '') {
+  const wrap = el('div', { class: `mf-title-letters ${cls}`.trim() });
+  [...text].forEach((ch, i) => {
+    wrap.append(el('span', {
+      class: 'mf-lt',
+      style: `animation-delay:${(i * 0.09).toFixed(2)}s`,
+      text: ch === ' ' ? '\u00A0' : ch,
+    }));
+  });
+  return wrap;
+}
+
+function skyline(mode) {
+  const town = el('div', { class: `mf-skyline ${mode}` });
+  const heights = [44, 66, 34, 80, 52, 70, 38];
+  heights.forEach((h, i) => {
+    const b = el('div', { class: `mf-bk b${i}`, style: `height:${h}px` });
+    const wins = Math.max(1, Math.floor(h / 16));
+    for (let w = 0; w < wins; w++) {
+      const lit = mode === 'night' && Math.random() < 0.3;
+      b.append(el('i', {
+        class: 'mf-win' + (lit ? ' lit' : ''),
+        style: `animation-delay:${(Math.random() * 2.5).toFixed(1)}s`,
+      }));
+    }
+    town.append(b);
+  });
+  return town;
+}
+
+function starField(count) {
+  const wrap = el('div', { class: 'mf-scene-stars' });
+  for (let i = 0; i < count; i++) {
+    const depth = i % 3 === 0 ? 'd3' : i % 2 === 0 ? 'd2' : 'd1';
+    wrap.append(el('i', {
+      class: `mf-star ${depth}`,
+      style: `left:${(i * 37) % 100}%;top:${(i * 53) % 55}%;animation-delay:${(i % 9) * 0.35}s;animation-duration:${(2 + (i % 3))}s`,
+    }));
+  }
+  return wrap;
+}
+
 export async function nightFall(dayNumber) {
   playPhaseNight();
-  const ov = overlay('mf-cine-night');
+  const ov = overlay('mf-cine-scene mf-scene-night');
 
-  const sky = el('div', { class: 'mf-cine-sky' });
-  const stars = el('div', { class: 'mf-cine-stars' },
-    ...Array.from({ length: 30 }, (_, i) =>
-      el('i', { style: `left:${(i * 37) % 100}%;top:${(i * 53) % 60}%;animation-delay:${(i % 7) * 0.15}s` })));
-  const moon = el('div', { class: 'mf-cine-moon' });
-  const title = el('div', { class: 'mf-cine-title' },
-    el('span', { class: 'mf-cine-title-big', text: 'NIGHT FALLS' }),
-    el('span', { class: 'mf-cine-title-sub', text: dayNumber > 1 ? `NIGHT ${dayNumber}` : 'The town sleeps' }));
+  const moon = el('div', { class: 'mf-scene-moon' },
+    el('i', { class: 'mf-moon-halo h1' }),
+    el('i', { class: 'mf-moon-halo h2' }));
 
-  ov.append(sky, stars, moon, title);
-  await wait(2400);
+  const fog = el('div', { class: 'mf-scene-fog' },
+    el('i', { class: 'f1' }),
+    el('i', { class: 'f2' }));
+
+  const scene = el('div', { class: 'mf-scene' },
+    starField(36), moon, fog, skyline('night'));
+
+  const titleBox = el('div', { class: 'mf-cine-titlebox' },
+    letterTitle('NIGHT FALLS'),
+    el('div', { class: 'mf-cine-title-sub', style: 'animation-delay:.8s' },
+      el('span', { class: 'mf-sub-line' }),
+      el('span', { text: dayNumber > 1 ? `NIGHT ${dayNumber}` : 'NIGHT 1' }),
+      el('span', { class: 'mf-sub-line' })),
+    el('div', { class: 'mf-cine-tagline', style: 'animation-delay:1.3s',
+                text: 'The town sleeps. Someone won\u2019t...' }));
+
+  const hint = el('div', { class: 'mf-skip-hint', text: 'tap to continue' });
+
+  ov.append(scene, titleBox, hint);
+  await skippable(ov, 3600);
   ov.remove();
 }
 
 export async function dayBreak(dayNumber) {
   playPhaseDay();
-  const ov = overlay('mf-cine-day');
+  const ov = overlay('mf-cine-scene mf-scene-day');
 
-  const sun = el('div', { class: 'mf-cine-sun' });
-  const title = el('div', { class: 'mf-cine-title' },
-    el('span', { class: 'mf-cine-title-big', text: 'DAY BREAKS' }),
-    el('span', { class: 'mf-cine-title-sub', text: `DAY ${dayNumber}` }));
+  const sun = el('div', { class: 'mf-scene-sun' },
+    el('i', { class: 'mf-sun-rays' }),
+    el('i', { class: 'mf-sun-core' }),
+    el('i', { class: 'mf-sun-glow' }));
 
-  ov.append(sun, title);
-  await wait(2200);
+  const clouds = el('div', { class: 'mf-scene-clouds' },
+    el('i', { class: 'mf-cloud c1' }),
+    el('i', { class: 'mf-cloud c2' }),
+    el('i', { class: 'mf-cloud c3' }));
+
+  const scene = el('div', { class: 'mf-scene' }, clouds, sun, skyline('day'));
+
+  const titleBox = el('div', { class: 'mf-cine-titlebox' },
+    letterTitle('DAY BREAKS'),
+    el('div', { class: 'mf-cine-title-sub', style: 'animation-delay:.8s' },
+      el('span', { class: 'mf-sub-line' }),
+      el('span', { text: `DAY ${dayNumber}` }),
+      el('span', { class: 'mf-sub-line' })),
+    el('div', { class: 'mf-cine-tagline', style: 'animation-delay:1.3s',
+                text: 'The town awakens. Find the liars.' }));
+
+  const hint = el('div', { class: 'mf-skip-hint', text: 'tap to continue' });
+
+  ov.append(scene, titleBox, hint);
+  await skippable(ov, 3200);
+  ov.remove();
+}
+
+export async function peacefulNight() {
+  const ov = overlay('mf-cine-scene mf-scene-night');
+
+  const moon = el('div', { class: 'mf-scene-moon' },
+    el('i', { class: 'mf-moon-halo h1' }),
+    el('i', { class: 'mf-moon-halo h2' }));
+
+  const scene = el('div', { class: 'mf-scene' },
+    starField(24), moon, skyline('night'));
+
+  const titleBox = el('div', { class: 'mf-cine-titlebox' },
+    letterTitle('PEACEFUL NIGHT'),
+    el('div', { class: 'mf-cine-tagline', style: 'animation-delay:1s',
+                text: 'No one was killed. The doctor smiles.' }));
+
+  ov.append(scene, titleBox);
+  await skippable(ov, 2600);
   ov.remove();
 }
 
@@ -87,16 +189,6 @@ export async function lynchReveal(name, votes, avatarEl) {
 
   ov.append(victim, label);
   await wait(2400);
-  ov.remove();
-}
-
-export async function peacefulNight() {
-  const ov = overlay('mf-cine-day');
-  const title = el('div', { class: 'mf-cine-title' },
-    el('span', { class: 'mf-cine-title-big', text: 'PEACEFUL NIGHT' }),
-    el('span', { class: 'mf-cine-title-sub', text: 'No one was killed' }));
-  ov.append(title);
-  await wait(1800);
   ov.remove();
 }
 
