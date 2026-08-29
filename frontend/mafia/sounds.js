@@ -2,6 +2,7 @@ let ctx = null;
 let master = null;
 let muted = false;
 let ambienceNodes = null;
+let ambienceTimer = null;
 
 try { muted = localStorage.getItem('mafia_muted') === '1'; } catch (_) {}
 
@@ -105,10 +106,10 @@ export function playPhaseNight() {
   if (muted) return;
   const c = getCtx();
   if (!c) return;
-  sweep(c, 'sine', 300, 70, 0, 1.2, 0.3);
-  thump(c, 0.2, 80, 0.8, 0.4);
-  osc(c, 'triangle', 55, 0.4, 1.4, 0.18);
-  noise(c, 0.1, 1.2, 0.04);
+  sweep(c, 'sine', 60, 220, 0, 1.4, 0.18);
+  osc(c, 'triangle', 55, 0.6, 1.6, 0.1);
+  osc(c, 'sine', 110, 0.8, 1.2, 0.08);
+  noise(c, 0.3, 1.0, 0.015);
 }
 
 export function playPhaseDay() {
@@ -184,7 +185,17 @@ export function playTickUrgent() {
   if (muted) return;
   const c = getCtx();
   if (!c) return;
-  osc(c, 'square', 1000, 0, 0.04, 0.1);
+  const t = c.currentTime;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(660, t);
+  o.frequency.exponentialRampToValueAtTime(440, t + 0.05);
+  g.gain.setValueAtTime(0.12, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + 0.08);
 }
 
 export function playWin() {
@@ -210,9 +221,13 @@ export function playLose() {
 }
 
 export function stopAmbience() {
+  if (ambienceTimer) {
+    clearTimeout(ambienceTimer);
+    ambienceTimer = null;
+  }
   if (!ambienceNodes) return;
   try {
-    if (ambienceNodes.gain) {
+    if (ambienceNodes.gain && ctx) {
       ambienceNodes.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.3);
     }
     const nodes = ambienceNodes;
@@ -234,39 +249,46 @@ export function setAmbience(phase) {
   stopAmbience();
   if (phase !== 'night') return;
 
-  try {
-    const src = c.createBufferSource();
-    const len = Math.floor(c.sampleRate * 2);
-    const buf = c.createBuffer(1, len, c.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.15;
-    src.buffer = buf;
-    src.loop = true;
+  ambienceTimer = setTimeout(() => {
+    if (muted) return;
+    try {
+      const cc = getCtx();
+      if (!cc) return;
+      const src = cc.createBufferSource();
+      const len = Math.floor(cc.sampleRate * 2);
+      const buf = cc.createBuffer(1, len, cc.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.15;
+      src.buffer = buf;
+      src.loop = true;
 
-    const filt = c.createBiquadFilter();
-    filt.type = 'bandpass';
-    filt.frequency.value = 2200;
-    filt.Q.value = 0.6;
+      const filt = cc.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.value = 2200;
+      filt.Q.value = 0.6;
 
-    const g = c.createGain();
-    g.gain.value = 0;
+      const g = cc.createGain();
+      g.gain.value = 0;
 
-    const lfo = c.createOscillator();
-    const lfoGain = c.createGain();
-    lfo.type = 'sine';
-    lfo.frequency.value = 0.15;
-    lfoGain.gain.value = 0.008;
-    lfo.connect(lfoGain).connect(g.gain);
+      const lfo = cc.createOscillator();
+      const lfoGain = cc.createGain();
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.15;
+      lfoGain.gain.value = 0.008;
+      lfo.connect(lfoGain).connect(g.gain);
 
-    src.connect(filt).connect(g).connect(master);
-    src.start();
-    lfo.start();
-    g.gain.setTargetAtTime(0.02, c.currentTime, 1);
+      src.connect(filt).connect(g).connect(master);
+      src.start();
+      lfo.start();
+      g.gain.setTargetAtTime(0.015, cc.currentTime, 1.2);
 
-    ambienceNodes = { src, lfo, gain: g, phase };
-  } catch (_) {
-    ambienceNodes = null;
-  }
+      ambienceNodes = { src, lfo, gain: g, phase };
+      ambienceTimer = null;
+    } catch (_) {
+      ambienceNodes = null;
+      ambienceTimer = null;
+    }
+  }, 1900);
 }
 
 export function setMuted(v) {
