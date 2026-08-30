@@ -901,8 +901,10 @@ function exitGame() {
 }
 
 function restoreTopbarTabbar() {
-  const topbar = document.getElementById('topbar');
-  const tabbar = document.getElementById('tabbar');
-  if (topbar) topbar.style.display = '';
-  if (tabbar) tabbar.style.display = '';
+  requestAnimationFrame(() => {
+    const topbar = document.getElementById('topbar');
+    const tabbar = document.getElementById('tabbar');
+    if (topbar) topbar.style.display = '';
+    if (tabbar) tabbar.style.display = '';
+  });
 }
