@@ -17,12 +17,14 @@ export async function render(container) {
   const tabbar = document.getElementById('tabbar');
   if (topbar) topbar.style.display = 'none';
   if (tabbar) tabbar.style.display = 'none';
-
+  
   const restore = () => {
-    const tb = document.getElementById('topbar');
-    const tbb = document.getElementById('tabbar');
-    if (tb) tb.style.display = '';
-    if (tbb) tbb.style.display = '';
+    requestAnimationFrame(() => {
+      const tb = document.getElementById('topbar');
+      const tbb = document.getElementById('tabbar');
+      if (tb) tb.style.display = '';
+      if (tbb) tbb.style.display = '';
+    });
   };
   onCleanup(restore);
 
