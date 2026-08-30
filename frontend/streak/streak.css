@@ -117,9 +117,9 @@
   position: fixed; inset: 0;
   z-index: 120;
   display: flex; align-items: flex-end; justify-content: center;
-  background: rgba(5,3,12,.55);
+  background: rgba(6,4,14,.94);
   opacity: 0;
-  transition: opacity .22s ease;
+  transition: opacity .18s ease;
   padding: 0;
 }
 .sk-overlay.show { opacity: 1; }
@@ -478,7 +478,7 @@
 }
 [data-theme="light"] .sk-card-sub { color: rgba(90,70,25,.65); }
 
-[data-theme="light"] .sk-overlay { background: rgba(60,45,10,.35); }
+[data-theme="light"] .sk-overlay { background: rgba(38,28,10,.86); }
 [data-theme="light"] .sk-sheet {
   background:
     radial-gradient(120% 40% at 50% 0%, rgba(212,160,40,.14), transparent 55%),
