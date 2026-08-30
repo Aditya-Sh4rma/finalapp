@@ -39,7 +39,7 @@ export async function render(container) {
     container.append(el('p', { class: 'muted center mt-20', text: e.message }));
     return;
   }
-  await store.refreshMe();
+  store.refreshMe();
   container.innerHTML = '';
 
   const sparkles = el('div', { class: 'jp-sparkles' },
