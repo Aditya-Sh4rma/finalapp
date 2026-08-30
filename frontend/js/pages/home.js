@@ -51,7 +51,7 @@ export async function render(container) {
   container.append(el('div', {},
     el('div', { class: 'skeleton', style: 'height:46px;width:70%' }),
   ));
-  const me = await store.refreshMe();
+  const me = store.me || await store.refreshMe();
   store.refreshMe();
 
   container.innerHTML = '';
@@ -212,7 +212,7 @@ function startTimerLoop() {
         return;
       }
       const h = Math.floor(left / 3600000);
-      const m = Math.floor((left % 3600000) / 60000);
+      const m = Math.floor((left % 36000) / 60000);
       const s = Math.floor((left % 60000) / 1000);
       span.textContent = h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${s}s` : `${s}s`;
       if (left < 5 * 60000) chip.classList.add('hot');
