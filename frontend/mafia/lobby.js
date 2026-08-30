@@ -115,7 +115,7 @@ export async function render(container) {
         el('span', { class: 'mf-active-sub' },
           ar.phase === 'lobby'
             ? `Code ${ar.code} • ${ar.player_count}/${ar.max_players} players`
-            : `Day ${ar.day_count || 1} • ${ar.alive_count}/${ar.player_count} alive`)),
+            : `Day ${ar.day_number || 1} • ${ar.alive_count}/${ar.player_count} alive`)),
       el('button', {
         class: 'btn btn-primary mf-rejoin-btn',
         onclick: () => {
