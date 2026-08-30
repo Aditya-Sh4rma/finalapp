@@ -52,6 +52,7 @@ export async function render(container) {
     el('div', { class: 'skeleton', style: 'height:46px;width:70%' }),
   ));
   const me = await store.refreshMe();
+  store.refreshMe();
 
   container.innerHTML = '';
   if (!me) {
