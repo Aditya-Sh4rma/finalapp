@@ -45,7 +45,7 @@ function buildCard(card, st, refresh) {
   const display = day > st.max_day ? '30+' : String(day);
   const broken = claimable && day > 0 && st.claim_day === 1;
 
-  card.className = 'sk-card' + (claimable ? ' ready' : '') + (day === 0 ? ' fresh' : '');
+  card.className = 'sk-card' + (claimable ? ' ready' : '');
   card.innerHTML = '';
 
   const sub = day === 0
@@ -73,6 +73,29 @@ function buildCard(card, st, refresh) {
   };
 }
 
+function letterTitle(text) {
+  const wrap = el('div', { class: 'sk-lt-wrap' });
+  [...text].forEach((ch, i) => {
+    wrap.append(el('span', {
+      class: 'sk-lt',
+      style: `animation-delay:${(i * 0.07).toFixed(2)}s`,
+      text: ch === ' ' ? '\u00A0' : ch,
+    }));
+  });
+  return wrap;
+}
+
+function goldStars(n) {
+  const wrap = el('div', { class: 'sk-cine-stars' });
+  for (let i = 0; i < n; i++) {
+    wrap.append(el('i', {
+      class: 'sk-star',
+      style: `left:${(i * 37) % 100}%;top:${(i * 53) % 100}%;animation-delay:${(i % 8) * 0.35}s;animation-duration:${2.4 + (i % 3) * 0.7}s`,
+    }));
+  }
+  return wrap;
+}
+
 function openCalendar(st, refresh) {
   if (activeOverlay) return;
   const day = st.current_day || 0;
@@ -80,6 +103,7 @@ function openCalendar(st, refresh) {
   const claimDay = st.claim_day || 1;
   const doneCount = claimable ? claimDay - 1 : day;
   const broken = claimable && day > 0 && claimDay === 1;
+  const display = day > st.max_day ? '30+' : String(day);
   const claimInfo = claimDay <= st.max_day
     ? (st.days || [])[claimDay - 1] || {}
     : { coins: st.overflow_coins, waifu: false };
@@ -93,12 +117,12 @@ function openCalendar(st, refresh) {
   const cta = el('button', {
     class: 'sk-cta' + (claimable ? '' : ' idle'),
     disabled: claimable ? null : '',
-    onclick: () => doClaim(sheet, st, refresh),
+    onclick: () => doClaim(inner, st, refresh),
   });
   paintCta(cta, claimable, day, claimDay, claimInfo, st);
 
-  const head = el('div', { class: 'sk-head' },
-    el('div', { class: 'sk-head-titles' },
+  const head = el('div', { class: 'sk-full-head' },
+    el('div', { class: 'sk-full-head-mid' },
       el('span', { class: 'sk-head-kicker' }, 'DAILY REWARDS'),
       el('span', { class: 'sk-head-title' }, '30-DAY STREAK')),
     el('button', {
@@ -107,28 +131,29 @@ function openCalendar(st, refresh) {
     }, svgIcon(P_X)),
   );
 
-  const summary = el('div', { class: 'sk-summary' + (broken ? ' broken' : '') },
-    el('div', { class: 'sk-summary-flame' },
+  const hero = el('div', { class: 'sk-hero' },
+    el('div', { class: 'sk-hero-flame' + (claimable ? ' hot' : '') },
       svgIcon(P_FLAME),
-      el('span', { text: day > st.max_day ? '30+' : String(day) })),
-    el('div', { class: 'sk-summary-text' },
-      el('span', { class: 'sk-summary-main',
-        text: day === 0 ? 'Your streak starts today'
-          : broken ? `Streak broken — was Day ${day}`
-          : `Current streak: Day ${day}` }),
-      el('span', { class: 'sk-summary-sub',
-        text: day >= st.max_day
+      el('span', { text: display })),
+    letterTitle('DAILY STREAK'),
+    el('div', { class: 'sk-hero-sub' + (broken ? ' broken' : ''),
+      text: day === 0 ? 'Your streak starts today'
+        : broken ? `Streak broken — was Day ${day}, restart at Day 1`
+        : day >= st.max_day
           ? `Day 30+ rewards: ${fmt(st.overflow_coins)} coins daily`
-          : 'Miss a day and the streak resets to Day 1' })),
+          : `Current streak: Day ${day} • Miss a day and it resets` }),
   );
 
-  const sheet = el('div', { class: 'sk-sheet' },
-    head, summary, grid,
-    el('div', { class: 'sk-foot' },
+  const scroll = el('div', { class: 'sk-full-scroll' }, hero, grid);
+
+  const inner = el('div', { class: 'sk-full-inner' },
+    head,
+    scroll,
+    el('div', { class: 'sk-full-foot' },
       el('span', { class: 'sk-foot-note' }, 'Rewards refresh at midnight'),
       cta));
 
-  const overlay = el('div', { class: 'sk-overlay' }, sheet);
+  const overlay = el('div', { class: 'sk-overlay' }, goldStars(22), inner);
   document.body.append(overlay);
   activeOverlay = overlay;
   requestAnimationFrame(() => overlay.classList.add('show'));
@@ -172,8 +197,8 @@ function paintCta(cta, claimable, day, claimDay, claimInfo, st) {
   );
 }
 
-async function doClaim(sheet, st, refresh) {
-  const cta = sheet.querySelector('.sk-cta');
+async function doClaim(host, st, refresh) {
+  const cta = host.querySelector('.sk-cta');
   if (!cta || cta.classList.contains('busy')) return;
   cta.classList.add('busy');
   cta.innerHTML = '';
@@ -184,7 +209,7 @@ async function doClaim(sheet, st, refresh) {
     const r = await api.post('/streak/claim', {}, { timeout: 15000 });
     haptic('success');
     store.refreshMe();
-    showReward(sheet, r, refresh);
+    showReward(host, r, refresh);
   } catch (e) {
     toast(e.message, 'error');
     const day = st.current_day || 0;
@@ -198,16 +223,17 @@ async function doClaim(sheet, st, refresh) {
   }
 }
 
-function showReward(sheet, r, refresh) {
-  const overlay = activeOverlay;
-  sheet.classList.add('reward');
-  sheet.innerHTML = '';
+function showReward(host, r, refresh) {
+  host.classList.add('reward');
+  host.innerHTML = '';
 
   const amountEl = el('span', { class: 'sk-r-amount', text: '0' });
-  sheet.append(
-    el('div', { class: 'sk-r-title' },
-      svgIcon(P_FLAME, 'hot'),
-      el('span', { text: `DAY ${r.day} CLAIMED` })),
+  const body = el('div', { class: 'sk-r-body' },
+    el('div', { class: 'sk-r-hero' },
+      el('div', { class: 'sk-hero-flame hot' },
+        svgIcon(P_FLAME),
+        el('span', { text: String(r.day) })),
+      letterTitle(`DAY ${r.day} CLAIMED`)),
     el('div', { class: 'sk-r-coins' },
       el('span', { class: 'sk-coin-lg' }),
       amountEl),
@@ -215,19 +241,22 @@ function showReward(sheet, r, refresh) {
   countUp(amountEl, r.reward.coins, 900);
 
   if (r.waifu) {
-    sheet.append(charBlock(r.waifu));
-    spawnConfetti(sheet);
+    body.append(charBlock(r.waifu));
+    spawnConfetti(host);
   }
 
-  sheet.append(
+  body.append(
     el('div', { class: 'sk-r-note', text: r.waifu
       ? 'A new character joins your harem!'
-      : `Next reward unlocks tomorrow` }),
-    el('button', {
-      class: 'sk-cta',
-      onclick: () => closeOverlay(overlay, refresh),
-    }, svgIcon(P_CHECK), 'CONTINUE'),
+      : 'Next reward unlocks tomorrow' }),
   );
+
+  host.append(body,
+    el('div', { class: 'sk-full-foot' },
+      el('button', {
+        class: 'sk-cta',
+        onclick: () => closeOverlay(activeOverlay, refresh),
+      }, svgIcon(P_CHECK), 'CONTINUE')));
 }
 
 function charBlock(w) {
@@ -266,10 +295,8 @@ function spawnConfetti(host) {
 
 function closeOverlay(overlay, refresh) {
   if (!overlay) return;
+  if (activeOverlay === overlay) activeOverlay = null;
   overlay.classList.remove('show');
-  setTimeout(() => {
-    overlay.remove();
-    if (activeOverlay === overlay) activeOverlay = null;
-  }, 240);
+  setTimeout(() => overlay.remove(), 260);
   if (refresh) refresh();
 }
