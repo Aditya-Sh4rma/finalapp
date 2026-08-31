@@ -25,8 +25,6 @@ import * as unoLobby from '../uno/lobby.js';
 import * as unoRoom from '../uno/room.js';
 import * as brickStacker from '../brickstacker/game.js';
 import * as mines from '../mines/game.js';
-import * as mafiaLobby from '../mafia/lobby.js';
-import * as mafiaRoom from '../mafia/game.js';
 
 function renderTopbar() {
   const bar = document.getElementById('topbar');
@@ -125,8 +123,6 @@ async function bootstrap() {
     { pattern: '/settings', page: settings },
     { pattern: '/brickstacker', page: brickStacker },
     { pattern: '/mines', page: mines },
-    { pattern: '/mafia', page: mafiaLobby },
-    { pattern: '/mafia/room/:id', page: mafiaRoom },
   ]);
 
   if (!isTelegram()) {
