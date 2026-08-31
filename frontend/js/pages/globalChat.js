@@ -9,7 +9,6 @@ const GROUP_WINDOW_MS = 180000;
 
 export async function render(container) {
   container.classList.add('gc-fixed');
-  /* ---- state ---- */
   let pollIv = null;
   let presenceIv = null;
   let lastTs = null;
@@ -17,9 +16,9 @@ export async function render(container) {
   let noMoreHistory = false;
   let replyingTo = null;
   let userScrolledUp = false;
+  let loadingOlder = false;
   const seen = new Set();
 
-  /* ---- cleanup ---- */
   onCleanup(() => {
     clearInterval(pollIv);
     clearInterval(presenceIv);
@@ -28,7 +27,6 @@ export async function render(container) {
     if (tb) tb.style.display = '';
   });
 
-  /* ---- helpers ---- */
   function dn(m) {
     return m.name || (m.username ? '@' + m.username : 'Player ' + m.user_id);
   }
@@ -39,45 +37,33 @@ export async function render(container) {
     });
   }
 
-  /* ---- header + online count ---- */
   const onlineNum = el('span', {});
   const chatHeader = el('div', { class: 'row-between mb-8' },
     el('h2', { class: 'fs-18 fw-800', text: 'Global Chat' }),
     el('span', { class: 'row', style: 'gap:5px;font-size:11px;font-weight:700;color:var(--success)' },
       el('div', { class: 'online-dot' }), onlineNum));
 
-  /* ---- scroll area ---- */
   const scrollEl = el('div', { class: 'chat-scroll' });
 
-  /* ---- load older button ---- */
-  const olderBtn = el('button', { class: 'btn btn-ghost btn-sm',
-    text: 'Load earlier messages',
-    onclick() { loadOlder(olderBtn); } });
-
-  /* ---- reply bar elements ---- */
   const replyNameDiv = el('div', { class: 'fw-800 fs-12 accent-text' });
   const replyTextDiv = el('div', { class: 'muted fs-11' });
   const replyCloseBtn = el('button', { class: 'rm-btn' }, icon('x'));
   const replyBar = el('div', { class: 'reply-bar', style: 'display:none' },
     el('div', { class: 'grow' }, replyNameDiv, replyTextDiv), replyCloseBtn);
 
-  /* ---- sticker panel elements ---- */
   const packTabsRow = el('div', { class: 'pack-tabs' });
   const stickerGrid = el('div', { class: 'sticker-grid' });
   const stickerPanel = el('div', { class: 'sticker-panel', style: 'display:none' },
     packTabsRow, stickerGrid);
 
-  /* ---- composer elements ---- */
   const composerInput = el('input', { type: 'text', placeholder: 'Message…' });
   const stickerToggleBtn = el('button', { class: 'attach-btn' }, icon('sticker'));
   const sendBtn = el('button', { class: 'send-btn' }, icon('send'));
   const composerWrap = el('div', { class: 'chat-composer' },
     stickerToggleBtn, composerInput, sendBtn);
 
-  /* ---- internal state for rendering ---- */
   let lastMeta = null;
 
-  /* ---- helper functions ---- */
   function displayName(m) {
     return m.name || (m.username ? '@' + m.username : 'Player ' + m.user_id);
   }
@@ -113,7 +99,6 @@ export async function render(container) {
         onclick() { scrollEl.innerHTML = ''; loadHistory(); }, text: 'Retry' }));
   }
 
-  /* ---- message rendering ---- */
   function appendMsg(m) {
     if (seen.has(m.id)) return;
     seen.add(m.id);
@@ -135,15 +120,12 @@ export async function render(container) {
       'data-mid': m.id,
     });
     msgEls.set(m.id, row);
-    // Telegram-group style: other users show a PFP; own messages get none
-    // (no photo, no initials, no reserved spacer) — layout adjusts naturally.
     if (!mine) row.append(makeAvatar(m, grouped));
 
     const col = el('div', { class: 'gmsg-col' });
     if (!mine && !grouped)
       col.append(el('div', { class: 'gmsg-name', text: displayName(m) }));
 
-    // reply quote
     if (m.reply_preview) {
       const rp = m.reply_preview;
       const rq = el('div', { class: 'reply-quote' },
@@ -157,8 +139,6 @@ export async function render(container) {
       col.append(rq);
     }
 
-    // sticker bubble: correct element per media type (video vs static image);
-    // legacy messages (sticker_is_video null/undefined) fall back to URL extension
     if (m.sticker_url && m.message_type === 'sticker') {
       const isVid = m.sticker_is_video === true ||
         (m.sticker_is_video == null && /\.(webm|mp4)(\?|$)/.test(m.sticker_url));
@@ -210,7 +190,6 @@ export async function render(container) {
   }
   const msgEls = new Map();
 
-  /* ---- data loading ---- */
   async function loadHistory() {
     try {
       const res = await api.get('/chat/global', { limit: 50 });
@@ -233,19 +212,20 @@ export async function render(container) {
     }
   }
 
-  async function loadOlder(btn) {
-    if (noMoreHistory || !oldestTs) { btn.remove(); return; }
-    btn.setAttribute('disabled', '');
+  async function loadOlder() {
+    if (loadingOlder || noMoreHistory || !oldestTs) return;
+    loadingOlder = true;
     try {
       const older = await api.get('/chat/global', { before: oldestTs, limit: 40 });
-      if (!older.items.length) { noMoreHistory = true; btn.remove(); return; }
+      if (!older.items.length) { noMoreHistory = true; return; }
       const prevH = scrollEl.scrollHeight;
+      const prevT = scrollEl.scrollTop;
       for (const m of older.items.reverse()) insertAtTop(m);
       oldestTs = older.items[0].created_at;
-      scrollEl.scrollTop += scrollEl.scrollHeight - prevH;
+      scrollEl.scrollTop = prevT + (scrollEl.scrollHeight - prevH);
       if (older.items.length < 40) noMoreHistory = true;
     } catch (e) { toast(e.message, 'error'); }
-    finally { btn.removeAttribute('disabled'); }
+    finally { loadingOlder = false; }
   }
 
   async function pollNewMessages() {
@@ -276,18 +256,17 @@ export async function render(container) {
     return devId ? { 'X-Dev-Id': devId } : {};
   }
 
-  /* ---- sticker loading ---- */
   let packsLoaded = false;
   let allPacks = [];
   let currentPackIdx = 0;
 
-  async function loadStickerPacksData() {
+  async function loadAndShowPacks() {
     try {
       const res = await api.get('/chat/stickers');
       allPacks = res.packs || [];
       packsLoaded = true;
       renderPackTabs();
-      showPack(0);
+      showPack(currentPackIdx);
     } catch (e) { toast(e.message, 'error'); }
   }
 
@@ -312,9 +291,10 @@ export async function render(container) {
     for (const s of pk.stickers || []) {
       const common = { loading: 'lazy', alt: '',
         style: 'width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;cursor:pointer;',
-        onclick: () => { sendStickerMessage(s.id, pk.id); stickerPanel.style.display = 'none'; } };
-      // Static preview for every grid cell (thumbnail when available); only
-      // fall back to a non-playing <video> frame for thumbnails-less videos.
+        onclick() {
+          sendStickerMessage(s.id, pk.id);
+          stickerPanel.style.display = 'none';
+        }};
       let node;
       if (s.is_video && s.preview_url === s.url)
         node = el('video', { ...common, src: s.url, muted: true, playsinline: true, preload: 'metadata' });
@@ -324,7 +304,6 @@ export async function render(container) {
     }
   }
 
-  /* ---- actions ---- */
   function doSend() {
     const text = composerInput.value.trim().slice(0, CHAT_MAX);
     if (!text) return;
@@ -338,14 +317,8 @@ export async function render(container) {
         appendMsg(msg); lastTs = msg.created_at; scrollToBottom(true);
         closeReplyBar(); api.post('/chat/global/read').catch(() => {});
       }).catch(e => { throw e; });
-      // don't await — keep input responsive
       m.finally(() => sendBtn.removeAttribute('disabled'));
     } catch (e) { toast(e.message, 'error'); composerInput.value = text; }
-  }
-
-  function cancelReplyFn() {
-    replyingTo = null;
-    replyBar.style.display = 'none';
   }
 
   function startReplyFn(m) {
@@ -361,36 +334,6 @@ export async function render(container) {
     replyBar.style.display = 'none';
   }
 
-  async function loadAndShowPacks() {
-    try {
-      const res = await api.get('/chat/stickers');
-      allPacks = res.packs || [];
-      packsLoaded = true;
-      renderPackTabs();
-      showPack(currentPackIdx);
-    } catch (e) { toast(e.message, 'error'); }
-  }
-
-  function showPack(idx) {
-    const pk = allPacks[idx];
-    stickerGrid.innerHTML = '';
-    if (!pk) return;
-    for (const s of pk.stickers || []) {
-      const common = { loading: 'lazy', alt: '',
-        style: 'width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;cursor:pointer;',
-        onclick() {
-          sendStickerMessage(s.id, pk.id);
-          stickerPanel.style.display = 'none';
-        }};
-      let node;
-      if (s.is_video && s.preview_url === s.url)
-        node = el('video', { ...common, src: s.url, muted: true, playsinline: true, preload: 'metadata' });
-      else
-        node = el('img', { ...common, src: s.preview_url || s.url });
-      stickerGrid.append(node);
-    }
-  }
-
   async function sendStickerMessage(sid, pid) {
     try {
       haptic();
@@ -402,8 +345,7 @@ export async function render(container) {
     } catch (e) { toast(e.message, 'error'); }
   }
 
-  /* ---- wire up events ---- */
-  sendBtn.addEventListener('mousedown', e => e.preventDefault()); // keep input focused
+  sendBtn.addEventListener('mousedown', e => e.preventDefault());
   sendBtn.addEventListener('click', () => doSend());
   composerInput.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
@@ -418,25 +360,21 @@ export async function render(container) {
 
   scrollEl.addEventListener('scroll', () => {
     userScrolledUp = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight > 80;
-    if (scrollEl.scrollTop < 60 && oldestTs && !noMoreHistory)
-      loadOlder(olderBtn);
+    if (scrollEl.scrollTop < 100 && oldestTs && !noMoreHistory)
+      loadOlder();
   });
 
-  /* ---- hide topbar for full-page chat ---- */
   const topbar = document.getElementById('topbar');
   if (topbar) topbar.style.display = 'none';
 
-  /* ---- assemble UI ---- */
   container.append(
     chatHeader,
-    olderBtn,
     el('div', { style: 'flex:1;display:flex;flex-direction:column;min-height:0' }, scrollEl),
     replyBar,
     stickerPanel,
     composerWrap,
   );
 
-  /* ---- init ---- */
   api.get('/meta').then(m => {
     CHAT_MAX = m.chat_max_message_length || 2000;
     composerInput.setAttribute('maxlength', String(CHAT_MAX));
