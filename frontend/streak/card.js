@@ -93,6 +93,7 @@ function goldStars(n) {
       style: `left:${(i * 37) % 100}%;top:${(i * 53) % 100}%;animation-delay:${(i % 8) * 0.35}s;animation-duration:${2.4 + (i % 3) * 0.7}s`,
     }));
   }
+  setTimeout(() => wrap.remove(), 3500);
   return wrap;
 }
 
@@ -153,7 +154,7 @@ function openCalendar(st, refresh) {
       el('span', { class: 'sk-foot-note' }, 'Rewards refresh at midnight'),
       cta));
 
-  const overlay = el('div', { class: 'sk-overlay' }, goldStars(22), inner);
+  const overlay = el('div', { class: 'sk-overlay' }, goldStars(10), inner);
   document.body.append(overlay);
   activeOverlay = overlay;
   requestAnimationFrame(() => overlay.classList.add('show'));
