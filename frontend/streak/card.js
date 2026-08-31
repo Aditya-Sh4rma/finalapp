@@ -157,7 +157,14 @@ function openCalendar(st, refresh) {
   const overlay = el('div', { class: 'sk-overlay' }, goldStars(10), inner);
   document.body.append(overlay);
   activeOverlay = overlay;
-  requestAnimationFrame(() => overlay.classList.add('show'));
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      overlay.classList.add('show');
+    });
+  });
+  setTimeout(() => {
+    if (overlay.isConnected) overlay.classList.add('show');
+  }, 500);
 }
 
 function dayCell(d, info, done, today) {
@@ -199,7 +206,7 @@ function paintCta(cta, claimable, day, claimDay, claimInfo, st) {
 }
 
 async function doClaim(host, st, refresh) {
-  const cta = host.querySelector('.sk-cta');
+  const cta = host.querySelector('.sk-full-foot .sk-cta:not(.busy)');
   if (!cta || cta.classList.contains('busy')) return;
   cta.classList.add('busy');
   cta.innerHTML = '';
