@@ -112,7 +112,7 @@
   width: 3px; height: 3px; border-radius: 50%;
   background: #FFE9B8;
   opacity: 0;
-  animation: sk-star-tw 3s ease-in-out infinite;
+  animation: sk-star-tw 3s ease-in-out 2;
 }
 @keyframes sk-star-tw {
   0%, 100% { opacity: .1; transform: scale(.6); }
@@ -524,10 +524,10 @@
 .jp-post,
 .bs-entry,
 .mn-entry,
-.mf-entry,
-.sk-card {
+.mf-entry {
   content-visibility: auto;
-  contain-intrinsic-size: auto 132px;
+  contain-intrinsic-size: auto 118px;
 }
 
-.mn-entry { animation: none; }
+.mn-entry,
+.mf-entry { animation: none; }
