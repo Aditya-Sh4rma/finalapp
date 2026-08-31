@@ -20,7 +20,7 @@ async def _bot_token() -> str | None:
 
 
 async def _api(method: str, payload: dict) -> dict | None:
-    token = _bot_token()
+    token = await _bot_token()
     if not token:
         return None
     url = API.format(token=token, method=method)
@@ -116,7 +116,7 @@ def _msg_text(sender_name: str, count: int) -> str:
 
 
 def _esc(s: str) -> str:
-    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 async def reset_global_notif(target_id: int) -> None:
