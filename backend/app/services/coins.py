@@ -12,7 +12,6 @@ TX_TYPES = {
     "uno_room", "uno_refund",
     "brickstacker", "brickstacker_refund",
     "mines", "mines_win",
-    "mafia", "mafia_refund", "mafia_win",
     "streak",
 }
 
