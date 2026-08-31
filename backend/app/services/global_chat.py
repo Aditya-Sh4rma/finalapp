@@ -1,12 +1,5 @@
-"""Global community chat: one shared room for all Mini App users.
-
-Additive design:
-- new collection `global_messages` (never touches bot collections)
-- identity comes ONLY from verified Telegram initData
-- profile snapshot (name/username/photo) is stored per message from the
-  server-verified session, so clients can never spoof another user
-"""
 import re
+import time
 
 from backend.app.config import settings
 from backend.app.db import global_messages, miniapp_users
@@ -15,7 +8,6 @@ from backend.app.utils import ApiError, iso, utcnow
 _MAX_TEXT = settings.CHAT_MAX_MESSAGE_LENGTH
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
-# naive in-process flood guard: >= 1 message/second per user
 _last_msg = {}
 
 
@@ -46,7 +38,6 @@ async def send_global(me, text: str | None = None, *,
                       reply_to_message_id: str | None = None,
                       sticker_id: str | None = None,
                       sticker_pack_id: str | None = None) -> dict:
-    """Send a text, sticker, or reply message."""
     now = utcnow()
     last = _last_msg.get(me.id)
     if last and (now - last).total_seconds() < 1.0:
@@ -64,9 +55,9 @@ async def send_global(me, text: str | None = None, *,
             raise ApiError(400, "INVALID_PACK", "Sticker pack not found")
         match = None
         for s in entry["stickers"]:
-            if s["id"] == sticker_id:   # exact match only: file_ids share long
-                match = s               # prefixes, so prefix matching would
-                break                   # always hit the first sticker
+            if s["id"] == sticker_id:
+                match = s
+                break
         if not match:
             raise ApiError(400, "INVALID_STICKER", "Sticker not found in pack")
         msg_type = "sticker"
@@ -83,8 +74,8 @@ async def send_global(me, text: str | None = None, *,
         if len(text) > _MAX_TEXT:
             raise ApiError(400, "MESSAGE_TOO_LONG", f"Max {_MAX_TEXT} characters")
 
-    # Resolve reply target (only store a compact preview, never the full msg)
     reply_preview = None
+    reply_target_user = None
     if reply_to_message_id:
         try:
             from bson import ObjectId as _OID
@@ -96,6 +87,8 @@ async def send_global(me, text: str | None = None, *,
                     "text": (orig.get("text") or "")[:80],
                     "message_type": orig.get("message_type", "text"),
                 }
+                if orig.get("user_id") != me.id:
+                    reply_target_user = orig["user_id"]
             else:
                 reply_preview = {"unavailable": True}
         except Exception:
@@ -120,7 +113,12 @@ async def send_global(me, text: str | None = None, *,
     }
     res = await global_messages.insert_one(doc)
 
-    # remember where the user has read up to + persist photo for avatar reuse
+    # bot DM notification to the replied-to user (6h edit window, resets on read)
+    if reply_target_user:
+        from backend.app.services import bot_notify
+        await bot_notify.notify_global_reply(
+            reply_target_user, doc["name"])
+
     await miniapp_users.update_one(
         {"telegram_id": me.id},
         {"$max": {"global_chat_last_read": now},
@@ -134,8 +132,6 @@ async def send_global(me, text: str | None = None, *,
 async def list_global(after_iso: str | None = None,
                       before_iso: str | None = None,
                       limit: int = 50) -> list[dict]:
-    """Default: NEWEST `limit` messages in ascending order.
-    before_iso: page of OLDER messages preceding the given timestamp."""
     flt = {}
     from datetime import datetime
 
@@ -151,7 +147,7 @@ async def list_global(after_iso: str | None = None,
         raise ApiError(400, "BAD_CURSOR", "Invalid cursor")
 
     lim = min(max(limit, 1), 100)
-    direction = 1 if before_iso else -1   # before-page: oldest→newer; normal: newest slice
+    direction = 1 if before_iso else -1
     cursor = (
         global_messages.find(flt)
         .sort("created_at", direction)
@@ -159,12 +155,11 @@ async def list_global(after_iso: str | None = None,
     )
     rows = [serialize_message(d) async for d in cursor]
     if not before_iso:
-        rows.reverse()                     # present ascending for the UI
+        rows.reverse()
     return rows
 
 
 async def mark_read(me) -> int:
-    """Return count of unread messages and advance the reader's watermark."""
     udoc = await miniapp_users.find_one({"telegram_id": me.id}, {"global_chat_last_read": 1})
     since = (udoc or {}).get("global_chat_last_read")
     flt = {}
@@ -177,6 +172,10 @@ async def mark_read(me) -> int:
         {"$set": {"global_chat_last_read": utcnow()}},
         upsert=True,
     )
+
+    from backend.app.services import bot_notify
+    await bot_notify.reset_global_notif(me.id)
+
     return unread
 
 
@@ -189,7 +188,6 @@ async def unread_count(me_id: int) -> int:
     return await global_messages.count_documents(flt)
 
 
-# ---- lightweight presence tracking (in-memory, expires after 90s inactivity) ----
 _presence: dict[int, float] = {}
 _PRESENCE_TTL = 90.0
 
@@ -204,6 +202,3 @@ def online_count() -> int:
     for k in stale:
         del _presence[k]
     return len(_presence)
-
-
-import time
