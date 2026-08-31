@@ -21,8 +21,12 @@ from backend.app.config import settings
 logger = logging.getLogger(__name__)
 
 STICKER_PACKS = [
-    {"set_name": "set_4382_by_makestick3_bot", "title": "Pack 1"},
-    {"set_name": "Ammahdlaj", "title": "Pack 2"},
+    {"set_name": "set_4382_by_makestick3_bot"},
+    {"set_name": "Ammahdlaj"},
+    {"set_name": "DanuMaMuuPaing"},
+    {"set_name": "spiderdodol"},
+    {"set_name": "set_2901_by_makestick3_bot"},
+    {"set_name": "gdektochto"},
 ]
 
 # ---- in-memory cache ----
@@ -42,8 +46,6 @@ def _token() -> str:
 
 
 async def _fetch_from_telegram(set_name: str) -> dict | None:
-    """Raw Bot API fetch: getStickerSet only (metadata; media paths are
-    resolved lazily per file_id). Returns a cache entry or None."""
     token = _token()
     if not token:
         return None
@@ -62,15 +64,13 @@ async def _fetch_from_telegram(set_name: str) -> dict | None:
                 is_vid = bool(st.get("is_video"))
                 is_anim = bool(st.get("is_animated"))
                 thumb = (st.get("thumbnail") or {}).get("file_id")
-                # Full animation media for the chat bubble:
                 if is_anim and not is_vid:
-                    media = thumb or st["file_id"]     # .tgs: static preview only
+                    media = thumb or st["file_id"]
                 else:
                     media = st["file_id"]
-                # Static preview for the picker grid (never a CAAC id as text):
                 preview = thumb or media
                 return {
-                    "id": st["file_id"],               # real sticker reference
+                    "id": st["file_id"],
                     "url": f"/api/v1/chat/stickers/file/{media}",
                     "preview_url": f"/api/v1/chat/stickers/file/{preview}",
                     "is_video": is_vid,
@@ -89,16 +89,13 @@ async def _fetch_from_telegram(set_name: str) -> dict | None:
         return None
 
 
-# ---- on-demand media path resolution (self-healing: getFile paths expire
-# after ~1h on Telegram's side, so they are never trusted long-term) ----
 _PATH_TTL = 45 * 60
-_PATH_CACHE: dict[str, tuple[float, str]] = {}          # file_id -> (expires, path)
-_PATH_LOCKS: dict[str, asyncio.Lock] = {}                # single-flight per file_id
-_GETFILE_SEM = asyncio.Semaphore(6)                      # smooth getFile bursts
+_PATH_CACHE: dict[str, tuple[float, str]] = {}
+_PATH_LOCKS: dict[str, asyncio.Lock] = {}
+_GETFILE_SEM = asyncio.Semaphore(6)
 
 
 async def resolve_file_path(file_id: str) -> str | None:
-    """Resolve a Telegram file_id to a downloadable file_path, cached 45min."""
     hit = _PATH_CACHE.get(file_id)
     if hit and time.time() < hit[0]:
         return hit[1]
@@ -127,7 +124,6 @@ async def resolve_file_path(file_id: str) -> str | None:
 
 
 async def fetch_sticker_set(set_name: str) -> dict | None:
-    """Fetch sticker set metadata via Bot API getStickerSet. Cached 24h."""
     key = f"set:{set_name}"
     hit = _SET_CACHE.get(key)
     if hit and time.time() < hit["expires"]:
@@ -147,7 +143,6 @@ async def fetch_sticker_set(set_name: str) -> dict | None:
 
 
 def start_background_refresh() -> asyncio.Task:
-    """Warm the cache at startup and refresh it periodically. Non-blocking."""
     global _bg_task
     if _bg_task is None or _bg_task.done():
         _bg_task = asyncio.create_task(_warm_and_refresh_loop())
@@ -161,8 +156,6 @@ async def _warm_and_refresh_loop():
               for p in STICKER_PACKS}
     logger.info("sticker cache warmed: %s", warmed)
 
-    # Pre-resolve media paths in the background so the very first picker
-    # open is instant; on-demand resolution still covers anything missed.
     for p in STICKER_PACKS:
         entry = _SET_CACHE.get(f"set:{p['set_name']}") or {}
         for s in entry.get("stickers", []):
@@ -177,12 +170,11 @@ async def _warm_and_refresh_loop():
             key = f"set:{p['set_name']}"
             fresh = await _fetch_from_telegram(p["set_name"])
             if fresh:
-                _SET_CACHE[key] = fresh   # swap only on success; stale stays otherwise
-            await asyncio.sleep(3)        # gentle pacing between packs
+                _SET_CACHE[key] = fresh
+            await asyncio.sleep(3)
 
 
 async def get_sticker_file_bytes(file_path: str) -> bytes | None:
-    """Download sticker file bytes from Telegram's file server."""
     token = _token()
     url = f"https://api.telegram.org/file/bot{token}/{file_path}"
     try:
@@ -196,26 +188,25 @@ async def get_sticker_file_bytes(file_path: str) -> bytes | None:
 
 
 def validate_sticker(sticker_id: str, pack_id: str) -> bool:
-    """Check that a sticker belongs to one of the configured packs."""
     for p in STICKER_PACKS:
         key = f"set:{p['set_name']}"
         entry = _SET_CACHE.get(key)
         if entry and time.time() < entry["expires"]:
-            for s in entry["data"].get("stickers", []):
+            for s in entry.get("stickers", []):
                 if s["id"] == sticker_id:
                     return True
     return False
 
 
 def get_all_packs_summary() -> list[dict]:
-    """Return lightweight metadata for all configured packs."""
     out = []
     for p in STICKER_PACKS:
         entry = _SET_CACHE.get(f"set:{p['set_name']}")
-        count = entry["data"]["count"] if entry else "?"
+        fresh = bool(entry and time.time() < entry["expires"])
+        count = entry["count"] if fresh else "?"
         out.append({
             "id": p["set_name"],
-            "title": p.get("title", p["set_name"]),
+            "title": p.get("title") or (entry.get("title") if fresh else None) or p["set_name"],
             "count": count,
         })
     return out
