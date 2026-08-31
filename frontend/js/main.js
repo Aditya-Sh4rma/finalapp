@@ -33,7 +33,7 @@ function renderTopbar() {
   const brand = el('a', { class: 'brand', href: '#/' },
     el('span', { class: 'logo' }, icon('gem')),
     el('div', {},
-      el('span', { text: 'Waifu Realm' }),
+      el('span', { text: 'Character Realm' }),
       el('small', { text: 'COLLECT · TRADE · WIN' }),
     ),
   );
