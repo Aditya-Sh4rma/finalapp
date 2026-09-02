@@ -76,6 +76,17 @@ class Settings:
     GLOBAL_NOTIF_MAX_EDITS = _int("GLOBAL_NOTIF_MAX_EDITS", 20)
     BOT_USERNAME = os.getenv("BOT_USERNAME", "Kdkdjtestminibot")
 
+    MUSIC_MAX_ROOMS = _int("MUSIC_MAX_ROOMS", 30)
+    MUSIC_ROOM_MAX_MEMBERS = _int("MUSIC_ROOM_MAX_MEMBERS", 10)
+    MUSIC_ROOM_IDLE_TTL = _int("MUSIC_ROOM_IDLE_TTL", 7200)
+    MUSIC_CACHE_DIR = os.getenv("MUSIC_CACHE_DIR", "music_cache")
+    MUSIC_CACHE_MAX_FILES = _int("MUSIC_CACHE_MAX_FILES", 80)
+
+    DEVIL_API_URL = os.getenv("DEVIL_API_URL", "")
+    DEVIL_API_KEY = os.getenv("DEVIL_API_KEY", "")
+    SHRUTI_API_URL = os.getenv("SHRUTI_API_URL", "https://api.shrutibots.site")
+    SHRUTI_API_KEY = os.getenv("SHRUTI_API_KEY", "")
+
     SUPPORT_CHAT_URL = os.getenv("SUPPORT_CHAT_URL", "https://t.me/SamuraisSupport")
 
     SCHEDULER_INTERVAL_SECONDS = _int("SCHEDULER_INTERVAL_SECONDS", 15)
