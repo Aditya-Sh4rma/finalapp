@@ -3,7 +3,6 @@ import logging
 import random
 import string
 from collections import deque
-from datetime import timedelta
 
 from backend.app.config import settings
 from backend.app.utils import ApiError, utcnow
@@ -34,14 +33,20 @@ def _code() -> str:
     return "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
 
 
-def _new_room(rid: str, host: dict) -> dict:
+def _default_name(host: dict) -> str:
+    base = (host.get("first_name") or host.get("username") or "").strip()
+    return (f"{base}'s Room" if base else "Music Room")[:40]
+
+
+def _new_room(rid: str, host: dict, name: str | None) -> dict:
     return {
         "id": rid,
         "code": _code(),
+        "name": (name or "").strip()[:40] or _default_name(host),
         "host_id": host["id"],
-        "members": {},          # uid -> {id, name, connected, last_seen}
-        "queue": [],            # [{video_id, title, duration, added_by, added_by_name}]
-        "current": None,        # {video_id, title, duration, started_at, played_by, played_by_name}
+        "members": {},
+        "queue": [],
+        "current": None,
         "chat": deque(maxlen=CHAT_MAX),
         "created_at": utcnow(),
         "last_activity": utcnow(),
@@ -73,7 +78,7 @@ def _member(user: dict) -> dict:
     }
 
 
-async def create(host: dict) -> dict:
+async def create(host: dict, name: str | None = None) -> dict:
     live = [r for r in ROOMS.values() if len(r["members"]) > 0]
     if len(live) >= MAX_ROOMS:
         raise RoomError(503, "ROOMS_BUSY", "Too many rooms right now, try again soon")
@@ -81,7 +86,7 @@ async def create(host: dict) -> dict:
         if r["host_id"] == host["id"] and len(r["members"]) > 0:
             return r
     rid = f"mr{random.randint(10**11, 10**12 - 1)}"
-    room = _new_room(rid, host)
+    room = _new_room(rid, host, name)
     room["members"][host["id"]] = _member(host)
     ROOMS[rid] = room
     return room
@@ -90,14 +95,16 @@ async def create(host: dict) -> dict:
 async def join(code: str, user: dict) -> dict:
     room = get_by_code(code)
     if room is None:
-        raise RoomError(404, "INVALID_CODE", "Room not found. Check the code — it may have expired.")
+        raise RoomError(404, "INVALID_CODE",
+                        "Room not found. Check the code — it may have expired.")
     if user["id"] in room["members"]:
         return room
     if len(room["members"]) >= MAX_MEMBERS:
         raise RoomError(400, "ROOM_FULL", "That room is full")
     room["members"][user["id"]] = _member(user)
     room["last_activity"] = utcnow()
-    lumine_msg(room, "system", f"{room['members'][user['id']]['name']} joined the room 🎧")
+    lumine_msg(room, "system",
+               f"{room['members'][user['id']]['name']} joined the room")
     broadcast(room)
     return room
 
@@ -113,7 +120,8 @@ async def leave(room: dict, user_id: int) -> bool:
         return True
     if room["host_id"] == user_id:
         room["host_id"] = next(iter(room["members"]))
-        lumine_msg(room, "system", f"{name} left. {room['members'][room['host_id']]['name']} is now the host 👑")
+        lumine_msg(room, "system",
+                   f"{name} left. {room['members'][room['host_id']]['name']} is now the host")
     else:
         lumine_msg(room, "system", f"{name} left the room")
     broadcast(room)
@@ -136,7 +144,6 @@ async def chat_message(room: dict, user: dict, text: str) -> dict | None:
     room["chat"].append(msg)
     room["last_activity"] = utcnow()
 
-    # command handling (/play /skip /end) — async, fire-safe
     if text.startswith("/"):
         await commands.handle(room, user, text)
     broadcast(room, event={"t": "chat", "msg": msg})
@@ -213,6 +220,8 @@ def touch_seen(room_id: str, user_id: int) -> None:
 
 
 def serialize(room: dict, viewer_id: int) -> dict:
+    from backend.app.music import player
+
     members_out = []
     for uid, m in room["members"].items():
         members_out.append({
@@ -222,23 +231,27 @@ def serialize(room: dict, viewer_id: int) -> dict:
             "host": uid == room["host_id"],
         })
 
-    cur = room["current"]
     current_out = None
-    if cur:
+    if room["current"]:
         current_out = {
-            "video_id": cur["video_id"],
-            "title": cur["title"],
-            "duration": cur["duration"],
-            "started_at": cur["started_at"].isoformat(),
-            "played_by": cur.get("played_by"),
-            "played_by_name": cur.get("played_by_name"),
-            "elapsed": (utcnow() - cur["started_at"]).total_seconds(),
+            "video_id": room["current"]["video_id"],
+            "title": room["current"]["title"],
+            "duration": room["current"]["duration"],
+            "mode": room["current"].get("mode", "audio"),
+            "thumbnail": room["current"].get("thumbnail"),
+            "started_at": room["current"]["started_at"].isoformat(),
+            "paused": bool(room["current"].get("paused")),
+            "elapsed": player.effective_elapsed(room["current"]),
+            "played_by": room["current"].get("played_by"),
+            "played_by_name": room["current"].get("played_by_name"),
         }
 
     queue_out = [{
         "video_id": s["video_id"],
         "title": s["title"],
         "duration": s["duration"],
+        "mode": s.get("mode", "audio"),
+        "thumbnail": s.get("thumbnail"),
         "added_by": s.get("added_by"),
         "added_by_name": s.get("added_by_name"),
     } for s in room["queue"]]
@@ -246,6 +259,7 @@ def serialize(room: dict, viewer_id: int) -> dict:
     return {
         "room_id": room["id"],
         "code": room["code"],
+        "room_name": room.get("name", "Music Room"),
         "host_id": room["host_id"],
         "you_id": viewer_id,
         "members": members_out,
@@ -284,7 +298,7 @@ async def _sweep_loop():
                     continue
                 idle = (now - room["last_activity"]).total_seconds()
                 if idle > IDLE_TTL:
-                    lumine_msg(room, "system", "Room closed due to inactivity 💤")
+                    lumine_msg(room, "system", "Room closed due to inactivity")
                     destroy(rid)
         except asyncio.CancelledError:
             raise
