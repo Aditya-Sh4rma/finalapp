@@ -160,5 +160,5 @@ export async function render(container) {
       hero,
       createBtn,
       el('div', { class: 'mr-join-row' }, joinInput, joinBtn),
-      guide));
+      guide)));
 }
