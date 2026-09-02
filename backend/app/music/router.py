@@ -33,9 +33,13 @@ async def rooms_stats():
     return rooms.stats()
 
 
+class CreateBody(BaseModel):
+    name: str = ""
+
+
 @router.post("/rooms")
-async def create_room(tg: TgUser = Depends(get_current_user)):
-    room = await rooms.create(tg.to_dict())
+async def create_room(body: CreateBody, tg: TgUser = Depends(get_current_user)):
+    room = await rooms.create(tg.to_dict(), body.name or None)
     return {
         "room_id": room["id"],
         "code": room["code"],
@@ -139,25 +143,29 @@ async def music_ws(ws: WebSocket):
 
 
 @router.get("/stream/{video_id}")
-async def stream_audio(video_id: str, request: Request,
-                        tg: TgUser = Depends(get_current_user)):
+async def stream_media(video_id: str, request: Request,
+                       mode: str = "audio"):
+    """Public media stream with Range support.
+    Browser audio/video elements cannot send auth headers."""
     from backend.app.music import downloader
 
     vid = downloader._clean_id(video_id)
-    path = downloader._cache_path(vid)
+    m = "video" if mode == "video" else "audio"
+    path = downloader._cache_path(vid, mode=m)
     if not (os.path.exists(path) and os.path.getsize(path) > 10000):
-        path = await downloader.get_audio(vid)
+        path = await downloader.get_audio(vid, mode=m)
     if not path or not os.path.exists(path):
-        raise HTTPException(status_code=404, detail="Audio not available")
+        raise HTTPException(status_code=404, detail="Media not available")
 
     size = os.path.getsize(path)
     range_header = request.headers.get("range")
+    content_type = "video/mp4" if m == "video" else "audio/mpeg"
 
     if range_header:
-        m = re.match(r"bytes=(\d*)-(\d*)", range_header)
-        if m:
-            start = int(m.group(1) or 0)
-            end = int(m.group(2) or size - 1)
+        match = re.match(r"bytes=(\d*)-(\d*)", range_header)
+        if match:
+            start = int(match.group(1) or 0)
+            end = int(match.group(2) or size - 1)
             end = min(end, size - 1)
             if start > end or start >= size:
                 return Response(status_code=416, headers={
@@ -170,7 +178,7 @@ async def stream_audio(video_id: str, request: Request,
             return Response(
                 content=data,
                 status_code=206,
-                media_type="audio/mpeg",
+                media_type=content_type,
                 headers={
                     "Content-Range": f"bytes {start}-{end}/{size}",
                     "Accept-Ranges": "bytes",
@@ -183,7 +191,7 @@ async def stream_audio(video_id: str, request: Request,
 
     return Response(
         content=data,
-        media_type="audio/mpeg",
+        media_type=content_type,
         headers={
             "Accept-Ranges": "bytes",
             "Content-Length": str(size),
