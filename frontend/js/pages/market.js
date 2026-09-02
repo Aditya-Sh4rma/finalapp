@@ -1,5 +1,6 @@
 import { store } from '../store.js';
 import { el, icon } from '../ui.js';
+import { onCleanup } from '../router.js';
 import { haptic } from '../tg.js';
 import * as harem from './harem.js';
 import * as auction from './auction.js';
@@ -8,7 +9,13 @@ export async function render(container) {
   container.classList.add('lg-page');
   let active = 'harem';
 
-  /* ---- segmented tab bar ---- */
+  const topbar = document.getElementById('topbar');
+  if (topbar) topbar.style.display = 'none';
+  onCleanup(() => {
+    const tb = document.getElementById('topbar');
+    if (tb) tb.style.display = '';
+  });
+
   const tabBar = el('div', { class: 'lg-tabs' });
   const haremTab = el('button', {
     class: 'lg-tab' + (active === 'harem' ? ' active' : ''),
@@ -24,7 +31,6 @@ export async function render(container) {
 
   tabBar.append(haremTab, auctionTab);
 
-  /* ---- content host ---- */
   const contentEl = el('div', { class: 'lg-content' });
 
   async function switchTab(tab) {
@@ -35,14 +41,13 @@ export async function render(container) {
     contentEl.innerHTML = '';
 
     if (tab === 'harem') {
-      await harem.render(contentEl);
+      await harem.render(contentEl, {}, {});
     } else {
-      await auction.render(contentEl);
+      await auction.render(contentEl, {}, {});
     }
   }
 
   container.append(tabBar, contentEl);
 
-  /* ---- initial ---- */
-  await harem.render(contentEl);
+  await harem.render(contentEl, {}, {});
 }
