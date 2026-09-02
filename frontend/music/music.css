@@ -1,13 +1,17 @@
 /* ============================================================
    MUSIC ROOM — Premium UI (lobby + room)
-   Right-side chat drawer · Landscape fullscreen · No volume btn
+   App design tokens: Crimson + Ivory (dark default / light)
    ============================================================ */
 
 .mr-lobby-page, .mr-room-page {
   position: fixed; inset: 0;
   display: flex; flex-direction: column;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: var(--bg, #0A0D12);
+  /* app body ke same washes — seamless look */
+  background:
+    radial-gradient(1100px 480px at 50% -220px, var(--wash-a), transparent 62%),
+    radial-gradient(900px 400px at 108% 32%, var(--wash-b), transparent 55%),
+    var(--bg);
   z-index: 100;
 }
 
@@ -25,17 +29,20 @@
   display: flex; align-items: center; gap: 8px;
   padding: 10px 12px;
   padding-top: calc(10px + env(safe-area-inset-top, 0px));
-  background: var(--bg, #0A0D12);
+  background: var(--bg);
   z-index: 10;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--stroke, rgba(255,255,255,.08));
+  border-bottom: 1px solid var(--border);
 }
 
 .mr-hdr-btn {
   width: 36px; height: 36px;
   display: flex; align-items: center; justify-content: center;
-  border: none; background: var(--btn-bg, rgba(255,255,255,.08));
-  border-radius: 10px; color: var(--text, #fff); cursor: pointer;
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  cursor: pointer;
   flex-shrink: 0;
 }
 .mr-hdr-btn:active { transform: scale(.92); }
@@ -48,7 +55,7 @@
 
 .mr-roomname {
   font-size: 14px; font-weight: 800; letter-spacing: 1px;
-  color: var(--text, #fff);
+  color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   max-width: 45%;
 }
@@ -57,8 +64,8 @@
   display: flex; align-items: center; gap: 4px;
   padding: 5px 10px;
   border-radius: 9px;
-  background: var(--accent-soft, rgba(255,255,255,.06));
-  border: 1px solid var(--stroke, rgba(255,255,255,.12));
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -67,7 +74,7 @@
 
 .mr-code-val {
   font-size: 12px; font-weight: 800; letter-spacing: 2px;
-  color: var(--text, #fff);
+  color: var(--text);
 }
 
 .mr-online-wrap {
@@ -76,12 +83,12 @@
 }
 .mr-online-dot {
   width: 7px; height: 7px; border-radius: 50%;
-  background: #2ECC71;
-  box-shadow: 0 0 8px rgba(46,204,113,.7);
+  background: var(--success);
+  box-shadow: 0 0 8px rgba(var(--success-rgb), .8);
 }
 .mr-online-num {
   font-size: 12px; font-weight: 800;
-  color: var(--text-muted, rgba(255,255,255,.7));
+  color: var(--text-muted);
 }
 
 .mr-centered {
@@ -92,15 +99,8 @@
 }
 
 /* ============================================================
-   LOBBY — premium redesign
+   LOBBY — premium
    ============================================================ */
-
-.mr-lobby-page {
-  background:
-    radial-gradient(120% 90% at 50% -10%, rgba(122,92,255,.16), transparent 60%),
-    radial-gradient(90% 60% at 90% 100%, rgba(255,94,186,.10), transparent 60%),
-    var(--bg, #0A0D12);
-}
 
 .mr-screen {
   flex: 1;
@@ -109,11 +109,11 @@
   overscroll-behavior: contain;
   display: flex; flex-direction: column;
   gap: 16px;
-  /* bottom nav ke liye clear space */
-  padding: 10px 18px calc(28px + 84px);
+  /* bottom nav (Home/Lounge/Games/Market/Profile) ke liye space */
+  padding: 10px 18px calc(28px + var(--tabbar-h));
 }
 
-/* floating notes */
+/* floating notes — crimson tinted */
 .mr-notes {
   position: absolute; inset: 0;
   overflow: hidden; pointer-events: none;
@@ -122,7 +122,7 @@
 .mr-notes span {
   position: absolute; bottom: -30px;
   font-size: 22px;
-  color: rgba(160,140,255,.35);
+  color: rgba(var(--accent-rgb), .3);
   animation: mr-note-float 9s linear infinite;
 }
 @keyframes mr-note-float {
@@ -139,7 +139,7 @@
   padding-top: 26px;
 }
 
-/* vinyl disc */
+/* vinyl disc — dark record dono themes me (real vinyl jaisa) */
 .mr-vinyl {
   position: relative;
   width: 168px; height: 168px;
@@ -147,26 +147,25 @@
 }
 .mr-vinyl-ring {
   position: absolute; border-radius: 50%;
-  border: 1px solid rgba(150,130,255,.18);
+  border: 1px solid rgba(var(--accent-rgb), .18);
   animation: mr-ring-pulse 3s ease-in-out infinite;
 }
 .mr-vinyl-ring.r1 { inset: 0; }
 .mr-vinyl-ring.r2 { inset: 14px; animation-delay: 1.5s; }
 @keyframes mr-ring-pulse {
-  0%, 100% { border-color: rgba(150,130,255,.12); transform: scale(1); }
-  50% { border-color: rgba(150,130,255,.35); transform: scale(1.03); }
+  0%, 100% { border-color: rgba(var(--accent-rgb), .12); transform: scale(1); }
+  50% { border-color: rgba(var(--accent-rgb), .38); transform: scale(1.03); }
 }
 
 .mr-vinyl-disc {
   position: relative;
   width: 132px; height: 132px;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at 35% 30%, #3A3550, #191625 55%, #0E0C16);
+  background: radial-gradient(circle at 35% 30%, #2A2731, #191721 55%, #121016);
   box-shadow:
-    0 18px 44px rgba(0,0,0,.55),
+    0 18px 44px rgba(0,0,0,.5),
     0 0 0 1px rgba(255,255,255,.06),
-    0 0 60px rgba(122,92,255,.22);
+    0 0 60px var(--glow-accent);
   display: grid; place-items: center;
   animation: mr-spin 9s linear infinite;
 }
@@ -185,17 +184,18 @@
 .mr-vinyl-grooves i:nth-child(3) { inset: 24px; }
 .mr-vinyl-grooves i:nth-child(4) { inset: 36px; }
 
+/* hub — crimson sphere */
 .mr-vinyl-hub {
   width: 54px; height: 54px;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 28%, #B9AFFF, #6C4DFF 60%, #4B2FD6);
-  box-shadow: 0 0 22px rgba(108,77,255,.55), inset 0 -3px 8px rgba(0,0,0,.35);
+  background: radial-gradient(circle at 32% 28%, #FF9FB3, var(--accent) 55%, var(--accent-hover));
+  box-shadow: 0 0 22px var(--glow-accent), inset 0 -3px 8px rgba(0,0,0,.35);
   display: grid; place-items: center;
   z-index: 2;
 }
 .mr-vinyl-note {
   font-size: 22px;
-  color: #fff;
+  color: var(--on-accent);
   text-shadow: 0 2px 6px rgba(0,0,0,.4);
 }
 
@@ -210,9 +210,10 @@
   pointer-events: none;
 }
 
+/* title — text → crimson → gold gradient */
 .mr-hero-title {
   font-size: 34px; font-weight: 800; letter-spacing: 6px;
-  background: linear-gradient(120deg, #fff 20%, #B9AFFF 50%, #FF7BD5 80%);
+  background: linear-gradient(120deg, var(--text) 15%, var(--accent) 55%, var(--gold) 90%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -221,7 +222,7 @@
 
 .mr-hero-sub {
   font-size: 12px; font-weight: 700; letter-spacing: 2.5px;
-  color: var(--text-muted, rgba(255,255,255,.55));
+  color: var(--text-muted);
 }
 
 /* stats pills */
@@ -233,40 +234,38 @@
   display: flex; align-items: center; gap: 7px;
   padding: 8px 16px;
   border-radius: 13px;
-  background: var(--card, rgba(255,255,255,.05));
-  border: 1px solid var(--stroke, rgba(255,255,255,.10));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--card);
+  border: 1px solid var(--border);
 }
 .mr-live-dot {
   width: 7px; height: 7px; border-radius: 50%;
-  background: #2ECC71;
-  box-shadow: 0 0 8px rgba(46,204,113,.8);
+  background: var(--success);
+  box-shadow: 0 0 8px rgba(var(--success-rgb), .8);
   animation: mr-blink 1.6s ease-in-out infinite;
 }
 @keyframes mr-blink { 50% { opacity: .35; } }
 .mr-stat-label {
   font-size: 10px; font-weight: 800; letter-spacing: 1.5px;
-  color: var(--text-muted, rgba(255,255,255,.5));
+  color: var(--text-muted);
 }
 .mr-stat-num {
   font-size: 14px; font-weight: 800;
-  color: var(--text, #fff);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
-/* create button */
+/* create button — app gradient */
 .mr-create-btn {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   width: 100%; padding: 17px;
-  border: none; border-radius: 18px;
-  background: linear-gradient(135deg, #7C5CFF, #5A34E8);
-  color: #fff;
+  border: none; border-radius: var(--radius);
+  background: var(--gradient);
+  color: var(--on-accent);
   font-family: Manrope, sans-serif;
   font-size: 15px; font-weight: 800; letter-spacing: 2.5px;
   cursor: pointer;
-  transition: transform .12s ease, box-shadow .2s ease;
-  box-shadow: 0 10px 30px rgba(108,77,255,.35), inset 0 1px 0 rgba(255,255,255,.22);
+  transition: transform .12s ease;
+  box-shadow: 0 10px 30px var(--glow-accent), inset 0 1px 0 rgba(255,255,255,.18);
   text-shadow: 0 1px 2px rgba(0,0,0,.25);
 }
 .mr-create-btn:active { transform: scale(.98); }
@@ -276,11 +275,9 @@
 /* join card */
 .mr-join-card {
   padding: 8px;
-  border-radius: 18px;
-  background: var(--card, rgba(255,255,255,.05));
-  border: 1px solid var(--stroke, rgba(255,255,255,.10));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid var(--border);
 }
 
 .mr-join-row {
@@ -290,10 +287,10 @@
 .mr-join-input {
   flex: 1;
   padding: 14px 16px;
-  border: 1px solid var(--stroke, rgba(255,255,255,.14));
+  border: 1px solid var(--border-strong);
   border-radius: 13px;
-  background: var(--input-bg, rgba(0,0,0,.35));
-  color: var(--text, #fff);
+  background: var(--input-bg);
+  color: var(--text);
   font-size: 18px; font-weight: 800; letter-spacing: 4px;
   text-align: center;
   font-family: Manrope, sans-serif;
@@ -301,16 +298,16 @@
   text-transform: uppercase;
 }
 .mr-join-input:focus {
-  border-color: #7C5CFF;
-  box-shadow: 0 0 0 3px rgba(108,77,255,.18);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .mr-join-btn {
   padding: 14px 26px;
-  border: 1px solid rgba(124,92,255,.5);
+  border: 1px solid rgba(var(--accent-rgb), .35);
   border-radius: 13px;
-  background: rgba(124,92,255,.14);
-  color: #CFC4FF;
+  background: var(--accent-soft);
+  color: var(--accent);
   font-family: Manrope, sans-serif;
   font-size: 14px; font-weight: 800; letter-spacing: 1.5px;
   cursor: pointer;
@@ -322,40 +319,39 @@
 .mr-guide {
   display: flex; flex-direction: column; gap: 9px;
   padding: 16px;
-  border-radius: 18px;
-  background: var(--card, rgba(255,255,255,.04));
-  border: 1px solid var(--stroke, rgba(255,255,255,.08));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid var(--border);
 }
 
 .mr-guide-title {
   font-size: 10px; font-weight: 800; letter-spacing: 2.5px;
-  color: var(--text-muted, rgba(255,255,255,.5));
+  color: var(--text-muted);
 }
 
 .mr-guide-row {
   display: flex; align-items: center; gap: 10px;
   font-size: 13px; font-weight: 600;
-  color: var(--text-muted, rgba(255,255,255,.65));
+  color: var(--text-muted);
 }
 
 .mr-g-cmd {
   flex-shrink: 0;
   padding: 3px 10px;
   border-radius: 8px;
-  background: rgba(124,92,255,.14);
-  border: 1px solid rgba(124,92,255,.3);
+  background: var(--accent-soft);
+  border: 1px solid rgba(var(--accent-rgb), .25);
   font-family: 'Courier New', monospace;
   font-size: 12px; font-weight: 700;
-  color: #CFC4FF;
+  color: var(--accent);
 }
 
 .mr-guide-note {
   font-size: 11px; font-weight: 600;
-  color: var(--text-muted, rgba(255,255,255,.4));
+  color: var(--text-muted);
+  opacity: .7;
   padding-top: 8px;
-  border-top: 1px solid var(--stroke, rgba(255,255,255,.06));
+  border-top: 1px solid var(--border);
 }
 
 /* ---------- name dialog (lobby create) ---------- */
@@ -364,7 +360,7 @@
   position: fixed; inset: 0;
   z-index: 130;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(0,0,0,.6);
+  background: var(--overlay);
   backdrop-filter: blur(8px);
   padding: 24px;
 }
@@ -374,9 +370,9 @@
   display: flex; flex-direction: column; gap: 12px;
   padding: 26px 24px;
   border-radius: 22px;
-  background: var(--card-solid, #17141F);
-  border: 1px solid rgba(124,92,255,.25);
-  box-shadow: 0 24px 60px rgba(0,0,0,.6), 0 0 50px rgba(108,77,255,.12);
+  background: var(--elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
   animation: mr-card-in .3s cubic-bezier(.2,.9,.3,1);
   text-align: center;
 }
@@ -386,38 +382,38 @@
   margin: 0 auto;
   display: grid; place-items: center;
   border-radius: 16px;
-  background: linear-gradient(135deg, rgba(124,92,255,.25), rgba(124,92,255,.08));
-  border: 1px solid rgba(124,92,255,.35);
-  color: #B9AFFF;
+  background: var(--accent-soft);
+  border: 1px solid rgba(var(--accent-rgb), .3);
+  color: var(--accent);
 }
 .mr-name-glow svg { width: 24px; height: 24px; }
 
 .mr-name-title {
   font-size: 17px; font-weight: 800;
-  color: var(--text, #fff);
+  color: var(--text);
 }
 
 .mr-name-sub {
   font-size: 12px; font-weight: 600;
-  color: var(--text-muted, rgba(255,255,255,.5));
+  color: var(--text-muted);
   margin-top: -6px;
 }
 
 .mr-name-input {
   width: 100%;
   padding: 13px 16px;
-  border: 1px solid var(--stroke, rgba(255,255,255,.14));
-  border-radius: 12px;
-  background: var(--input-bg, rgba(0,0,0,.3));
-  color: var(--text, #fff);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  color: var(--text);
   font-size: 15px; font-weight: 700;
   font-family: Manrope, sans-serif;
   outline: none;
   text-align: center;
 }
 .mr-name-input:focus {
-  border-color: #7C5CFF;
-  box-shadow: 0 0 0 3px rgba(108,77,255,.18);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .mr-name-btns {
@@ -441,9 +437,9 @@
   position: relative;
   width: 100%;
   aspect-ratio: 16/9;
-  border-radius: 16px;
+  border-radius: var(--radius);
   background: #000;
-  border: 1px solid var(--stroke, rgba(255,255,255,.08));
+  border: 1px solid var(--border);
   overflow: hidden;
   display: grid; place-items: center;
   flex-shrink: 0;
@@ -485,7 +481,6 @@
 
 /* ============================================================
    ROOM — Song Info + Controls
-   (volume button + slider styles HATA diye — button gaya)
    ============================================================ */
 
 .mr-songinfo {
@@ -495,7 +490,7 @@
 
 .mr-song-title {
   font-size: 15px; font-weight: 800;
-  color: var(--text, #fff);
+  color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   text-align: center;
 }
@@ -506,7 +501,7 @@
 
 .mr-p-time, .mr-p-dur {
   font-size: 10px; font-weight: 700;
-  color: var(--text-muted, rgba(255,255,255,.5));
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
@@ -514,14 +509,14 @@
 .mr-p-bar {
   flex: 1; height: 4px;
   border-radius: 3px;
-  background: var(--stroke, rgba(255,255,255,.1));
+  background: var(--border-strong);
   overflow: hidden;
 }
 
 .mr-p-fill {
   height: 100%;
   border-radius: 3px;
-  background: linear-gradient(90deg, #7C5CFF, #B9AFFF);
+  background: var(--gradient);
   transition: width 1s linear;
 }
 
@@ -535,28 +530,30 @@
 .mr-ctrl {
   width: 54px; height: 54px;
   display: flex; align-items: center; justify-content: center;
-  border: 1px solid var(--stroke-strong, rgba(255,255,255,.18));
+  border: 1px solid var(--border-strong);
   border-radius: 16px;
-  background: var(--card, rgba(255,255,255,.05));
-  color: var(--text, #fff);
+  background: var(--card);
+  color: var(--text);
   cursor: pointer;
   transition: transform .12s ease;
 }
 .mr-ctrl:active { transform: scale(.92); }
 .mr-ctrl svg { width: 22px; height: 22px; }
 
+/* pause — main CTA, app gradient */
 .mr-ctrl-pause {
   width: 64px; height: 64px;
   border-radius: 20px;
-  background: linear-gradient(135deg, #7C5CFF, #5A34E8);
+  background: var(--gradient);
   border: none;
-  box-shadow: 0 8px 24px rgba(108,77,255,.35);
+  color: var(--on-accent);
+  box-shadow: 0 8px 24px var(--glow-accent);
 }
 .mr-ctrl-pause svg { width: 26px; height: 26px; }
 
 .mr-ctrl-end {
-  color: #FF6B6B;
-  border-color: rgba(255,107,107,.3);
+  color: var(--danger);
+  border-color: rgba(var(--danger-rgb), .3);
 }
 
 /* ============================================================
@@ -572,7 +569,7 @@
 .mr-queue-label {
   flex-shrink: 0;
   font-size: 9px; font-weight: 800; letter-spacing: 2px;
-  color: var(--text-muted, rgba(255,255,255,.5));
+  color: var(--text-muted);
 }
 
 .mr-queue {
@@ -589,43 +586,43 @@
   display: flex; align-items: center; gap: 6px;
   padding: 5px 10px;
   border-radius: 9px;
-  background: var(--card, rgba(255,255,255,.05));
-  border: 1px solid var(--stroke, rgba(255,255,255,.08));
+  background: var(--card);
+  border: 1px solid var(--border);
 }
 
 .mr-qi-num {
   font-size: 10px; font-weight: 800;
-  color: var(--text-muted, rgba(255,255,255,.5));
+  color: var(--text-muted);
 }
 
 .mr-qi-title {
   font-size: 11px; font-weight: 700;
-  color: var(--text, rgba(255,255,255,.7));
+  color: var(--text);
+  opacity: .85;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   max-width: 120px;
 }
 
 .mr-qi-dur {
   font-size: 10px; font-weight: 600;
-  color: var(--text-muted, rgba(255,255,255,.35));
+  color: var(--text-muted);
+  opacity: .7;
 }
 
 .mr-queue-empty {
   font-size: 11px; font-weight: 600;
-  color: var(--text-muted, rgba(255,255,255,.3));
+  color: var(--text-muted);
+  opacity: .6;
 }
 
 .mr-queue-more {
   flex-shrink: 0;
   font-size: 10px; font-weight: 700;
-  color: var(--text-muted, rgba(255,255,255,.5));
+  color: var(--text-muted);
 }
 
 /* ============================================================
    ROOM — CHAT: RIGHT-SIDE DRAWER
-   FIX: bottom-sheet hata — ab right se slide hota hai.
-   Keyboard khulne pe 100dvh + flex layout se list scroll
-   hoti hai, composer ke upar — bekaar jama nahi hota.
    ============================================================ */
 
 .mr-chat-panel {
@@ -635,12 +632,12 @@
   height: 100dvh;
   z-index: 120;
   display: flex; flex-direction: column;
-  background: var(--bg, #0A0D12);
-  border-left: 1px solid var(--stroke-strong, rgba(255,255,255,.15));
+  background: var(--bg);
+  border-left: 1px solid var(--border-strong);
   border-radius: 20px 0 0 20px;
   transform: translateX(105%);
   transition: transform .28s cubic-bezier(.2,.9,.3,1);
-  box-shadow: -14px 0 44px rgba(0,0,0,.5);
+  box-shadow: var(--shadow);
 }
 
 .mr-chat-panel.open { transform: translateX(0); }
@@ -649,20 +646,20 @@
   flex-shrink: 0;
   display: flex; align-items: center; justify-content: space-between;
   padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 8px;
-  border-bottom: 1px solid var(--stroke, rgba(255,255,255,.08));
+  border-bottom: 1px solid var(--border);
 }
 
 .mr-chat-title {
   font-size: 12px; font-weight: 800; letter-spacing: 2px;
-  color: var(--text, #fff);
+  color: var(--text);
 }
 
 .mr-chat-close {
   width: 32px; height: 32px;
   display: flex; align-items: center; justify-content: center;
   border: none; border-radius: 50%;
-  background: var(--card, rgba(255,255,255,.08));
-  color: var(--text, #fff);
+  background: var(--chip-bg);
+  color: var(--text);
   cursor: pointer;
 }
 .mr-chat-close:active { transform: scale(.9); }
@@ -675,7 +672,7 @@
   overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 8px;
   padding: 10px 12px;
-  min-height: 0;   /* flex scroll fix — list hi scroll kare */
+  min-height: 0;   /* flex scroll fix */
 }
 
 .mr-msg {
@@ -683,34 +680,36 @@
   max-width: 85%;
   padding: 8px 12px;
   border-radius: 14px 14px 14px 4px;
-  background: var(--card, rgba(255,255,255,.06));
+  background: var(--card);
   align-self: flex-start;
 }
 .mr-msg.mine {
   align-self: flex-end;
-  background: rgba(124,92,255,.18);
+  background: var(--accent-soft);
+  border: 1px solid rgba(var(--accent-rgb), .2);
   border-radius: 14px 14px 4px 14px;
 }
 
 .mr-msg-name {
   font-size: 11px; font-weight: 800;
-  color: var(--text-muted, rgba(255,255,255,.6));
+  color: var(--text-muted);
 }
-.mr-msg.mine .mr-msg-name { color: var(--text-muted, rgba(255,255,255,.4)); }
+.mr-msg.mine .mr-msg-name { opacity: .7; }
 
 .mr-msg-text {
   font-size: 13px; font-weight: 500;
-  color: var(--text, rgba(255,255,255,.85));
+  color: var(--text);
   word-break: break-word;
 }
 
+/* Lumine — bot announcements */
 .mr-lumine {
   display: flex; flex-direction: column; gap: 4px;
   align-self: stretch;
   padding: 10px 14px;
   border-radius: 14px;
-  background: var(--card, rgba(255,255,255,.04));
-  border: 1px solid var(--stroke, rgba(255,255,255,.08));
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   margin: 2px 0;
 }
 
@@ -719,24 +718,24 @@
   width: fit-content;
   padding: 2px 8px;
   border-radius: 7px;
-  background: rgba(124,92,255,.16);
-  border: 1px solid rgba(124,92,255,.3);
+  background: var(--accent-soft);
+  border: 1px solid rgba(var(--accent-rgb), .28);
   font-size: 9px; font-weight: 800; letter-spacing: 1px;
-  color: #CFC4FF;
+  color: var(--accent);
 }
 
 .mr-lumine-line {
   font-size: 12px; font-weight: 600;
-  color: var(--text-muted, rgba(255,255,255,.75));
+  color: var(--text-muted);
   line-height: 1.4;
 }
 
-.mr-l-song .mr-lumine-line { color: var(--text, #fff); font-weight: 700; }
-.mr-l-skip .mr-lumine-badge { color: #F1C40F; }
-.mr-l-end .mr-lumine-badge { color: #FF6B6B; }
-.mr-l-pause .mr-lumine-badge { color: #F1C40F; }
+.mr-l-song .mr-lumine-line { color: var(--text); font-weight: 700; }
+.mr-l-skip .mr-lumine-badge { color: var(--gold); border-color: var(--gold-border); background: var(--gold-soft); }
+.mr-l-pause .mr-lumine-badge { color: var(--gold); border-color: var(--gold-border); background: var(--gold-soft); }
+.mr-l-end .mr-lumine-badge { color: var(--danger); border-color: rgba(var(--danger-rgb), .3); background: var(--danger-soft); }
 .mr-l-searching .mr-lumine-line {
-  color: var(--text-muted, rgba(255,255,255,.5));
+  opacity: .8;
   font-style: italic;
 }
 .mr-l-system { opacity: .85; }
@@ -751,41 +750,41 @@
   flex: 1;
   min-width: 0;
   padding: 12px 16px;
-  border: 1px solid var(--stroke, rgba(255,255,255,.12));
+  border: 1px solid var(--border);
   border-radius: 22px;
-  background: var(--input-bg, rgba(0,0,0,.3));
-  color: var(--text, #fff);
+  background: var(--input-bg);
+  color: var(--text);
   font-size: 16px; /* iOS auto-zoom prevent */
   font-family: Manrope, sans-serif;
   outline: none;
 }
 .mr-chat-input:focus {
-  border-color: rgba(124,92,255,.6);
+  border-color: var(--accent);
 }
 
 .mr-chat-send {
   width: 46px; height: 46px;
   border: none; border-radius: 50%;
-  background: linear-gradient(135deg, #7C5CFF, #5A34E8);
-  color: #fff;
+  background: var(--gradient);
+  color: var(--on-accent);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 6px 18px rgba(108,77,255,.35);
+  box-shadow: 0 6px 18px var(--glow-accent);
 }
 .mr-chat-send:active { transform: scale(.92); }
 .mr-chat-send svg { width: 19px; height: 19px; }
 
-/* chat box ke END me arrow — chat band karne ke liye */
+/* chat box ke END me arrow — close bar */
 .mr-chat-endbar {
   flex-shrink: 0;
   height: 46px;
   margin: 0 12px calc(10px + env(safe-area-inset-bottom, 0px));
   display: flex; align-items: center; justify-content: center; gap: 8px;
-  border: 1px solid var(--stroke, rgba(255,255,255,.1));
+  border: 1px solid var(--border);
   border-radius: 14px;
-  background: var(--card, rgba(255,255,255,.07));
-  color: var(--text-muted, rgba(255,255,255,.7));
+  background: var(--chip-bg);
+  color: var(--text-muted);
   cursor: pointer;
   font-size: 10px; font-weight: 800; letter-spacing: 2px;
 }
@@ -799,12 +798,12 @@
   right: 16px; bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   width: 54px; height: 54px;
   border: none; border-radius: 50%;
-  background: linear-gradient(135deg, #7C5CFF, #5A34E8);
-  color: #fff;
+  background: var(--gradient);
+  color: var(--on-accent);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   z-index: 110;
-  box-shadow: 0 10px 28px rgba(108,77,255,.4);
+  box-shadow: 0 10px 28px var(--glow-accent);
 }
 .mr-chat-fab:active { transform: scale(.92); }
 .mr-chat-fab svg { width: 22px; height: 22px; }
@@ -815,16 +814,13 @@
   padding: 0 5px;
   display: flex; align-items: center; justify-content: center;
   border-radius: 10px;
-  background: #E74C3C;
+  background: var(--danger);
   color: #fff;
   font-size: 10px; font-weight: 800;
 }
 
 /* ============================================================
    FULLSCREEN (landscape)
-   FIX: real fullscreen + orientation.lock — video pura bhar
-   jata hai. Song info video ke upar overlay me chhota dikhta
-   hai. FS button top-right me rehta hai (exit ke liye).
    ============================================================ */
 
 .mr-fullscreen .mr-header,
@@ -867,6 +863,7 @@
 .mr-fullscreen .mr-song-title {
   font-size: 12px;
   text-align: left;
+  color: #fff;
 }
 
 /* fs button top-right in fullscreen */
@@ -877,9 +874,7 @@
   background: rgba(0,0,0,.5);
 }
 
-/* Compact landscape fallback — jab orientation lock support
-   na ho (iOS Safari), user manually phone ghumayega to ye
-   compact layout milega */
+/* Compact landscape fallback — jab orientation lock support na ho */
 @media (orientation: landscape) and (max-height: 500px) {
   .mr-room-page .mr-header,
   .mr-room-page .mr-queue-wrap { display: none; }
@@ -906,7 +901,7 @@
   position: fixed; inset: 0;
   z-index: 130;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(0,0,0,.7);
+  background: var(--overlay);
   backdrop-filter: blur(8px);
   padding: 24px;
 }
@@ -917,14 +912,14 @@
   align-items: center; gap: 12px;
   padding: 30px 24px;
   border-radius: 24px;
-  background: var(--card-solid, #17141F);
-  border: 1px solid rgba(124,92,255,.25);
-  box-shadow: 0 24px 60px rgba(0,0,0,.6);
+  background: var(--elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
   animation: mr-card-in .35s cubic-bezier(.2,.9,.3,1);
 }
 
 .mr-unlock-icon {
-  color: #B9AFFF;
+  color: var(--accent);
 }
 .mr-unlock-icon svg { width: 44px; height: 44px; animation: mr-pulse 2s infinite; }
 
@@ -935,12 +930,12 @@
 
 .mr-unlock-title {
   font-size: 20px; font-weight: 800; letter-spacing: 1px;
-  color: var(--text, #fff);
+  color: var(--text);
 }
 
 .mr-unlock-sub {
   font-size: 12px; font-weight: 600;
-  color: var(--text-muted, rgba(255,255,255,.5));
+  color: var(--text-muted);
   text-align: center;
 }
 
@@ -948,7 +943,7 @@
   position: fixed; inset: 0;
   z-index: 130;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(0,0,0,.6);
+  background: var(--overlay);
   backdrop-filter: blur(6px);
   padding: 24px;
 }
@@ -958,21 +953,21 @@
   display: flex; flex-direction: column; gap: 12px;
   padding: 24px 20px;
   border-radius: 20px;
-  background: var(--card-solid, #17141F);
-  border: 1px solid var(--stroke, rgba(255,255,255,.1));
+  background: var(--elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
   animation: mr-card-in .3s ease-out;
 }
 
 .mr-exit-title {
   font-size: 17px; font-weight: 800;
-  color: var(--text, #fff);
+  color: var(--text);
   text-align: center;
 }
 
-/* FIX: purane code me class 'mr-exist-sub' typo thi — ab sahi hai */
 .mr-exit-sub {
   font-size: 12px; font-weight: 600;
-  color: var(--text-muted, rgba(255,255,255,.5));
+  color: var(--text-muted);
   text-align: center;
 }
 
@@ -986,162 +981,20 @@
 }
 
 /* ============================================================
-   LIGHT THEME
+   LIGHT THEME — NOTE:
+   Poora [data-theme="light"] section DELETE ho gaya!
+   Sab colors ab app ke tokens (var(--accent), var(--bg) etc.)
+   use karte hain jo dono themes me automatically sahi values
+   dete hain. Vinyl disc jaan-boojh kar dark rakha hai —
+   real vinyl record jaisa, ivory theme pe premium contrast
+   deta hai. Agar light me vinyl bhi halka chahiye ho to
+   niche wali block un-comment karo:
    ============================================================ */
 
-[data-theme="light"] .mr-lobby-page,
-[data-theme="light"] .mr-room-page {
-  background: var(--bg, #F5F5F5);
+/*
+[data-theme="light"] .mr-vinyl-disc {
+  background: radial-gradient(circle at 35% 30%, #E8DFC9, #D9CDB0 55%, #CFC2A0);
 }
-
-[data-theme="light"] .mr-lobby-page {
-  background:
-    radial-gradient(120% 90% at 50% -10%, rgba(108,77,255,.10), transparent 60%),
-    var(--bg, #F5F5F5);
-}
-
-[data-theme="light"] .mr-header {
-  background: var(--bg, #F5F5F5);
-  border-bottom-color: rgba(0,0,0,.08);
-}
-
-[data-theme="light"] .mr-hdr-btn {
-  background: rgba(0,0,0,.06);
-  color: #1A1A1A;
-}
-
-[data-theme="light"] .mr-roomname,
-[data-theme="light"] .mr-code-val,
-[data-theme="light"] .mr-online-num {
-  color: #1A1A1A;
-}
-
-[data-theme="light"] .mr-code-chip {
-  background: rgba(0,0,0,.05);
-  border-color: rgba(0,0,0,.12);
-}
-
-[data-theme="light"] .mr-hero-title {
-  background: linear-gradient(120deg, #1A1A1A 20%, #5A34E8 60%, #B23BC8 90%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-[data-theme="light"] .mr-hero-sub,
-[data-theme="light"] .mr-guide,
-[data-theme="light"] .mr-guide-note,
-[data-theme="light"] .mr-stat-label,
-[data-theme="light"] .mr-name-sub {
-  color: rgba(0,0,0,.55);
-}
-
-[data-theme="light"] .mr-stat,
-[data-theme="light"] .mr-join-card,
-[data-theme="light"] .mr-guide,
-[data-theme="light"] .mr-queue-item,
-[data-theme="light"] .mr-msg,
-[data-theme="light"] .mr-lumine {
-  background: rgba(0,0,0,.04);
-  border-color: rgba(0,0,0,.08);
-}
-
-[data-theme="light"] .mr-stat-num { color: #1A1A1A; }
-
-[data-theme="light"] .mr-create-btn {
-  background: linear-gradient(135deg, #7C5CFF, #5A34E8);
-}
-
-[data-theme="light"] .mr-join-input {
-  background: #fff;
-  color: #1A1A1A;
-  border-color: rgba(0,0,0,.15);
-}
-[data-theme="light"] .mr-join-input:focus {
-  border-color: #7C5CFF;
-  box-shadow: 0 0 0 3px rgba(108,77,255,.15);
-}
-
-[data-theme="light"] .mr-join-btn {
-  background: rgba(108,77,255,.1);
-  color: #5A34E8;
-  border-color: rgba(108,77,255,.3);
-}
-
-[data-theme="light"] .mr-g-cmd {
-  background: rgba(108,77,255,.08);
-  border-color: rgba(108,77,255,.2);
-  color: #5A34E8;
-}
-
-[data-theme="light"] .mr-notes span { color: rgba(90,52,232,.2); }
-
-[data-theme="light"] .mr-name-card,
-[data-theme="light"] .mr-unlock-card,
-[data-theme="light"] .mr-exit-card {
-  background: #fff;
-  border-color: rgba(0,0,0,.1);
-  box-shadow: 0 20px 50px rgba(0,0,0,.15);
-}
-
-[data-theme="light"] .mr-name-title,
-[data-theme="light"] .mr-unlock-title,
-[data-theme="light"] .mr-exit-title,
-[data-theme="light"] .mr-song-title,
-[data-theme="light"] .mr-chat-title {
-  color: #1A1A1A;
-}
-
-[data-theme="light"] .mr-name-input,
-[data-theme="light"] .mr-chat-input {
-  background: rgba(0,0,0,.04);
-  color: #1A1A1A;
-  border-color: rgba(0,0,0,.12);
-}
-
-[data-theme="light"] .mr-ctrl {
-  background: rgba(0,0,0,.04);
-  border-color: rgba(0,0,0,.12);
-  color: #1A1A1A;
-}
-[data-theme="light"] .mr-ctrl-end { color: #C0392B; border-color: rgba(192,57,43,.3); }
-
-[data-theme="light"] .mr-p-bar { background: rgba(0,0,0,.1); }
-[data-theme="light"] .mr-p-time,
-[data-theme="light"] .mr-p-dur { color: rgba(0,0,0,.5); }
-
-[data-theme="light"] .mr-qi-title { color: rgba(0,0,0,.7); }
-[data-theme="light"] .mr-qi-num,
-[data-theme="light"] .mr-qi-dur { color: rgba(0,0,0,.4); }
-
-[data-theme="light"] .mr-chat-panel {
-  background: var(--bg, #F5F5F5);
-  border-left-color: rgba(0,0,0,.1);
-}
-
-[data-theme="light"] .mr-msg.mine {
-  background: rgba(108,77,255,.12);
-}
-
-[data-theme="light"] .mr-msg-name { color: rgba(0,0,0,.5); }
-[data-theme="light"] .mr-msg-text,
-[data-theme="light"] .mr-lumine-line {
-  color: rgba(0,0,0,.75);
-}
-
-[data-theme="light"] .mr-lumine-badge {
-  background: rgba(108,77,255,.08);
-  color: #5A34E8;
-}
-
-[data-theme="light"] .mr-chat-close,
-[data-theme="light"] .mr-chat-endbar {
-  background: rgba(0,0,0,.06);
-  color: #1A1A1A;
-  border-color: rgba(0,0,0,.1);
-}
-
-[data-theme="light"] .mr-unlock-overlay { background: rgba(245,245,245,.9); }
-[data-theme="light"] .mr-unlock-sub,
-[data-theme="light"] .mr-exit-sub { color: rgba(0,0,0,.5); }
-[data-theme="light"] .mr-exit-overlay { background: rgba(245,245,245,.88); }
+[data-theme="light"] .mr-vinyl-grooves i { border-color: rgba(90,70,45,.12); }
+[data-theme="light"] .mr-vinyl-tonearm { border-color: rgba(90,70,45,.3); }
+*/
