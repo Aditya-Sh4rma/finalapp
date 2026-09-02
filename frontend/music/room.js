@@ -340,7 +340,7 @@ export async function render(container, params) {
         if (paused) videoEl.pause();
         else {
           const target = new Date(lastState.current.started_at).getTime();
-          videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000;
+          videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000);
           videoEl.play().catch(() => {});
         }
       } else if (paused) {
