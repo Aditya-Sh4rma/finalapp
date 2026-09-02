@@ -19,10 +19,19 @@ LUMINE_NAME = "Lumine Music"
 ROOMS: dict[str, dict] = {}
 CONNS: dict[str, dict[int, set]] = {}
 _sweeper: asyncio.Task | None = None
+_bg_tasks: set = set()
 
 
 class RoomError(ApiError):
     pass
+
+
+def _spawn(coro) -> asyncio.Task:
+    """Background task — fire & forget, exceptions log hongi."""
+    task = asyncio.get_event_loop().create_task(coro)
+    _bg_tasks.add(task)
+    task.add_done_callback(_bg_tasks.discard)
+    return task
 
 
 def _code() -> str:
@@ -144,10 +153,27 @@ async def chat_message(room: dict, user: dict, text: str) -> dict | None:
     room["chat"].append(msg)
     room["last_activity"] = utcnow()
 
+    # FIX: ab sirf chat event jaata hai — pehle event={"t":"chat"}
+    # broadcast() ke andar "t":"state" ko OVERWRITE kar deta tha,
+    # isliye /play ke baad naya song client tak pahunchta hi nahi tha.
+    broadcast_event(room, {"t": "chat", "msg": msg})
+
+    # FIX: commands ab BACKGROUND me chalte hain — POST turant return
+    # karta hai. Pehle /play ka request download hone tak hang hota
+    # rehta tha -> timeout -> client message wapas input me daal deta
+    # tha -> dobara send (duplicate message bug).
     if text.startswith("/"):
-        await commands.handle(room, user, text)
-    broadcast(room, event={"t": "chat", "msg": msg})
+        _spawn(commands.handle(room, user, text))
+
     return msg
+
+
+def run_action(room: dict, user: dict, action: str, query: str = "") -> None:
+    """Room screen ke BUTTONS (skip/pause/end) yahan aate hain.
+    User ka koi chat message add NAHI hota — sirf Lumine Music
+    announcement broadcast hota hai. Background execution."""
+    from backend.app.music import commands
+    _spawn(commands.handle_action(room, user, action, query))
 
 
 def lumine_msg(room: dict, mtype: str, text: str, data: dict | None = None):
@@ -161,15 +187,17 @@ def lumine_msg(room: dict, mtype: str, text: str, data: dict | None = None):
         "ts": utcnow().isoformat(),
     }
     room["chat"].append(msg)
+    # FIX: pehle sirf deque me append hota tha — WS connected clients
+    # ko instant nahi milta tha, sirf refresh karne pe dikhta tha.
+    broadcast_event(room, {"t": "chat", "msg": msg})
 
 
-def broadcast(room: dict, event: dict | None = None) -> None:
+def broadcast(room: dict) -> None:
+    """Pure state broadcast — sirf t:state jaata hai."""
     for uid, socks in list(CONNS.get(room["id"], {}).items()):
         if not socks or uid not in room["members"]:
             continue
         payload = {"t": "state", **serialize(room, uid)}
-        if event:
-            payload.update(event)
         for q in list(socks):
             try:
                 q.put_nowait(payload)
@@ -178,6 +206,7 @@ def broadcast(room: dict, event: dict | None = None) -> None:
 
 
 def broadcast_event(room: dict, event: dict) -> None:
+    """Sirf event (chat etc.) broadcast — state ko chhua nahi jaata."""
     for uid, socks in list(CONNS.get(room["id"], {}).items()):
         if not socks or uid not in room["members"]:
             continue
@@ -308,9 +337,19 @@ async def _sweep_loop():
 
 def destroy(room_id: str) -> None:
     room = ROOMS.pop(room_id, None)
-    CONNS.pop(room_id, None)
+    conns = CONNS.pop(room_id, None)
     if room:
         room["_gen"] += 1
         room["members"].clear()
         room["queue"].clear()
         room["chat"].clear()
+    # FIX: room destroy hone pe connected clients ko notify karo —
+    # warna wo frozen screen pe atke rehte the.
+    if conns:
+        for uid, socks in conns.items():
+            for q in list(socks):
+                try:
+                    q.put_nowait({"t": "error", "code": "ROOM_CLOSED",
+                                  "detail": "This room has been closed"})
+                except Exception:
+                    pass
