@@ -820,7 +820,9 @@
 }
 
 /* ============================================================
-   FULLSCREEN (landscape)
+   FULLSCREEN — movie-style
+   FIX: pehle flex:1 + aspect-ratio:auto se portrait me video
+   beech me chhoti atki rehti thi + blank screen.
    ============================================================ */
 
 .mr-fullscreen .mr-header,
@@ -832,27 +834,30 @@
 }
 
 .mr-fullscreen .mr-stage {
-  position: relative;
-  padding: 0;
-  gap: 0;
   flex: 1;
+  position: relative;
+  padding: 0; gap: 0;
+  background: #000;
 }
 
+/* video container poori screen — video khud center hoga */
 .mr-fullscreen .mr-screen2 {
-  flex: 1;
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
   aspect-ratio: auto;
-  border-radius: 0;
-  border: none;
+  border-radius: 0; border: none;
+  background: #000;
 }
 
 .mr-fullscreen .mr-video { object-fit: contain; }
 
-/* song info as top overlay in fullscreen */
+/* song title — chhota overlay upar */
 .mr-fullscreen .mr-songinfo {
   position: absolute;
   top: calc(8px + env(safe-area-inset-top, 0px));
-  left: 14px; right: 56px;
-  z-index: 5;
+  left: 14px; right: 64px;
+  z-index: 9;
   padding: 6px 10px;
   border-radius: 12px;
   background: rgba(0,0,0,.45);
@@ -860,21 +865,52 @@
   -webkit-backdrop-filter: blur(6px);
   pointer-events: none;
 }
-.mr-fullscreen .mr-song-title {
-  font-size: 12px;
-  text-align: left;
-  color: #fff;
-}
+.mr-fullscreen .mr-song-title { font-size: 12px; text-align: left; color: #fff; }
+.mr-fullscreen .mr-p-progress { display: none; }
 
-/* fs button top-right in fullscreen */
+/* exit button — top-right, hamesha visible */
 .mr-fullscreen .mr-fs-btn {
-  top: calc(10px + env(safe-area-inset-top, 0px));
-  bottom: auto; right: 10px;
-  width: 38px; height: 38px;
-  background: rgba(0,0,0,.5);
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  bottom: auto; right: 12px;
+  width: 42px; height: 42px;
+  background: rgba(0,0,0,.55);
+  z-index: 10;
 }
 
-/* Compact landscape fallback — jab orientation lock support na ho */
+/* rotate hint — SIRF portrait fullscreen me (kyunki iOS/Telegram
+   me orientation lock support nahi hota, user khud ghumaega) */
+.mr-rotate-hint {
+  display: none;
+  position: absolute;
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  left: 50%; transform: translateX(-50%);
+  z-index: 10;
+  flex-direction: column;
+  align-items: center; gap: 6px;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgba(0,0,0,.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 10px; font-weight: 800; letter-spacing: 1.5px;
+  pointer-events: none;
+}
+.mr-rotate-hint svg {
+  width: 22px; height: 22px;
+  animation: mr-rotate-phone 2.4s ease-in-out infinite;
+}
+@keyframes mr-rotate-phone {
+  0%, 15% { transform: rotate(0deg); }
+  55%, 70% { transform: rotate(90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@media (orientation: portrait) {
+  .mr-fullscreen .mr-rotate-hint { display: flex; }
+}
+
+/* compact landscape — BINA fullscreen ke phone ghumane pe */
 @media (orientation: landscape) and (max-height: 500px) {
   .mr-room-page .mr-header,
   .mr-room-page .mr-queue-wrap { display: none; }
