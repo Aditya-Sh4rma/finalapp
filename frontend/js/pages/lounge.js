@@ -2,6 +2,7 @@ import { store } from '../store.js';
 import { el, icon } from '../ui.js';
 import { haptic } from '../tg.js';
 import * as globalChat from './globalChat.js';
+import * as musicLobby from '../music/lobby.js';
 
 export async function render(container) {
   container.classList.add('lg-page');
@@ -32,7 +33,7 @@ export async function render(container) {
     contentEl.innerHTML = '';
 
     if (tab === 'music') {
-      renderMusicPlaceholder(contentEl);
+      await musicLobby.render(contentEl);
     } else {
       await globalChat.render(contentEl);
     }
@@ -41,20 +42,4 @@ export async function render(container) {
   container.append(tabBar, contentEl);
 
   await globalChat.render(contentEl);
-}
-
-function renderMusicPlaceholder(host) {
-  host.append(
-    el('div', { class: 'lg-placeholder' },
-      el('div', { class: 'lg-ph-art' },
-        el('div', { class: 'lg-disc' },
-          el('div', { class: 'lg-disc-inner' },
-            ...[0, 1, 2, 3, 4].map(i =>
-              el('i', { style: `animation-delay:${i * 0.15}s` }))),
-          el('div', { class: 'lg-disc-dot' }))),
-      el('div', { class: 'lg-ph-title', text: 'MUSIC ROOM' }),
-      el('div', { class: 'lg-ph-sub', text: 'Listen together in perfect sync' }),
-      el('div', { class: 'lg-ph-badge' }, '🎧 COMING SOON'),
-    ),
-  );
 }
