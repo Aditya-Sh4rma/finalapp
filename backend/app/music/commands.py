@@ -40,12 +40,11 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
 
     if len(room["queue"]) >= 15:
         rooms.lumine_msg(room, "system",
-                         "Queue is full (15 max) — /skip to move on")
+                         "Queue is full (15 max)")
         return
 
     room["last_activity"] = utcnow()
 
-    # nothing playing (or paused-room with nothing active) and queue empty -> play NOW
     will_play_now = room["current"] is None and not room["queue"]
 
     if will_play_now:
@@ -115,13 +114,27 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
 
 async def cmd_skip(room: dict, user: dict) -> None:
     uid = user["id"]
+    uname = room["members"].get(uid, {}).get("name") or "Listener"
     room["last_activity"] = utcnow()
 
     if room["current"] is None:
-        rooms.lumine_msg(room, "system", "Nothing is playing right now")
+        if not room["queue"]:
+            rooms.lumine_msg(room, "system",
+                             "Nothing is playing and the queue is empty")
+        else:
+            rooms.lumine_msg(room, "system", "Nothing is playing right now")
         return
 
-    await player.next_song(room, skipped=True, skipped_by=room["members"].get(uid, {}).get("name") or "Listener")
+    cur_title = room["current"]["title"]
+
+    if not room["queue"]:
+        await player.stop_current(room)
+        rooms.lumine_msg(
+            room, "skip",
+            f"Skipped: {cur_title} — Queue is empty, nothing next")
+        return
+
+    await player.next_song(room, skipped=True, skipped_by=uname)
 
 
 async def cmd_pause(room: dict, user: dict) -> None:
@@ -147,9 +160,17 @@ async def cmd_end(room: dict, user: dict) -> None:
         rooms.lumine_msg(room, "system", "Only the host can use /end")
         return
 
+    had_current = room["current"] is not None
+    had_queue = len(room["queue"]) > 0
+
     room["last_activity"] = utcnow()
     await player.stop_all(room)
-    rooms.lumine_msg(room, "end", "Playback stopped and queue cleared by host")
+
+    if not had_current and not had_queue:
+        rooms.lumine_msg(room, "system", "Nothing to stop — already empty")
+    else:
+        rooms.lumine_msg(room, "end",
+                         "Playback stopped and queue cleared")
 
 
 def cmd_help(room: dict) -> None:
