@@ -27,6 +27,8 @@ import * as unoLobby from '../uno/lobby.js';
 import * as unoRoom from '../uno/room.js';
 import * as brickStacker from '../brickstacker/game.js';
 import * as mines from '../mines/game.js';
+import * as musicLobby from '../music/lobby.js';
+import * as musicRoom from '../music/room.js';
 
 function renderTopbar() {
   const bar = document.getElementById('topbar');
@@ -102,6 +104,8 @@ async function bootstrap() {
     { pattern: '/spin/play', page: { render: spin.renderPlay } },
     { pattern: '/uno', page: unoLobby },
     { pattern: '/uno/room/:id', page: unoRoom },
+    { pattern: '/music', page: musicLobby },
+    { pattern: '/music/room/:id', page: musicRoom },
     { pattern: '/auction', page: auction },
     { pattern: '/auction/:id', page: auctionDetail },
     { pattern: '/create-auction', page: createAuction },
