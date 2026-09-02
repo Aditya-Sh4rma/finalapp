@@ -1,8 +1,8 @@
 import { store } from '../store.js';
 import { el, icon } from '../ui.js';
 import { haptic } from '../tg.js';
-import { harem } from './harem.js';
-import { auction } from './auction.js';
+import * as harem from './harem.js';
+import * as auction from './auction.js';
 
 export async function render(container) {
   container.classList.add('lg-page');
