@@ -3,7 +3,6 @@ import logging
 import os
 import re
 import time
-from pathlib import Path
 
 import aiohttp
 from py_yt import VideosSearch
@@ -16,13 +15,12 @@ CACHE_DIR = settings.MUSIC_CACHE_DIR
 CACHE_MAX_FILES = settings.MUSIC_CACHE_MAX_FILES
 SEARCH_CACHE_TTL = 3600
 
-_search_cache: dict[str, tuple] = {}    # query -> (expires, track)
+_search_cache: dict[str, tuple] = {}
 _search_lock = asyncio.Lock()
 _dl_locks: dict[str, asyncio.Lock] = {}
 
 
 def _to_seconds(duration: str) -> int:
-    """'3:45' / '1:02:33' -> seconds."""
     if not duration:
         return 0
     parts = duration.strip().split(":")
@@ -37,7 +35,6 @@ def _to_seconds(duration: str) -> int:
 
 
 async def search(query: str) -> dict | None:
-    """Search YouTube via py_yt. Returns {video_id, title, duration, thumbnail}."""
     q = query.strip()[:100]
     if not q:
         return None
@@ -53,7 +50,6 @@ async def search(query: str) -> dict | None:
         try:
             results = await VideosSearch(q, limit=3).next()
             items = (results or {}).get("result") or []
-            # prefer first result with a sane duration
             for data in items:
                 dur = _to_seconds(data.get("duration") or "")
                 if dur <= 0 or dur > 1800:
@@ -69,7 +65,6 @@ async def search(query: str) -> dict | None:
                     continue
                 _search_cache[q] = (time.time() + SEARCH_CACHE_TTL, track)
                 return track
-            # fallback: first item even if duration weird
             if items:
                 data = items[0]
                 track = {
@@ -87,9 +82,10 @@ async def search(query: str) -> dict | None:
     return None
 
 
-def _cache_path(video_id: str) -> str:
+def _cache_path(video_id: str, mode: str = "audio") -> str:
     safe = re.sub(r"[^A-Za-z0-9_-]", "", video_id)[:20]
-    return os.path.join(CACHE_DIR, f"{safe}.mp3")
+    ext = "mp4" if mode == "video" else "mp3"
+    return os.path.join(CACHE_DIR, f"{safe}.{ext}")
 
 
 def _clean_id(video_id: str) -> str:
@@ -97,10 +93,11 @@ def _clean_id(video_id: str) -> str:
 
 
 async def _download_from_api(base_url: str, api_key: str,
-                             video_id: str, timeout: int) -> bool:
+                             video_id: str, timeout: int,
+                             mode: str = "audio") -> bool:
     url = f"{base_url.rstrip('/')}/download"
-    params = {"url": video_id, "type": "audio", "api_key": api_key}
-    path = _cache_path(video_id)
+    params = {"url": video_id, "type": mode, "api_key": api_key}
+    path = _cache_path(video_id, mode)
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(
@@ -131,13 +128,12 @@ async def _download_from_api(base_url: str, api_key: str,
     return False
 
 
-async def _download(video_id: str) -> str | None:
-    """Try Devil API -> Shruti API. Returns file path or None."""
+async def _download(video_id: str, mode: str = "audio") -> str | None:
     vid = _clean_id(video_id)
     if not vid:
         return None
 
-    path = _cache_path(vid)
+    path = _cache_path(vid, mode)
     if os.path.exists(path) and os.path.getsize(path) > 10000:
         return path
 
@@ -151,41 +147,40 @@ async def _download(video_id: str) -> str | None:
         devil_url = settings.DEVIL_API_URL
         devil_key = settings.DEVIL_API_KEY
         if devil_url and devil_key:
-            if await _download_from_api(devil_url, devil_key, vid, 300):
-                logger.info("%s: devil api", vid)
+            if await _download_from_api(devil_url, devil_key, vid, 300, mode):
+                logger.info("%s: devil api (%s)", vid, mode)
                 _evict_if_needed()
                 return path
 
         shruti_url = settings.SHRUTI_API_URL
         shruti_key = settings.SHRUTI_API_KEY
         if shruti_url and shruti_key:
-            if await _download_from_api(shruti_url, shruti_key, vid, 300):
-                logger.info("%s: shruti api", vid)
+            if await _download_from_api(shruti_url, shruti_key, vid, 300, mode):
+                logger.info("%s: shruti api (%s)", vid, mode)
                 _evict_if_needed()
                 return path
 
     return None
 
 
-async def get_audio(video_id: str) -> str | None:
-    """Public: cached path or fresh download. Never raises."""
+async def get_audio(video_id: str, mode: str = "audio") -> str | None:
     try:
-        return await _download(video_id)
+        return await _download(video_id, mode=mode)
     except Exception:
         logger.exception("get_audio failed: %s", video_id)
         return None
 
 
-def has_audio(video_id: str) -> bool:
-    path = _cache_path(_clean_id(video_id))
+def has_audio(video_id: str, mode: str = "audio") -> bool:
+    path = _cache_path(_clean_id(video_id), mode)
     return os.path.exists(path) and os.path.getsize(path) > 10000
 
 
 def _evict_if_needed() -> None:
-    """LRU-ish: delete oldest files if over the cap."""
     try:
         files = [os.path.join(CACHE_DIR, f)
-                 for f in os.listdir(CACHE_DIR) if f.endswith(".mp3")]
+                 for f in os.listdir(CACHE_DIR)
+                 if f.endswith((".mp3", ".mp4"))]
         if len(files) <= CACHE_MAX_FILES:
             return
         files.sort(key=lambda p: os.path.getmtime(p))
