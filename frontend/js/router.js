@@ -76,7 +76,7 @@ export async function renderRoute() {
   }
 
   setActiveTab(path);
-  setChrome(path);   /* FIX: immersive pages (music room) me nav hide */
+  setChrome(path);
 
   const host = pageEl();
   host.innerHTML = '';
@@ -129,33 +129,25 @@ function setActiveTab(path) {
 }
 
 /* ============================================================
-   FIX: IMMERSIVE PAGES — music room ke andar bottom nav
-   (Home/Lounge/Market/Profile) + top bar hide ho jata hai.
-   Problem: tabbar ka z-index music room page (z-index:100) se
-   upar tha aur renderRoute() kabhi usko hide nahi karta tha —
-   isliye room ke andar bhi icons dikhte the. Ab har navigation
-   pe path check hota hai:
-   - /music/room/*  -> nav + topbar HIDE (immersive)
-   - baaki pages    -> wapas SHOW
+   CHROME CONTROL (Problem A fix):
+   - /music/* (lobby + room)  -> TOPBAR hamesha hidden
+     (bot ka "Character Realm" header music pages pe nahi)
+   - /music/room/*            -> TABBAR bhi hidden
+     (Home/Lounge/Games/Market/Profile icons room me nahi)
+   - baaki pages              -> sab wapas visible
    ============================================================ */
 
-const IMMERSIVE_PREFIXES = [
-  '/music/room/',   // music room
-];
-
-function isImmersive(path) {
-  return IMMERSIVE_PREFIXES.some((p) => path.startsWith(p));
-}
-
 function setChrome(path) {
-  const immersive = isImmersive(path);
-  document.body.classList.toggle('immersive-page', immersive);
+  const inMusic = path.startsWith('/music');
+  const inRoom = path.startsWith('/music/room/');
+
+  document.body.classList.toggle('immersive-page', inRoom);
 
   const tabbar = document.getElementById('tabbar');
-  if (tabbar) tabbar.style.display = immersive ? 'none' : '';
+  if (tabbar) tabbar.style.display = inRoom ? 'none' : '';
 
   const topbar = document.getElementById('topbar');
-  if (topbar) topbar.style.display = immersive ? 'none' : '';
+  if (topbar) topbar.style.display = inMusic ? 'none' : '';
 }
 
 export function startRouter() {
