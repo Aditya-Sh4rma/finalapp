@@ -22,6 +22,7 @@ const P_FS = '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2
 const P_VOL = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>';
 const P_CHAT = '<path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 21l1.6-4.2A8.5 8.5 0 1 1 21 12z"/>';
 const P_BACK = '<path d="M15 18l-6-6 6-6"/>';
+const P_RIGHT = '<path d="M9 18l6-6-6-6"/>';
 const P_LIST = '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>';
 const P_SEND = '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>';
 
@@ -29,7 +30,7 @@ export async function render(container, params) {
   viewGen++;
   const gen = viewGen;
   const roomId = params.id;
-  const myId = store.me?.id ?? null;
+  const myId = store.me ? store.me.id : null;
 
   container.classList.add('mr-room-page');
   const root = el('div', { class: 'mr-root' });
@@ -58,18 +59,18 @@ export async function render(container, params) {
   const header = el('div', { class: 'mr-header' },
     el('button', {
       class: 'mr-hdr-btn', 'aria-label': 'Back',
-      onclick: () => { haptic('light'); showExitDialog(); },
+      onclick: function() { haptic('light'); showExitDialog(); },
     }, svgIcon(P_BACK)),
     el('div', { class: 'mr-hdr-mid' },
       roomNameEl,
       el('div', {
         class: 'mr-code-chip', title: 'Copy room code',
-        onclick: () => {
+        onclick: function() {
           haptic('success');
           try {
             navigator.clipboard.writeText(codeVal.textContent);
             toast('Room code copied');
-          } catch (_) { toast('Code: ' + codeVal.textContent); }
+          } catch (err) { toast('Code: ' + codeVal.textContent); }
         },
       }, codeVal, svgIcon(P_LIST))),
     el('div', { class: 'mr-online-wrap' },
@@ -81,29 +82,29 @@ export async function render(container, params) {
     referrerpolicy: 'no-referrer' });
   const videoEl = el('video', { class: 'mr-video', playsinline: true });
   const fsBtn = el('button', { class: 'mr-fs-btn', 'aria-label': 'Fullscreen',
-    onclick: () => { haptic('light'); toggleFullscreen(); },
+    onclick: function() { haptic('light'); toggleFullscreen(); },
   }, svgIcon(P_FS));
 
   const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, fsBtn);
 
-  thumbEl.addEventListener('click', () => {
+  thumbEl.addEventListener('click', function() {
     haptic('light');
     const cur = lastState && lastState.current;
     if (cur && cur.mode === 'video') startVideo();
   });
 
-  videoEl.addEventListener('click', () => {
-    if (videoEl.paused) videoEl.play().catch(() => {});
+  videoEl.addEventListener('click', function() {
+    if (videoEl.paused) videoEl.play().catch(function() {});
   });
 
   function startVideo() {
     const cur = lastState && lastState.current;
     if (!cur || videoMode) return;
     videoMode = true;
-    videoEl.src = `/api/v1/music/stream/${cur.video_id}?mode=video`;
+    videoEl.src = '/api/v1/music/stream/' + cur.video_id + '?mode=video';
     const target = new Date(cur.started_at).getTime();
     videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000);
-    videoEl.play().catch(() => {});
+    videoEl.play().catch(function() {});
     screen.classList.add('video-mode');
     pauseLocal();
   }
@@ -132,17 +133,17 @@ export async function render(container, params) {
   /* ================= CONTROLS ================= */
   const skipB = el('button', {
     class: 'mr-ctrl', 'aria-label': 'Skip',
-    onclick: () => sendCommand('/skip'),
+    onclick: function() { sendCommand('/skip'); },
   }, svgIcon(P_SKIP));
 
   const pauseB = el('button', {
     class: 'mr-ctrl mr-ctrl-pause', 'aria-label': 'Pause',
-    onclick: () => sendCommand('/pause'),
+    onclick: function() { sendCommand('/pause'); },
   }, svgIcon(P_PAUSE));
 
   const endB = el('button', {
     class: 'mr-ctrl mr-ctrl-end', 'aria-label': 'End',
-    onclick: () => sendCommand('/end'),
+    onclick: function() { sendCommand('/end'); },
   }, svgIcon(P_END));
 
   const controls = el('div', { class: 'mr-controls' }, skipB, pauseB, endB);
@@ -153,7 +154,7 @@ export async function render(container, params) {
     el('span', { class: 'mr-queue-label', text: 'QUEUE' }),
     queueEl);
 
-  /* ================= CHAT PANEL ================= */
+  /* ================= CHAT DRAWER (right side) ================= */
   const chatList = el('div', { class: 'mr-chat-list' });
   const chatInput = el('input', {
     class: 'mr-chat-input', type: 'text',
@@ -167,14 +168,14 @@ export async function render(container, params) {
       el('span', { class: 'mr-chat-title', text: 'ROOM CHAT' }),
       el('button', {
         class: 'mr-chat-close', 'aria-label': 'Close chat',
-        onclick: () => setChatOpen(false),
-      }, svgIcon(P_BACK))),
+        onclick: function() { setChatOpen(false); },
+      }, svgIcon(P_RIGHT))),
     chatList,
     el('div', { class: 'mr-composer' }, chatInput, chatSend));
 
   const chatFAB = el('button', {
     class: 'mr-chat-fab', 'aria-label': 'Open chat',
-    onclick: () => { haptic('light'); setChatOpen(!chatOpen); },
+    onclick: function() { haptic('light'); setChatOpen(!chatOpen); },
   }, svgIcon(P_CHAT));
 
   const chatBadge = el('span', { class: 'mr-chat-badge', text: '0', style: 'display:none' });
@@ -189,10 +190,12 @@ export async function render(container, params) {
       unreadChat = 0;
       chatBadge.style.display = 'none';
       chatList.scrollTop = chatList.scrollHeight;
-      setTimeout(() => {
-        chatInput.focus();
-        chatInput.scrollIntoView({ block: 'nearest' });
-      }, 300);
+      setTimeout(function() {
+        if (chatOpen) {
+          chatInput.focus();
+          chatInput.scrollIntoView({ block: 'nearest' });
+        }
+      }, 320);
     }
   }
 
@@ -205,7 +208,7 @@ export async function render(container, params) {
   /* ================= DATA ================= */
   async function loadInitial() {
     try {
-      const r = await api.get(`/music/rooms/${roomId}`);
+      const r = await api.get('/music/rooms/' + roomId);
       if (viewGen !== gen) return;
       applyState(r.room);
     } catch (e) {
@@ -213,13 +216,14 @@ export async function render(container, params) {
       root.innerHTML = '';
       root.append(
         el('div', { class: 'mr-header' },
-          el('button', { class: 'mr-hdr-btn', onclick: () => navigate('/lounge') }, svgIcon(P_BACK)),
+          el('button', { class: 'mr-hdr-btn',
+            onclick: function() { navigate('/lounge'); } }, svgIcon(P_BACK)),
           el('div', { class: 'mr-hdr-mid' },
             el('span', { class: 'mr-roomname', text: 'ROOM CLOSED' }))),
         el('div', { class: 'mr-centered' },
           el('p', { class: 'muted', text: e.message }),
           el('button', { class: 'btn btn-primary mt-16',
-            onclick: () => navigate('/music') }, 'BACK TO LOBBY')));
+            onclick: function() { navigate('/music'); } }, 'BACK TO LOBBY')));
       return;
     }
     connectWs();
@@ -235,7 +239,7 @@ export async function render(container, params) {
         el('div', { class: 'mr-unlock-sub', text: 'Tap to join the listening party' }),
         el('button', {
           class: 'btn btn-primary',
-          onclick: async () => {
+          onclick: async function() {
             haptic('medium');
             await unlockAudio();
             audioUnlocked = true;
@@ -288,7 +292,6 @@ export async function render(container, params) {
     songTitle.textContent = cur.title || 'Unknown';
 
     if (cur.video_id !== currentSongId) {
-      /* NEW SONG — reset screen */
       currentSongId = cur.video_id;
       exitVideoMode();
       if (cur.thumbnail) {
@@ -300,14 +303,25 @@ export async function render(container, params) {
       }
       if (audioUnlocked && cur.mode === 'audio') {
         playSong(cur);
+        schedulePlayRetry();
       }
     } else if (videoMode && cur.mode === 'video') {
-      /* same song, video mode, paused->resumed — ensure video playing at right pos */
       const target = new Date(cur.started_at).getTime();
       videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000);
-      if (!cur.paused && videoEl.paused) videoEl.play().catch(() => {});
+      if (!cur.paused && videoEl.paused) {
+        videoEl.play().catch(function() {});
+      }
     }
     if (cur.mode !== 'video' && videoMode) exitVideoMode();
+  }
+
+  function schedulePlayRetry() {
+    setTimeout(function() {
+      if (viewGen !== gen) return;
+      if (audioUnlocked && !videoMode && !isPlaying()) {
+        playSong(lastState.current);
+      }
+    }, 1200);
   }
 
   function formatTime(s) {
@@ -318,7 +332,7 @@ export async function render(container, params) {
 
   let stateAt = Date.now();
 
-  let progressIv = setInterval(() => {
+  let progressIv = setInterval(function() {
     if (!lastState || !lastState.current) return;
     const cur = lastState.current;
     let elapsed = cur.elapsed || 0;
@@ -329,20 +343,21 @@ export async function render(container, params) {
     pBarFill.style.width = pct + '%';
     pTime.textContent = formatTime(elapsed);
   }, 1000);
-  onCleanup(() => clearInterval(progressIv));
+  onCleanup(function() { clearInterval(progressIv); });
 
   let lastPausedState = null;
-  const pauseWatchIv = setInterval(() => {
+  const pauseWatchIv = setInterval(function() {
     if (!lastState || !lastState.current) return;
     const paused = !!lastState.current.paused;
     if (paused !== lastPausedState) {
       lastPausedState = paused;
       if (videoMode) {
-        if (paused) videoEl.pause();
-        else {
+        if (paused) {
+          videoEl.pause();
+        } else {
           const target = new Date(lastState.current.started_at).getTime();
           videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000);
-          videoEl.play().catch(() => {});
+          videoEl.play().catch(function() {});
         }
       } else if (paused) {
         pauseLocal();
@@ -351,7 +366,7 @@ export async function render(container, params) {
       }
     }
   }, 1000);
-  onCleanup(() => clearInterval(pauseWatchIv));
+  onCleanup(function() { clearInterval(pauseWatchIv); });
 
   /* ================= QUEUE RENDER ================= */
   function renderQueue(q) {
@@ -360,7 +375,7 @@ export async function render(container, params) {
       queueEl.append(el('span', { class: 'mr-queue-empty', text: 'Empty' }));
       return;
     }
-    q.slice(0, 8).forEach((s, i) => {
+    q.slice(0, 8).forEach(function(s, i) {
       queueEl.append(el('div', { class: 'mr-queue-item' },
         el('span', { class: 'mr-qi-num', text: String(i + 1) }),
         el('span', { class: 'mr-qi-title',
@@ -394,8 +409,9 @@ export async function render(container, params) {
 
   function renderLumine(m) {
     const cls = 'mr-lumine mr-l-' + (m.type || 'system');
-    const lines = (m.text || '').split('\n').map(line =>
-      el('div', { class: 'mr-lumine-line', text: line }));
+    const lines = (m.text || '').split('\n').map(function(line) {
+      return el('div', { class: 'mr-lumine-line', text: line });
+    });
     return el('div', { class: cls },
       el('span', { class: 'mr-lumine-badge', text: 'Lumine' }),
       ...lines);
@@ -413,7 +429,7 @@ export async function render(container, params) {
     }
   }
 
-  /* ================= FULLSCREEN (landscape) ================= */
+  /* ================= FULLSCREEN ================= */
   function toggleFullscreen() {
     haptic('light');
     fullscreen = !fullscreen;
@@ -422,11 +438,13 @@ export async function render(container, params) {
     if (fullscreen) {
       setChatOpen(false);
       if (cur && cur.mode === 'video' && !videoMode) startVideo();
-    }
-    if (videoEl && document.fullscreenEnabled && !document.fullscreenElement) {
-      screen.requestFullscreen && screen.requestFullscreen().catch(() => {});
-    } else if (document.fullscreenElement) {
-      document.exitFullscreen && document.exitFullscreen().catch(() => {});
+      if (screen.requestFullscreen) {
+        screen.requestFullscreen().catch(function() {});
+      }
+    } else {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(function() {});
+      }
     }
   }
 
@@ -434,16 +452,17 @@ export async function render(container, params) {
   function wsUrl() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     let auth;
-    if (isTelegram()) auth = 'token=' + encodeURIComponent(initData());
-    else {
-      const dev = new URLSearchParams(location.search).get('dev_id');
+    if (isTelegram()) {
+      auth = 'token=' + encodeURIComponent(initData());
+    } else {
+      const dev = new URLSearchParams(window.location.search).get('dev_id');
       auth = 'dev_id=' + encodeURIComponent(dev || '');
     }
     return proto + '//' + location.host + '/api/v1/music/ws?room=' + roomId + '&' + auth;
   }
 
   function connectWs() {
-    if (ws) { try { ws.close(); } catch (_) {} }
+    if (ws) { try { ws.close(); } catch (e) {} }
     try {
       ws = new WebSocket(wsUrl());
     } catch (e) {
@@ -451,17 +470,17 @@ export async function render(container, params) {
       scheduleReconnect();
       return;
     }
-    ws.onopen = () => {
+    ws.onopen = function() {
       stopPolling();
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       if (pingTimer) clearInterval(pingTimer);
-      pingTimer = setInterval(() => {
+      pingTimer = setInterval(function() {
         if (ws && ws.readyState === 1) ws.send('ping');
       }, 25000);
     };
-    ws.onmessage = (ev) => {
+    ws.onmessage = function(ev) {
       let data;
-      try { data = JSON.parse(ev.data); } catch (_) { return; }
+      try { data = JSON.parse(ev.data); } catch (e) { return; }
       if (data.t === 'error') {
         toast(data.detail || 'Connection error', 'error');
         return;
@@ -473,19 +492,19 @@ export async function render(container, params) {
         appendChatMsg(data.msg);
       }
     };
-    ws.onclose = () => {
+    ws.onclose = function() {
       if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
       if (viewGen > 0 && lastState) {
         startPolling();
         scheduleReconnect();
       }
     };
-    ws.onerror = () => {};
+    ws.onerror = function() {};
   }
 
   function scheduleReconnect() {
     if (reconnectTimer || !roomId) return;
-    reconnectTimer = setTimeout(() => {
+    reconnectTimer = setTimeout(function() {
       reconnectTimer = null;
       if (lastState) connectWs();
     }, 5000);
@@ -493,13 +512,13 @@ export async function render(container, params) {
 
   function startPolling() {
     if (pollTimer) return;
-    pollTimer = setInterval(async () => {
+    pollTimer = setInterval(async function() {
       try {
-        const r = await api.get(`/music/rooms/${roomId}`);
+        const r = await api.get('/music/rooms/' + roomId);
         if (viewGen !== gen) return;
         stateAt = Date.now();
         applyState(r.room);
-      } catch (_) {}
+      } catch (e) {}
     }, 3000);
   }
 
@@ -514,7 +533,7 @@ export async function render(container, params) {
     chatInput.value = '';
     haptic('light');
     try {
-      await api.post(`/music/rooms/${roomId}/chat`, { text });
+      await api.post('/music/rooms/' + roomId + '/chat', { text: text });
     } catch (e) {
       toast(e.message, 'error');
       chatInput.value = text;
@@ -524,7 +543,7 @@ export async function render(container, params) {
   async function sendCommand(cmd) {
     haptic('medium');
     try {
-      await api.post(`/music/rooms/${roomId}/chat`, { text: cmd });
+      await api.post('/music/rooms/' + roomId + '/chat', { text: cmd });
     } catch (e) {
       toast(e.message, 'error');
     }
@@ -538,37 +557,37 @@ export async function render(container, params) {
         el('div', { class: 'mr-exit-btns' },
           el('button', {
             class: 'btn btn-primary',
-            onclick: async () => {
+            onclick: async function() {
               ov.remove();
-              try { await api.post(`/music/rooms/${roomId}/leave`); } catch (_) {}
+              try { await api.post('/music/rooms/' + roomId + '/leave'); } catch (e) {}
               doTeardown();
               navigate('/lounge');
             },
           }, 'LEAVE'),
           el('button', {
             class: 'btn btn-ghost',
-            onclick: () => ov.remove(),
+            onclick: function() { ov.remove(); },
           }, 'CANCEL'))));
     document.body.append(ov);
   }
 
   function doTeardown() {
     viewGen++;
-    if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+    if (ws) { try { ws.close(); } catch (e) {} ws = null; }
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     stopPolling();
     stopAudio();
     exitVideoMode();
     if (unlockOverlay) { unlockOverlay.remove(); unlockOverlay = null; }
-    if (chatPanel && chatPanel.parentNode) chatPanel.classList.remove('open');
+    if (chatPanel && chatPanel.classList) chatPanel.classList.remove('open');
   }
 
   onCleanup(doTeardown);
 
   /* ================= EVENTS ================= */
   chatSend.addEventListener('click', sendChat);
-  chatInput.addEventListener('keydown', (e) => {
+  chatInput.addEventListener('keydown', function(e) {
     if (e.key === 'Enter') { e.preventDefault(); sendChat(); }
   });
 
