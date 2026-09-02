@@ -1,13 +1,12 @@
 import { store } from '../store.js';
 import { el, icon } from '../ui.js';
 import { haptic } from '../tg.js';
-import { globalChat } from './globalChat.js';
+import * as globalChat from './globalChat.js';
 
 export async function render(container) {
   container.classList.add('lg-page');
   let active = 'chat';
 
-  /* ---- segmented tab bar ---- */
   const tabBar = el('div', { class: 'lg-tabs' });
   const musicTab = el('button', {
     class: 'lg-tab' + (active === 'music' ? ' active' : ''),
@@ -23,7 +22,6 @@ export async function render(container) {
 
   tabBar.append(musicTab, chatTab);
 
-  /* ---- content host ---- */
   const contentEl = el('div', { class: 'lg-content' });
 
   async function switchTab(tab) {
@@ -42,7 +40,6 @@ export async function render(container) {
 
   container.append(tabBar, contentEl);
 
-  /* ---- initial ---- */
   await globalChat.render(contentEl);
 }
 
