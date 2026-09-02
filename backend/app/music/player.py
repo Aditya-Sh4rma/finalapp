@@ -12,7 +12,6 @@ _preload_locks: dict[str, asyncio.Lock] = {}
 
 
 async def start_song(room: dict, track: dict, played_by: int, played_by_name: str) -> bool:
-    """Download (or use cache) and start playing a song NOW. Returns success."""
     rid = room["id"]
     stop_watcher(rid)
 
@@ -42,7 +41,6 @@ async def start_song(room: dict, track: dict, played_by: int, played_by_name: st
 
 
 async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> None:
-    """Advance to next queued song (or stop if queue empty)."""
     rid = room["id"]
     stop_watcher(rid)
 
@@ -53,6 +51,8 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
             note += f" (by {skipped_by})"
         if room["queue"]:
             note += "\nNext up: " + room["queue"][0]["title"]
+        else:
+            note += "\nQueue is empty, nothing next"
         rooms.lumine_msg(room, "skip", note)
 
     room["current"] = None
@@ -112,8 +112,15 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
     preload_next(room)
 
 
+async def stop_current(room: dict) -> None:
+    """Stop current song but keep the queue intact."""
+    stop_watcher(room["id"])
+    room["current"] = None
+    room["last_activity"] = utcnow()
+    rooms.broadcast(room)
+
+
 async def toggle_pause(room: dict) -> bool:
-    """Toggle server-side pause. Returns new paused state."""
     cur = room["current"]
     if not cur:
         return False
@@ -121,12 +128,10 @@ async def toggle_pause(room: dict) -> bool:
     rid = room["id"]
 
     if not cur.get("paused"):
-        # PAUSE
         cur["paused"] = True
         cur["paused_at"] = utcnow()
         stop_watcher(rid)
     else:
-        # RESUME — shift started_at forward by pause duration
         if cur.get("paused_at"):
             paused_secs = (utcnow() - cur["paused_at"]).total_seconds()
             cur["started_at"] = utcnow() - timedelta(
@@ -142,13 +147,11 @@ async def toggle_pause(room: dict) -> bool:
 
 
 def _elapsed_excluding_pause(cur: dict) -> float:
-    """How far into the song we were when paused."""
     raw = (cur["paused_at"] - cur["started_at"]).total_seconds()
     return max(0.0, raw - cur.get("total_paused", 0.0))
 
 
 async def stop_all(room: dict) -> None:
-    """Stop playback and clear the queue (/end)."""
     stop_watcher(room["id"])
     room["current"] = None
     room["queue"] = []
@@ -157,7 +160,6 @@ async def stop_all(room: dict) -> None:
 
 
 def preload_next(room: dict) -> None:
-    """Background-download next queued song so switch is instant."""
     if not room["queue"]:
         return
     rid = room["id"]
@@ -179,7 +181,6 @@ def preload_next(room: dict) -> None:
 
 
 def start_watcher(room: dict) -> None:
-    """Spawn background task: fires next_song when current song ends."""
     rid = room["id"]
     stop_watcher(rid)
 
@@ -201,7 +202,6 @@ def start_watcher(room: dict) -> None:
 
 
 def effective_elapsed(cur: dict) -> float:
-    """Elapsed seconds excluding paused time (used by watcher + serialize)."""
     if cur.get("paused") and cur.get("paused_at"):
         return _elapsed_excluding_pause(cur)
     raw = (utcnow() - cur["started_at"]).total_seconds()
@@ -215,7 +215,6 @@ def stop_watcher(rid: str) -> None:
 
 
 async def _watch_end(room_id: str, gen: int, seconds: float) -> None:
-    """Sleep until song end, then advance (if still the same song)."""
     try:
         await asyncio.sleep(seconds)
     except asyncio.CancelledError:
@@ -234,7 +233,6 @@ async def _watch_end(room_id: str, gen: int, seconds: float) -> None:
 
 
 def serialize_current(room: dict) -> dict | None:
-    """Compact current-song block for API responses."""
     cur = room["current"]
     if not cur:
         return None
