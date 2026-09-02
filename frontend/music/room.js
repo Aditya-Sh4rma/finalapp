@@ -4,8 +4,7 @@ import { el, icon, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
 import { haptic, isTelegram, initData } from '../js/tg.js';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
-         syncServerTime, setVolume, isPlaying, pauseLocal, resumeLocal,
-         playVideoSong } from './audio.js';
+         syncServerTime, isPlaying, pauseLocal, resumeLocal } from './audio.js';
 
 let viewGen = 0;
 
@@ -39,6 +38,7 @@ export async function render(container, params) {
   initAudio();
   let unlockOverlay = null;
   let audioUnlocked = false;
+  let videoMode = false;
 
   let ws = null;
   let pollTimer = null;
@@ -77,36 +77,46 @@ export async function render(container, params) {
       listenersEl));
 
   /* ================= MEDIA SCREEN ================= */
-  /* thumbnail OR video — mode se switch */
   const thumbEl = el('img', { class: 'mr-thumb', alt: '', loading: 'lazy',
     referrerpolicy: 'no-referrer' });
   const videoEl = el('video', { class: 'mr-video', playsinline: true });
-  const screenPlay = svgIcon(P_PLAY, 'mr-screen-play');
   const fsBtn = el('button', { class: 'mr-fs-btn', 'aria-label': 'Fullscreen',
     onclick: () => { haptic('light'); toggleFullscreen(); },
   }, svgIcon(P_FS));
 
-  const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, screenPlay, fsBtn);
+  const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, fsBtn);
 
   thumbEl.addEventListener('click', () => {
     haptic('light');
-    if (lastState && lastState.current && lastState.current.mode === 'video') {
-      startVideo();
-    }
+    const cur = lastState && lastState.current;
+    if (cur && cur.mode === 'video') startVideo();
+  });
+
+  videoEl.addEventListener('click', () => {
+    if (videoEl.paused) videoEl.play().catch(() => {});
   });
 
   function startVideo() {
     const cur = lastState && lastState.current;
-    if (!cur) return;
+    if (!cur || videoMode) return;
+    videoMode = true;
     videoEl.src = `/api/v1/music/stream/${cur.video_id}?mode=video`;
     const target = new Date(cur.started_at).getTime();
-    videoEl.currentTime = Math.max(0, (Date.now() + 0 - target) / 1000);
+    videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000);
     videoEl.play().catch(() => {});
     screen.classList.add('video-mode');
     pauseLocal();
   }
 
-  videoEl.addEventListener('click', () => { if (videoEl.paused) videoEl.play().catch(() => {}); });
+  function exitVideoMode() {
+    videoMode = false;
+    if (videoEl) {
+      videoEl.pause();
+      videoEl.removeAttribute('src');
+      videoEl.load();
+    }
+    screen.classList.remove('video-mode');
+  }
 
   /* ================= SONG INFO + PROGRESS ================= */
   const songTitle = el('div', { class: 'mr-song-title', text: 'Nothing playing' });
@@ -135,24 +145,7 @@ export async function render(container, params) {
     onclick: () => sendCommand('/end'),
   }, svgIcon(P_END));
 
-  const volB = el('button', {
-    class: 'mr-ctrl mr-ctrl-vol', 'aria-label': 'Volume',
-    onclick: () => { haptic('light'); toggleVolSlider(); },
-  }, svgIcon(P_VOL));
-
-  const volSliderWrap = el('div', { class: 'mr-volwrap', style: 'display:none' },
-    el('input', {
-      class: 'mr-p-vol', type: 'range', min: '0', max: '100', value: '100',
-      oninput: (e) => setVolume(e.target.value / 100),
-    }));
-
-  function toggleVolSlider() {
-    const open = volSliderWrap.style.display !== 'none';
-    volSliderWrap.style.display = open ? 'none' : '';
-  }
-
-  const controls = el('div', { class: 'mr-controls' },
-    skipB, pauseB, endB, volB);
+  const controls = el('div', { class: 'mr-controls' }, skipB, pauseB, endB);
 
   /* ================= QUEUE ================= */
   const queueEl = el('div', { class: 'mr-queue' });
@@ -160,7 +153,7 @@ export async function render(container, params) {
     el('span', { class: 'mr-queue-label', text: 'QUEUE' }),
     queueEl);
 
-  /* ================= CHAT PANEL (slide-up) ================= */
+  /* ================= CHAT PANEL ================= */
   const chatList = el('div', { class: 'mr-chat-list' });
   const chatInput = el('input', {
     class: 'mr-chat-input', type: 'text',
@@ -179,7 +172,6 @@ export async function render(container, params) {
     chatList,
     el('div', { class: 'mr-composer' }, chatInput, chatSend));
 
-  /* floating chat icon */
   const chatFAB = el('button', {
     class: 'mr-chat-fab', 'aria-label': 'Open chat',
     onclick: () => { haptic('light'); setChatOpen(!chatOpen); },
@@ -197,13 +189,16 @@ export async function render(container, params) {
       unreadChat = 0;
       chatBadge.style.display = 'none';
       chatList.scrollTop = chatList.scrollHeight;
-      setTimeout(() => chatInput.focus(), 250);
+      setTimeout(() => {
+        chatInput.focus();
+        chatInput.scrollIntoView({ block: 'nearest' });
+      }, 300);
     }
   }
 
   /* ================= ASSEMBLE ================= */
   const stage = el('div', { class: 'mr-stage' },
-    screen, songInfo, controls, volSliderWrap, queueWrap);
+    screen, songInfo, controls, queueWrap);
 
   root.append(header, stage, chatFAB, chatPanel);
 
@@ -262,7 +257,6 @@ export async function render(container, params) {
 
     renderQueue(room.queue || []);
 
-    /* chat — full render only on initial; increments via WS event */
     if (lastChatLen === 0) {
       renderChat(room.chat || []);
     }
@@ -272,17 +266,17 @@ export async function render(container, params) {
     if (cur) {
       applyMedia(cur);
       pDur.textContent = formatTime(cur.duration || 0);
-      const isPaused = !!cur.paused;
       pauseB.innerHTML = '';
-      pauseB.append(svgIcon(isPaused ? P_PLAY : P_PAUSE));
+      pauseB.append(svgIcon(cur.paused ? P_PLAY : P_PAUSE));
     } else {
       songTitle.textContent = 'Nothing playing';
       pTime.textContent = '0:00';
       pDur.textContent = '0:00';
       pBarFill.style.width = '0%';
+      currentSongId = null;
       thumbEl.removeAttribute('src');
-      screen.classList.remove('video-mode');
-      videoEl.removeAttribute('src');
+      screen.classList.remove('has-thumb');
+      exitVideoMode();
     }
 
     const next = (room.queue || [])[0];
@@ -292,15 +286,10 @@ export async function render(container, params) {
   function applyMedia(cur) {
     songTitle.textContent = cur.title || 'Unknown';
 
-    if (cur.mode === 'video' && screen.classList.contains('video-mode')) {
-      /* already in video mode — keep video element, just sync title */
-      return;
-    }
-
     if (cur.video_id !== currentSongId) {
+      /* NEW SONG — reset screen */
       currentSongId = cur.video_id;
-      screen.classList.remove('video-mode');
-      videoEl.removeAttribute('src');
+      exitVideoMode();
       if (cur.thumbnail) {
         thumbEl.src = cur.thumbnail;
         screen.classList.add('has-thumb');
@@ -311,8 +300,13 @@ export async function render(container, params) {
       if (audioUnlocked && cur.mode === 'audio') {
         playSong(cur);
       }
+    } else if (videoMode && cur.mode === 'video') {
+      /* same song, video mode, paused->resumed — ensure video playing at right pos */
+      const target = new Date(cur.started_at).getTime();
+      videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000);
+      if (!cur.paused && videoEl.paused) videoEl.play().catch(() => {});
     }
-    /* video mode: thumbnail visible — user clicks to start video (startVideo) */
+    if (cur.mode !== 'video' && videoMode) exitVideoMode();
   }
 
   function formatTime(s) {
@@ -321,32 +315,39 @@ export async function render(container, params) {
     return m + ':' + String(sec).padStart(2, '0');
   }
 
-  /* progress loop — server-based, pause-aware */
+  let stateAt = Date.now();
+
   let progressIv = setInterval(() => {
     if (!lastState || !lastState.current) return;
     const cur = lastState.current;
-    let elapsed = cur.elapsed;
+    let elapsed = cur.elapsed || 0;
     if (!cur.paused) {
-      /* elapsed from state + seconds since state received */
       elapsed = (cur.elapsed || 0) + (Date.now() - stateAt) / 1000;
     }
-    const pct = Math.min(100, (elapsed / (cur.duration || 1)) * 100);
+    const pct = Math.min(100, (elapsed / (cur.duration || 1)) * 100;
     pBarFill.style.width = pct + '%';
     pTime.textContent = formatTime(elapsed);
   }, 1000);
-
-  let stateAt = Date.now();
-
   onCleanup(() => clearInterval(progressIv));
 
-  /* pause state effect on local audio */
   let lastPausedState = null;
   const pauseWatchIv = setInterval(() => {
     if (!lastState || !lastState.current) return;
     const paused = !!lastState.current.paused;
     if (paused !== lastPausedState) {
       lastPausedState = paused;
-      if (paused) pauseLocal(); else resumeLocal(lastState.current);
+      if (videoMode) {
+        if (paused) videoEl.pause();
+        else {
+          const target = new Date(lastState.current.started_at).getTime();
+          videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000;
+          videoEl.play().catch(() => {});
+        }
+      } else if (paused) {
+        pauseLocal();
+      } else {
+        resumeLocal(lastState.current);
+      }
     }
   }, 1000);
   onCleanup(() => clearInterval(pauseWatchIv));
@@ -411,7 +412,7 @@ export async function render(container, params) {
     }
   }
 
-  /* ================= FULLSCREEN ================= */
+  /* ================= FULLSCREEN (landscape) ================= */
   function toggleFullscreen() {
     haptic('light');
     fullscreen = !fullscreen;
@@ -419,9 +420,12 @@ export async function render(container, params) {
     const cur = lastState && lastState.current;
     if (fullscreen) {
       setChatOpen(false);
-      if (cur && cur.mode === 'video' && !screen.classList.contains('video-mode')) {
-        startVideo();
-      }
+      if (cur && cur.mode === 'video' && !videoMode) startVideo();
+    }
+    if (videoEl && document.fullscreenEnabled && !document.fullscreenElement) {
+      screen.requestFullscreen && screen.requestFullscreen().catch(() => {});
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen && document.exitFullscreen().catch(() => {});
     }
   }
 
@@ -529,7 +533,7 @@ export async function render(container, params) {
     const ov = el('div', { class: 'mr-exit-overlay' },
       el('div', { class: 'mr-exit-card' },
         el('div', { class: 'mr-exit-title', text: 'Leave Music Room?' }),
-        el('div', { class: 'mr-exist-sub', text: 'Your listening party continues without you.' }),
+        el('div', { class: 'mr-exit-sub', text: 'Your listening party continues without you.' }),
         el('div', { class: 'mr-exit-btns' },
           el('button', {
             class: 'btn btn-primary',
@@ -554,6 +558,7 @@ export async function render(container, params) {
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     stopPolling();
     stopAudio();
+    exitVideoMode();
     if (unlockOverlay) { unlockOverlay.remove(); unlockOverlay = null; }
     if (chatPanel && chatPanel.parentNode) chatPanel.classList.remove('open');
   }
