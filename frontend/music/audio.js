@@ -5,6 +5,7 @@ let serverOffset = 0;
 let lastSeekAt = 0;
 let syncTimer = null;
 let active = false;
+let activeMode = 'audio';
 
 const DRIFT_THRESHOLD = 2.5;
 const SEEK_COOLDOWN = 8000;
@@ -61,22 +62,24 @@ export function nowMs() {
   return Date.now() + serverOffset;
 }
 
-function streamUrl(videoId) {
-  return `/api/v1/music/stream/${videoId}`;
+function streamUrl(videoId, mode = 'audio') {
+  const m = mode === 'video' ? 'video' : 'audio';
+  return `/api/v1/music/stream/${videoId}?mode=${m}`;
 }
 
 export function playSong(current) {
   if (!currentAudio || !current) return;
+  const mode = current.mode || 'audio';
+  activeMode = mode;
   const target = new Date(current.started_at).getTime();
   const elapsed = (nowMs() - target) / 1000;
 
   if (elapsed > current.duration) return;
 
-  currentAudio.src = streamUrl(current.video_id);
+  currentAudio.src = streamUrl(current.video_id, mode);
   currentAudio.currentTime = Math.max(0, elapsed);
 
   currentAudio.play().catch(() => {
-    // autoplay blocked — needs unlock retry
     const retry = () => {
       currentAudio.play().catch(() => {});
       document.removeEventListener('pointerdown', retry);
@@ -87,12 +90,24 @@ export function playSong(current) {
   startSyncLoop(current);
 }
 
+export function playVideoSong(current) {
+  if (!currentAudio || !current) return;
+  activeMode = 'video';
+  const target = new Date(current.started_at).getTime();
+  const elapsed = (nowMs() - target) / 1000;
+  if (elapsed > current.duration) return;
+  currentAudio.src = streamUrl(current.video_id, 'video');
+  currentAudio.currentTime = Math.max(0, elapsed);
+  currentAudio.play().catch(() => {});
+  startSyncLoop(current);
+}
+
 export function switchToNext(current) {
   if (!currentAudio || !current) return;
+  const mode = current.mode || 'audio';
 
-  const nextSrc = streamUrl(current.video_id);
-  if (nextAudio.src && nextAudio.src.endsWith(current.video_id)) {
-    // preloaded — instant swap
+  const nextSrc = streamUrl(current.video_id, mode);
+  if (nextAudio.src && nextAudio.src.includes(current.video_id)) {
     [currentAudio, nextAudio] = [nextAudio, currentAudio];
   } else {
     currentAudio.src = nextSrc;
@@ -105,12 +120,29 @@ export function switchToNext(current) {
   startSyncLoop(current);
 }
 
-export function preloadNext(videoId) {
+export function preloadNext(videoId, mode = 'audio') {
   if (!nextAudio || !videoId) return;
-  if (nextAudio.src && nextAudio.src.endsWith(videoId)) return;
-  nextAudio.src = streamUrl(videoId);
+  const url = streamUrl(videoId, mode);
+  if (nextAudio.src && nextAudio.src.includes(videoId)) return;
+  nextAudio.src = url;
   nextAudio.preload = 'auto';
   try { nextAudio.load(); } catch (_) {}
+}
+
+export function pauseLocal() {
+  if (currentAudio && !currentAudio.paused) currentAudio.pause();
+}
+
+export function resumeLocal(current) {
+  if (!currentAudio || !current) return;
+  const target = new Date(current.started_at).getTime();
+  const elapsed = (nowMs() - target) / 1000;
+  if (Math.abs(currentAudio.currentTime - elapsed) > 1.5) {
+    try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
+  }
+  if (currentAudio.paused && currentAudio.src) {
+    currentAudio.play().catch(() => {});
+  }
 }
 
 export function stopAudio() {
@@ -174,6 +206,7 @@ export function destroyAudio() {
   stopSyncLoop();
   active = false;
   unlocked = false;
+  activeMode = 'audio';
   if (currentAudio) {
     currentAudio.pause();
     currentAudio.src = '';
