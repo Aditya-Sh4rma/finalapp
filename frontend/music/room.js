@@ -257,7 +257,8 @@ export async function render(container, params) {
 
     renderQueue(room.queue || []);
 
-    if (lastChatLen === 0) {
+    const chatLen = (room.chat || []).length;
+    if (chatLen !== lastChatLen) {
       renderChat(room.chat || []);
     }
 
