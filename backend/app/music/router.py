@@ -1,8 +1,9 @@
 import asyncio
 import logging
 import os
+import re
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from pydantic import BaseModel
 
@@ -138,29 +139,8 @@ async def music_ws(ws: WebSocket):
 
 
 @router.get("/stream/{video_id}")
-async def stream_audio(video_id: str, tg: TgUser = Depends(get_current_user)):
-    """Serve cached audio with Range support (seek). Auth via header or query."""
-    from backend.app.music import downloader
-
-    vid = video_id
-    path = downloader._cache_path(downloader._clean_id(vid))
-    if not (os.path.exists(path) and os.path.getsize(path) > 10000):
-        path = await downloader.get_audio(vid)
-    if not path or not os.path.exists(path):
-        raise HTTPException(status_code=404, detail="Audio not available")
-
-    size = os.path.getsize(path)
-    range_header = None
-    # browser <audio> sends Range via header; webviews sometimes via query
-    from fastapi import Request
-    # (request object not injected here — handled below via query fallback)
-    return FileResponseWithRange(path, size, range_header)
-
-
-@router.get("/stream2/{video_id}")
-async def stream_audio_v2(video_id: str, request: Request,
-                          tg: TgUser = Depends(get_current_user)):
-    """Range-aware streaming (primary)."""
+async def stream_audio(video_id: str, request: Request,
+                        tg: TgUser = Depends(get_current_user)):
     from backend.app.music import downloader
 
     vid = downloader._clean_id(video_id)
@@ -174,7 +154,6 @@ async def stream_audio_v2(video_id: str, request: Request,
     range_header = request.headers.get("range")
 
     if range_header:
-        import re
         m = re.match(r"bytes=(\d*)-(\d*)", range_header)
         if m:
             start = int(m.group(1) or 0)
