@@ -19,6 +19,7 @@ const P_PAUSE = '<path d="M7 5v14M17 5v14"/>';
 const P_PLAY = '<path d="M8 5v14l11-7z"/>';
 const P_END = '<rect x="6" y="6" width="12" height="12" rx="2"/>';
 const P_FS = '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>';
+const P_FS_EXIT = '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>';
 const P_VOL = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>';
 const P_CHAT = '<path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 21l1.6-4.2A8.5 8.5 0 1 1 21 12z"/>';
 const P_BACK = '<path d="M15 18l-6-6 6-6"/>';
@@ -49,8 +50,7 @@ export async function render(container, params) {
   let chatOpen = false;
   let fullscreen = false;
 
-  /* playback state — FIX: pura unlock/start bug yahan theek hota hai.
-     playKey = "vid|started_at|mode" — naya key = playback restart */
+  /* playback state — playKey = "vid|started_at|mode" */
   let currentSongId = null;
   let playKey = null;
 
@@ -89,24 +89,34 @@ export async function render(container, params) {
       el('div', { class: 'mr-online-dot' }),
       listenersEl));
 
-  /* ================= MEDIA SCREEN =================
-     FIX: center ka play button (screenPlay) HATA diya — koi handler
-     tha hi nahi, bekaar button tha thumbnail pe. */
+  /* ================= MEDIA SCREEN ================= */
   const thumbEl = el('img', { class: 'mr-thumb', alt: '', loading: 'lazy',
     referrerpolicy: 'no-referrer' });
   const videoEl = el('video', { class: 'mr-video', playsinline: true });
+
+  /* FS button — icon expand/compress switch hota hai */
   const fsBtn = el('button', { class: 'mr-fs-btn', 'aria-label': 'Fullscreen',
     onclick: () => { haptic('light'); toggleFullscreen(); },
-  }, svgIcon(P_FS));
+  });
+  function setFsIcon(active) {
+    fsBtn.innerHTML = '';
+    fsBtn.append(svgIcon(active ? P_FS_EXIT : P_FS));
+  }
+  setFsIcon(false);
 
   const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, fsBtn);
+
+  /* rotate hint — portrait fullscreen me dikhta hai (phone ghumao) */
+  const rotateHint = el('div', { class: 'mr-rotate-hint' },
+    svgIcon('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'),
+    el('span', { text: 'ROTATE FOR FULL VIEW' }));
+  screen.append(rotateHint);
 
   function startVideo(cur) {
     if (!cur) cur = lastState && lastState.current;
     if (!cur) return;
     videoEl.src = `/api/v1/music/stream/${cur.video_id}?mode=video`;
     const seek = () => {
-      /* FIX: nowMs() use (server offset) + metadata load hone ka wait */
       const expected = (nowMs() - new Date(cur.started_at).getTime()) / 1000;
       if (expected < (cur.duration || 1e9)) {
         try { videoEl.currentTime = Math.max(0, expected); } catch (_) {}
@@ -152,11 +162,7 @@ export async function render(container, params) {
     songTitle,
     el('div', { class: 'mr-p-progress' }, pTime, pBar, pDur));
 
-  /* ================= CONTROLS =================
-     FIX: volume button + slider HATA diya (koi kaam nahi tha).
-     FIX: buttons ab /command endpoint pe — chat me user ka message
-     NAHI jaata, sirf Lumine Music announce karta hai. */
-
+  /* ================= CONTROLS ================= */
   const skipB = el('button', {
     class: 'mr-ctrl', 'aria-label': 'Skip',
     onclick: () => sendAction('skip'),
@@ -166,9 +172,7 @@ export async function render(container, params) {
     class: 'mr-ctrl mr-ctrl-pause', 'aria-label': 'Pause',
     onclick: () => {
       if (actionBusy) return;
-      /* OPTIMISTIC icon flip — playing me PAUSE icon dikhta hai
-         (press = pause), paused me PLAY icon (press = resume).
-         Server state aane pe authoritative set ho jata hai. */
+      /* optimistic icon flip — server state aane pe authoritative set */
       const cur = lastState && lastState.current;
       const willPause = cur ? !cur.paused : false;
       setPauseIcon(!willPause);
@@ -194,10 +198,7 @@ export async function render(container, params) {
     el('span', { class: 'mr-queue-label', text: 'QUEUE' }),
     queueEl);
 
-  /* ================= CHAT (right-side drawer) =================
-     FIX: bottom sheet hata kar right drawer. Neeche END me arrow
-     hai chat band karne ke liye. Keyboard input ke upar scroll
-     list — pehle sab jama-jama tha. */
+  /* ================= CHAT (right-side drawer) ================= */
   const chatList = el('div', { class: 'mr-chat-list' });
   const chatInput = el('input', {
     class: 'mr-chat-input', type: 'text',
@@ -287,12 +288,7 @@ export async function render(container, params) {
             audioUnlocked = true;
             unlockOverlay.remove();
             unlockOverlay = null;
-            /* FIX: pehle yahan applyMedia call hota tha lekin
-               currentSongId pehle hi set ho chuka hota tha (unlock
-               se PEHLE state aa chuki thi) — isliye playSong kabhi
-               call hi nahi hota tha. Gaana sirf pause+resume karne
-               pe chalta tha. Ab playKey system se ye guaranteed
-               chalta hai. */
+            /* unlock ke baad guaranteed playback — playKey system */
             if (lastState && lastState.current) applyMedia(lastState.current);
           },
         }, 'JOIN LISTENING')));
@@ -316,11 +312,8 @@ export async function render(container, params) {
     if (cur) {
       applyMedia(cur);
       pDur.textContent = formatTime(cur.duration || 0);
-      /* authoritative icon — server jo bole wahi */
       setPauseIcon(!!cur.paused);
     } else {
-      /* FIX: song end / skip / end hone pe local audio+video STOP —
-         pehle bajta rehta tha. */
       currentSongId = null;
       playKey = null;
       stopAudio();
@@ -356,10 +349,6 @@ export async function render(container, params) {
     if (audioUnlocked && !cur.paused) ensurePlayback(cur);
   }
 
-  /* Playback engine: playKey = vid|started_at|mode
-     - naya song -> play
-     - resume (started_at shift) -> sahi position se seek+play
-     - same key -> kuch nahi (already chal raha) */
   function ensurePlayback(cur) {
     if (cur.paused) return;
     const mode = cur.mode || 'audio';
@@ -372,8 +361,6 @@ export async function render(container, params) {
     }
     playKey = key;
     if (mode === 'video') {
-      /* FIX: vplay ab turant video dikhata hai — pehle sirf
-         thumbnail aati thi, pause+resume karne pe video aata tha */
       startVideo(cur);
     } else {
       pauseVideoOnly();
@@ -413,8 +400,6 @@ export async function render(container, params) {
         pauseLocal();
         pauseVideoOnly();
       } else {
-        /* resume — applyMedia -> ensurePlayback (naya started_at
-           key) -> sahi position se seek+play */
         applyMedia(cur);
       }
     }
@@ -496,11 +481,17 @@ export async function render(container, params) {
     chatInitialized = true;
   }
 
-  /* ================= FULLSCREEN (landscape) ================= */
+  /* ================= FULLSCREEN — movie-style =================
+     FIX: pehle flex:1 + aspect-ratio se portrait me video beech
+     me chhoti atki rehti thi + bada blank. Ab screen poori cover
+     karti hai (CSS me), video object-fit:contain se letterbox.
+     iOS/Telegram me orientation lock support nahi — rotate hint
+     dikhta hai, user phone ghumata hai -> puri screen. */
   async function toggleFullscreen() {
     if (fullscreen) {
       fullscreen = false;
       root.classList.remove('mr-fullscreen');
+      setFsIcon(false);
       try { if (screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
       try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (_) {}
       return;
@@ -508,14 +499,17 @@ export async function render(container, params) {
     fullscreen = true;
     setChatOpen(false);
     root.classList.add('mr-fullscreen');
-    /* FIX: real fullscreen + landscape lock — pehle sirf CSS class thi */
+    setFsIcon(true);
+    /* native fullscreen try (Telegram Desktop / Android Chrome) */
     try {
       if (root.requestFullscreen) await root.requestFullscreen();
-      else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
-    } catch (_) {}
-    try { await screen.orientation.lock('landscape'); } catch (_) {}
+      /* lock ko fullscreen ke BAAD try karo — Chrome me tabhi allowed */
+      try { await screen.orientation.lock('landscape'); } catch (_) {}
+    } catch (_) {
+      /* iOS/Telegram WebView: CSS-only mode — movie jaisa phir bhi */
+    }
     const cur = lastState && lastState.current;
-    if (cur && (cur.mode === 'video') && !screen.classList.contains('video-mode')) {
+    if (cur && cur.mode === 'video' && !screen.classList.contains('video-mode')) {
       startVideo();
     }
   }
@@ -524,11 +518,18 @@ export async function render(container, params) {
     if (!document.fullscreenElement && fullscreen) {
       fullscreen = false;
       root.classList.remove('mr-fullscreen');
+      setFsIcon(false);
       try { if (screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
     }
   };
   document.addEventListener('fullscreenchange', fsChangeHandler);
   onCleanup(() => document.removeEventListener('fullscreenchange', fsChangeHandler));
+
+  /* black area pe tap = fullscreen exit (video pe tap = resume) */
+  stage.addEventListener('click', (e) => {
+    if (!fullscreen) return;
+    if (e.target === screen) toggleFullscreen();
+  });
 
   /* ================= WS ================= */
   function wsUrl() {
@@ -580,9 +581,7 @@ export async function render(container, params) {
     };
     ws.onclose = () => {
       if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
-      /* FIX: page band hai to polling/reconnect band — zombie fix
-         (pehle room chhodne ke baad bhi background me chalta rehta
-         tha aur error toasts aate rehte the) */
+      /* page band hai to polling/reconnect band — zombie fix */
       if (viewGen !== gen || !lastState) return;
       startPolling();
       scheduleReconnect();
@@ -613,13 +612,7 @@ export async function render(container, params) {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
-  /* ================= ACTIONS =================
-     FIX: double-send guard + text restore HATA diya.
-     Pehle: request hang -> timeout -> catch -> input me text wapas
-     -> kahi bhi click/Enter -> same message dobara send. Ab:
-     (1) server background execute karta hai, POST turant return
-     (2) sendingChat guard double Enter/tap rokta hai
-     (3) fail hone pe text wapas NAHI aata */
+  /* ================= ACTIONS ================= */
   async function sendChat() {
     const text = chatInput.value.trim();
     if (!text || sendingChat) return;
@@ -636,7 +629,6 @@ export async function render(container, params) {
     }
   }
 
-  /* FIX: buttons /command endpoint pe — chat message NAHI */
   async function sendAction(action) {
     if (actionBusy) return;
     actionBusy = true;
@@ -647,7 +639,6 @@ export async function render(container, params) {
     } catch (e) {
       if (viewGen === gen) {
         toast(e.message, 'error');
-        /* optimistic icon revert — server state jo hai wapas */
         if (lastState && lastState.current) setPauseIcon(!!lastState.current.paused);
       }
     } finally {
@@ -679,7 +670,7 @@ export async function render(container, params) {
 
   function doTeardown() {
     viewGen++;
-    lastState = null; /* zombie reconnect fix */
+    lastState = null;
     if (ws) { try { ws.close(); } catch (_) {} ws = null; }
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
