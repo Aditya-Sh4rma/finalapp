@@ -1,8 +1,8 @@
 import { api } from '../js/api.js';
 import { store } from '../js/store.js';
 import { el, icon, toast } from '../js/ui.js';
-import { navigate, onCleanup } from '../router.js';
-import { haptic } from '../tg.js';
+import { navigate, onCleanup } from '../js/router.js';
+import { haptic } from '../js/tg.js';
 
 let viewGen = 0;
 let creating = false;
@@ -16,7 +16,6 @@ export async function render(container) {
   container.append(root);
   onCleanup(() => { viewGen++; });
 
-  /* ---- stats ---- */
   const statsEl = el('div', { class: 'mr-stats' },
     el('span', { text: 'Music Rooms' }));
   const refreshStats = () => {
@@ -32,7 +31,6 @@ export async function render(container) {
   const statsIv = setInterval(refreshStats, 15000);
   onCleanup(() => clearInterval(statsIv));
 
-  /* ---- hero ---- */
   const eq = el('div', { class: 'mr-hero-eq' });
   for (let i = 0; i < 7; i++) {
     eq.append(el('i', { style: `animation-delay:${i * 0.13}s` }));
@@ -46,7 +44,6 @@ export async function render(container) {
     el('div', { class: 'mr-hero-sub', text: 'Listen together - Perfect sync' }),
     statsEl);
 
-  /* ---- create with name dialog ---- */
   async function createRoom(name) {
     if (creating) return;
     creating = true;
@@ -104,7 +101,6 @@ export async function render(container) {
     onclick: showNameDialog,
   }, icon('plus'), 'CREATE ROOM');
 
-  /* ---- join ---- */
   const joinInput = el('input', {
     class: 'mr-join-input', type: 'text', maxlength: '6',
     placeholder: 'ROOM CODE', autocomplete: 'off', spellcheck: 'false',
@@ -134,7 +130,6 @@ export async function render(container) {
     if (e.key === 'Enter') joinBtn.click();
   });
 
-  /* ---- guide ---- */
   const guide = el('div', { class: 'mr-guide' },
     el('div', { class: 'mr-guide-title', text: 'HOW IT WORKS' }),
     el('div', { class: 'mr-guide-row' },
@@ -142,7 +137,7 @@ export async function render(container) {
       el('span', { text: 'Play or queue audio' })),
     el('div', { class: 'mr-guide-row' },
       el('span', { class: 'mr-g-cmd', text: '/vplay song' }),
-      el('span', text: 'Play or queue video' })),
+      el('span', { text: 'Play or queue video' })),
     el('div', { class: 'mr-guide-row' },
       el('span', { class: 'mr-g-cmd', text: '/skip' }),
       el('span', { text: 'Skip current song' })),
