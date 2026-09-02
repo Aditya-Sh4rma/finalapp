@@ -145,17 +145,4 @@ async function bootstrap() {
   setInterval(() => store.refreshMe(), 30000);
 }
 
-window.addEventListener('error', (ev) => {
-  const pre = document.createElement('pre');
-  pre.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#900;color:#fff;padding:12px;font-size:11px;white-space:pre-wrap;word-break:break-all;margin:0';
-  pre.textContent = 'JS ERROR: ' + (ev.message || 'unknown') + ' | ' + (ev.filename || '?') + ':' + (ev.lineno || '?');
-  document.body.prepend(pre);
-});
-window.addEventListener('unhandledrejection', (ev) => {
-  const pre = document.createElement('pre');
-  pre.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#960;color:#fff;padding:12px;font-size:11px;white-space:pre-wrap;word-break:break-all;margin:0';
-  pre.textContent = 'PROMISE FAIL: ' + ((ev.reason && (ev.reason.message || ev.reason)) || 'unknown');
-  document.body.prepend(pre);
-});
-
 bootstrap();
