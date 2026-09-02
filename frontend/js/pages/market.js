@@ -33,7 +33,7 @@ function haremCard(me) {
   const sparkles = el('div', { class: 'lg-note-fx' });
   for (let i = 0; i < 2; i++) {
     sparkles.append(el('i', {
-      class: 'lg-spark s${i + 1}',
+      class: `lg-spark s${i + 1}`,
       style: `animation-delay:${i * 1.4}s`,
     }));
   }
