@@ -7,7 +7,7 @@ from backend.app.music import rooms
 
 logger = logging.getLogger(__name__)
 
-_song_enders: dict[str, asyncio.Task] = {}   # room_id -> watcher task
+_song_enders: dict[str, asyncio.Task] = {}
 _preload_locks: dict[str, asyncio.Lock] = {}
 
 
@@ -17,7 +17,8 @@ async def start_song(room: dict, track: dict, played_by: int, played_by_name: st
     stop_watcher(rid)
 
     from backend.app.music import downloader
-    path = await downloader.get_audio(track["video_id"])
+    path = await downloader.get_audio(
+        track["video_id"], mode=track.get("mode", "audio"))
     if path is None:
         return False
 
@@ -25,7 +26,12 @@ async def start_song(room: dict, track: dict, played_by: int, played_by_name: st
         "video_id": track["video_id"],
         "title": track["title"],
         "duration": track["duration"],
+        "mode": track.get("mode", "audio"),
+        "thumbnail": track.get("thumbnail"),
         "started_at": utcnow(),
+        "paused": False,
+        "paused_at": None,
+        "total_paused": 0.0,
         "played_by": played_by,
         "played_by_name": played_by_name,
     }
@@ -42,12 +48,11 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
 
     if skipped and room["current"]:
         cur = room["current"]["title"]
-        note = f"⏭ Skipped: {cur}"
+        note = f"Skipped: {cur}"
         if skipped_by:
             note += f" (by {skipped_by})"
         if room["queue"]:
-            nxt = room["queue"][0]["title"]
-            note += f"\n🎵 Now playing: {nxt}"
+            note += "\nNext up: " + room["queue"][0]["title"]
         rooms.lumine_msg(room, "skip", note)
 
     room["current"] = None
@@ -61,13 +66,16 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
         "video_id": nxt["video_id"],
         "title": nxt["title"],
         "duration": nxt["duration"],
+        "mode": nxt.get("mode", "audio"),
+        "thumbnail": nxt.get("thumbnail"),
     }
 
     from backend.app.music import downloader
-    path = await downloader.get_audio(track["video_id"])
+    path = await downloader.get_audio(
+        track["video_id"], mode=track["mode"])
     if path is None:
         rooms.lumine_msg(room, "system",
-                         f"❌ Download failed for: {track['title']} — skipping to next")
+                         f"Download failed for: {track['title']} — skipping to next")
         await next_song(room)
         return
 
@@ -75,25 +83,68 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
         "video_id": track["video_id"],
         "title": track["title"],
         "duration": track["duration"],
+        "mode": track["mode"],
+        "thumbnail": track.get("thumbnail"),
         "started_at": utcnow(),
+        "paused": False,
+        "paused_at": None,
+        "total_paused": 0.0,
         "played_by": nxt.get("added_by"),
         "played_by_name": nxt.get("added_by_name", "Unknown"),
     }
     room["last_activity"] = utcnow()
 
     if not skipped:
+        kind = "video" if track["mode"] == "video" else "audio"
         rooms.lumine_msg(
             room, "song",
-            f"🎵 Now playing: {track['title']}",
+            f"Now playing ({kind}): {track['title']}",
             data={"video_id": track["video_id"],
                   "title": track["title"],
                   "duration": track["duration"],
+                  "mode": track["mode"],
+                  "thumbnail": track.get("thumbnail"),
                   "position": 0,
                   "total_queue": len(room["queue"])})
 
     start_watcher(room)
     rooms.broadcast(room)
     preload_next(room)
+
+
+async def toggle_pause(room: dict) -> bool:
+    """Toggle server-side pause. Returns new paused state."""
+    cur = room["current"]
+    if not cur:
+        return False
+
+    rid = room["id"]
+
+    if not cur.get("paused"):
+        # PAUSE
+        cur["paused"] = True
+        cur["paused_at"] = utcnow()
+        stop_watcher(rid)
+    else:
+        # RESUME — shift started_at forward by pause duration
+        if cur.get("paused_at"):
+            paused_secs = (utcnow() - cur["paused_at"]).total_seconds()
+            cur["started_at"] = utcnow() - timedelta(
+                seconds=_elapsed_excluding_pause(cur))
+            cur["total_paused"] = cur.get("total_paused", 0.0) + paused_secs
+        cur["paused"] = False
+        cur["paused_at"] = None
+        start_watcher(room)
+
+    room["last_activity"] = utcnow()
+    rooms.broadcast(room)
+    return bool(cur["paused"])
+
+
+def _elapsed_excluding_pause(cur: dict) -> float:
+    """How far into the song we were when paused."""
+    raw = (cur["paused_at"] - cur["started_at"]).total_seconds()
+    return max(0.0, raw - cur.get("total_paused", 0.0))
 
 
 async def stop_all(room: dict) -> None:
@@ -116,10 +167,11 @@ def preload_next(room: dict) -> None:
         async with lock:
             if not room["queue"]:
                 return
-            nxt = room["queue"][0]["video_id"]
+            nxt = room["queue"][0]
             try:
                 from backend.app.music import downloader
-                await downloader.get_audio(nxt)
+                await downloader.get_audio(
+                    nxt["video_id"], mode=nxt.get("mode", "audio"))
             except Exception:
                 logger.exception("preload failed")
 
@@ -139,13 +191,21 @@ def start_watcher(room: dict) -> None:
     room["_gen"] = gen
 
     duration = max(5, cur["duration"])
-    remain = duration - (utcnow() - cur["started_at"]).total_seconds()
+    remain = duration - effective_elapsed(cur)
     if remain <= 0:
         remain = 2
 
     task = asyncio.get_event_loop().create_task(
         _watch_end(rid, gen, remain))
     _song_enders[rid] = task
+
+
+def effective_elapsed(cur: dict) -> float:
+    """Elapsed seconds excluding paused time (used by watcher + serialize)."""
+    if cur.get("paused") and cur.get("paused_at"):
+        return _elapsed_excluding_pause(cur)
+    raw = (utcnow() - cur["started_at"]).total_seconds()
+    return max(0.0, raw - cur.get("total_paused", 0.0))
 
 
 def stop_watcher(rid: str) -> None:
@@ -182,6 +242,9 @@ def serialize_current(room: dict) -> dict | None:
         "video_id": cur["video_id"],
         "title": cur["title"],
         "duration": cur["duration"],
+        "mode": cur.get("mode", "audio"),
+        "thumbnail": cur.get("thumbnail"),
         "started_at": cur["started_at"].isoformat(),
-        "elapsed": (utcnow() - cur["started_at"]).total_seconds(),
+        "paused": bool(cur.get("paused")),
+        "elapsed": effective_elapsed(cur),
     }
