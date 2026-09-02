@@ -90,6 +90,30 @@ async def send_chat(rid: str, body: ChatBody,
     return {"msg": msg}
 
 
+ALLOWED_ACTIONS = {"skip", "pause", "end", "play", "vplay"}
+
+
+class CommandBody(BaseModel):
+    action: str = ""
+    query: str = ""
+
+
+@router.post("/rooms/{rid}/command")
+async def send_command(rid: str, body: CommandBody,
+                       tg: TgUser = Depends(get_current_user)):
+    room = rooms.get(rid)
+    if tg.id not in room["members"]:
+        raise ApiError(403, "NOT_IN_ROOM", "You are not in this room")
+
+    action = (body.action or "").strip().lower()
+    if action not in ALLOWED_ACTIONS:
+        raise ApiError(400, "BAD_ACTION",
+                       f"Unknown action — allowed: {', '.join(sorted(ALLOWED_ACTIONS))}")
+
+    rooms.run_action(room, tg.to_dict(), action, (body.query or "").strip()[:100])
+    return {"ok": True}
+
+
 @router.websocket("/ws")
 async def music_ws(ws: WebSocket):
     await ws.accept()
