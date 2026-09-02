@@ -1,10 +1,10 @@
 import { api } from '../js/api.js';
 import { store } from '../js/store.js';
-import { el, icon, toast } from '../js/ui.js';
+import { el, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
 import { haptic, isTelegram, initData } from '../js/tg.js';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
-         syncServerTime, isPlaying, pauseLocal, resumeLocal } from './audio.js';
+         syncServerTime, pauseLocal, nowMs } from './audio.js';
 
 let viewGen = 0;
 
@@ -22,15 +22,15 @@ const P_FS = '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2
 const P_VOL = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>';
 const P_CHAT = '<path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 21l1.6-4.2A8.5 8.5 0 1 1 21 12z"/>';
 const P_BACK = '<path d="M15 18l-6-6 6-6"/>';
-const P_RIGHT = '<path d="M9 18l6-6-6-6"/>';
-const P_LIST = '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>';
 const P_SEND = '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>';
+
+const tsOf = (m) => (m && m.ts ? (new Date(m.ts).getTime() || 0) : 0);
 
 export async function render(container, params) {
   viewGen++;
   const gen = viewGen;
   const roomId = params.id;
-  const myId = store.me ? store.me.id : null;
+  const myId = store.me?.id ?? null;
 
   container.classList.add('mr-room-page');
   const root = el('div', { class: 'mr-root' });
@@ -39,17 +39,29 @@ export async function render(container, params) {
   initAudio();
   let unlockOverlay = null;
   let audioUnlocked = false;
-  let videoMode = false;
 
   let ws = null;
   let pollTimer = null;
   let reconnectTimer = null;
   let pingTimer = null;
   let lastState = null;
-  let currentSongId = null;
+  let stateAt = Date.now();
   let chatOpen = false;
   let fullscreen = false;
-  let lastChatLen = 0;
+
+  /* playback state — FIX: pura unlock/start bug yahan theek hota hai.
+     playKey = "vid|started_at|mode" — naya key = playback restart */
+  let currentSongId = null;
+  let playKey = null;
+
+  /* chat dedupe (WS event + state list dono se aate hain) */
+  let lastChatTs = 0;
+  let chatInitialized = false;
+  let unreadChat = 0;
+
+  /* guards — double-send fix */
+  let sendingChat = false;
+  let actionBusy = false;
 
   /* ================= HEADER ================= */
   const roomNameEl = el('span', { class: 'mr-roomname', text: 'Music Room' });
@@ -59,65 +71,75 @@ export async function render(container, params) {
   const header = el('div', { class: 'mr-header' },
     el('button', {
       class: 'mr-hdr-btn', 'aria-label': 'Back',
-      onclick: function() { haptic('light'); showExitDialog(); },
+      onclick: () => { haptic('light'); showExitDialog(); },
     }, svgIcon(P_BACK)),
     el('div', { class: 'mr-hdr-mid' },
       roomNameEl,
       el('div', {
         class: 'mr-code-chip', title: 'Copy room code',
-        onclick: function() {
+        onclick: () => {
           haptic('success');
           try {
             navigator.clipboard.writeText(codeVal.textContent);
             toast('Room code copied');
-          } catch (err) { toast('Code: ' + codeVal.textContent); }
+          } catch (_) { toast('Code: ' + codeVal.textContent); }
         },
-      }, codeVal, svgIcon(P_LIST))),
+      }, codeVal, svgIcon('<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>'))),
     el('div', { class: 'mr-online-wrap' },
       el('div', { class: 'mr-online-dot' }),
       listenersEl));
 
-  /* ================= MEDIA SCREEN ================= */
+  /* ================= MEDIA SCREEN =================
+     FIX: center ka play button (screenPlay) HATA diya — koi handler
+     tha hi nahi, bekaar button tha thumbnail pe. */
   const thumbEl = el('img', { class: 'mr-thumb', alt: '', loading: 'lazy',
     referrerpolicy: 'no-referrer' });
   const videoEl = el('video', { class: 'mr-video', playsinline: true });
   const fsBtn = el('button', { class: 'mr-fs-btn', 'aria-label': 'Fullscreen',
-    onclick: function() { haptic('light'); toggleFullscreen(); },
+    onclick: () => { haptic('light'); toggleFullscreen(); },
   }, svgIcon(P_FS));
 
   const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, fsBtn);
 
-  thumbEl.addEventListener('click', function() {
-    haptic('light');
-    const cur = lastState && lastState.current;
-    if (cur && cur.mode === 'video') startVideo();
-  });
-
-  videoEl.addEventListener('click', function() {
-    if (videoEl.paused) videoEl.play().catch(function() {});
-  });
-
-  function startVideo() {
-    const cur = lastState && lastState.current;
-    if (!cur || videoMode) return;
-    videoMode = true;
-    videoEl.src = '/api/v1/music/stream/' + cur.video_id + '?mode=video';
-    const target = new Date(cur.started_at).getTime();
-    videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000);
-    videoEl.play().catch(function() {});
+  function startVideo(cur) {
+    if (!cur) cur = lastState && lastState.current;
+    if (!cur) return;
+    videoEl.src = `/api/v1/music/stream/${cur.video_id}?mode=video`;
+    const seek = () => {
+      /* FIX: nowMs() use (server offset) + metadata load hone ka wait */
+      const expected = (nowMs() - new Date(cur.started_at).getTime()) / 1000;
+      if (expected < (cur.duration || 1e9)) {
+        try { videoEl.currentTime = Math.max(0, expected); } catch (_) {}
+      }
+    };
+    if (videoEl.readyState >= 1) seek();
+    else videoEl.addEventListener('loadedmetadata', seek, { once: true });
+    videoEl.play().catch(() => {});
     screen.classList.add('video-mode');
     pauseLocal();
   }
 
-  function exitVideoMode() {
-    videoMode = false;
-    if (videoEl) {
-      videoEl.pause();
-      videoEl.removeAttribute('src');
-      videoEl.load();
-    }
+  function stopVideo() {
+    try { videoEl.pause(); } catch (_) {}
+    videoEl.removeAttribute('src');
+    try { videoEl.load(); } catch (_) {}
     screen.classList.remove('video-mode');
   }
+
+  function pauseVideoOnly() {
+    try { if (!videoEl.paused) videoEl.pause(); } catch (_) {}
+  }
+
+  thumbEl.addEventListener('click', () => {
+    haptic('light');
+    if (lastState && lastState.current && lastState.current.mode === 'video') {
+      startVideo();
+    }
+  });
+
+  videoEl.addEventListener('click', () => {
+    if (videoEl.paused && videoEl.src) videoEl.play().catch(() => {});
+  });
 
   /* ================= SONG INFO + PROGRESS ================= */
   const songTitle = el('div', { class: 'mr-song-title', text: 'Nothing playing' });
@@ -130,21 +152,39 @@ export async function render(container, params) {
     songTitle,
     el('div', { class: 'mr-p-progress' }, pTime, pBar, pDur));
 
-  /* ================= CONTROLS ================= */
+  /* ================= CONTROLS =================
+     FIX: volume button + slider HATA diya (koi kaam nahi tha).
+     FIX: buttons ab /command endpoint pe — chat me user ka message
+     NAHI jaata, sirf Lumine Music announce karta hai. */
+
   const skipB = el('button', {
     class: 'mr-ctrl', 'aria-label': 'Skip',
-    onclick: function() { sendCommand('/skip'); },
+    onclick: () => sendAction('skip'),
   }, svgIcon(P_SKIP));
 
   const pauseB = el('button', {
     class: 'mr-ctrl mr-ctrl-pause', 'aria-label': 'Pause',
-    onclick: function() { sendCommand('/pause'); },
+    onclick: () => {
+      if (actionBusy) return;
+      /* OPTIMISTIC icon flip — playing me PAUSE icon dikhta hai
+         (press = pause), paused me PLAY icon (press = resume).
+         Server state aane pe authoritative set ho jata hai. */
+      const cur = lastState && lastState.current;
+      const willPause = cur ? !cur.paused : false;
+      setPauseIcon(!willPause);
+      sendAction('pause');
+    },
   }, svgIcon(P_PAUSE));
 
   const endB = el('button', {
     class: 'mr-ctrl mr-ctrl-end', 'aria-label': 'End',
-    onclick: function() { sendCommand('/end'); },
+    onclick: () => sendAction('end'),
   }, svgIcon(P_END));
+
+  function setPauseIcon(paused) {
+    pauseB.innerHTML = '';
+    pauseB.append(svgIcon(paused ? P_PLAY : P_PAUSE));
+  }
 
   const controls = el('div', { class: 'mr-controls' }, skipB, pauseB, endB);
 
@@ -154,34 +194,42 @@ export async function render(container, params) {
     el('span', { class: 'mr-queue-label', text: 'QUEUE' }),
     queueEl);
 
-  /* ================= CHAT DRAWER (right side) ================= */
+  /* ================= CHAT (right-side drawer) =================
+     FIX: bottom sheet hata kar right drawer. Neeche END me arrow
+     hai chat band karne ke liye. Keyboard input ke upar scroll
+     list — pehle sab jama-jama tha. */
   const chatList = el('div', { class: 'mr-chat-list' });
   const chatInput = el('input', {
     class: 'mr-chat-input', type: 'text',
     placeholder: 'Message or /play song...', maxlength: '500',
+    autocomplete: 'off',
   });
   const chatSend = el('button', { class: 'mr-chat-send', 'aria-label': 'Send' },
     svgIcon(P_SEND));
+
+  const chatEndBar = el('button', {
+    class: 'mr-chat-endbar', 'aria-label': 'Close chat',
+    onclick: () => { haptic('light'); setChatOpen(false); },
+  }, svgIcon(P_BACK));
 
   const chatPanel = el('div', { class: 'mr-chat-panel' },
     el('div', { class: 'mr-chat-head' },
       el('span', { class: 'mr-chat-title', text: 'ROOM CHAT' }),
       el('button', {
         class: 'mr-chat-close', 'aria-label': 'Close chat',
-        onclick: function() { setChatOpen(false); },
-      }, svgIcon(P_RIGHT))),
+        onclick: () => setChatOpen(false),
+      }, svgIcon(P_BACK))),
     chatList,
-    el('div', { class: 'mr-composer' }, chatInput, chatSend));
+    el('div', { class: 'mr-composer' }, chatInput, chatSend),
+    chatEndBar);
 
   const chatFAB = el('button', {
     class: 'mr-chat-fab', 'aria-label': 'Open chat',
-    onclick: function() { haptic('light'); setChatOpen(!chatOpen); },
+    onclick: () => { haptic('light'); setChatOpen(!chatOpen); },
   }, svgIcon(P_CHAT));
 
   const chatBadge = el('span', { class: 'mr-chat-badge', text: '0', style: 'display:none' });
   chatFAB.append(chatBadge);
-
-  let unreadChat = 0;
 
   function setChatOpen(v) {
     chatOpen = v;
@@ -190,12 +238,7 @@ export async function render(container, params) {
       unreadChat = 0;
       chatBadge.style.display = 'none';
       chatList.scrollTop = chatList.scrollHeight;
-      setTimeout(function() {
-        if (chatOpen) {
-          chatInput.focus();
-          chatInput.scrollIntoView({ block: 'nearest' });
-        }
-      }, 320);
+      setTimeout(() => chatInput.focus(), 250);
     }
   }
 
@@ -208,7 +251,7 @@ export async function render(container, params) {
   /* ================= DATA ================= */
   async function loadInitial() {
     try {
-      const r = await api.get('/music/rooms/' + roomId);
+      const r = await api.get(`/music/rooms/${roomId}`);
       if (viewGen !== gen) return;
       applyState(r.room);
     } catch (e) {
@@ -216,14 +259,13 @@ export async function render(container, params) {
       root.innerHTML = '';
       root.append(
         el('div', { class: 'mr-header' },
-          el('button', { class: 'mr-hdr-btn',
-            onclick: function() { navigate('/lounge'); } }, svgIcon(P_BACK)),
+          el('button', { class: 'mr-hdr-btn', onclick: () => navigate('/lounge') }, svgIcon(P_BACK)),
           el('div', { class: 'mr-hdr-mid' },
             el('span', { class: 'mr-roomname', text: 'ROOM CLOSED' }))),
         el('div', { class: 'mr-centered' },
           el('p', { class: 'muted', text: e.message }),
           el('button', { class: 'btn btn-primary mt-16',
-            onclick: function() { navigate('/music'); } }, 'BACK TO LOBBY')));
+            onclick: () => navigate('/music') }, 'BACK TO LOBBY')));
       return;
     }
     connectWs();
@@ -239,12 +281,18 @@ export async function render(container, params) {
         el('div', { class: 'mr-unlock-sub', text: 'Tap to join the listening party' }),
         el('button', {
           class: 'btn btn-primary',
-          onclick: async function() {
+          onclick: async () => {
             haptic('medium');
             await unlockAudio();
             audioUnlocked = true;
             unlockOverlay.remove();
             unlockOverlay = null;
+            /* FIX: pehle yahan applyMedia call hota tha lekin
+               currentSongId pehle hi set ho chuka hota tha (unlock
+               se PEHLE state aa chuki thi) — isliye playSong kabhi
+               call hi nahi hota tha. Gaana sirf pause+resume karne
+               pe chalta tha. Ab playKey system se ye guaranteed
+               chalta hai. */
             if (lastState && lastState.current) applyMedia(lastState.current);
           },
         }, 'JOIN LISTENING')));
@@ -254,34 +302,35 @@ export async function render(container, params) {
   /* ================= STATE ================= */
   function applyState(room) {
     lastState = room;
+    stateAt = Date.now();
     syncServerTime(room.server_time);
     if (room.room_name) roomNameEl.textContent = room.room_name;
     codeVal.textContent = room.code || '—';
     listenersEl.textContent = String((room.members || []).length);
 
     renderQueue(room.queue || []);
-
-    const chatLen = (room.chat || []).length;
-    if (chatLen !== lastChatLen) {
-      renderChat(room.chat || []);
-    }
+    syncChat(room.chat || []);
 
     const cur = room.current;
 
     if (cur) {
       applyMedia(cur);
       pDur.textContent = formatTime(cur.duration || 0);
-      pauseB.innerHTML = '';
-      pauseB.append(svgIcon(cur.paused ? P_PLAY : P_PAUSE));
+      /* authoritative icon — server jo bole wahi */
+      setPauseIcon(!!cur.paused);
     } else {
+      /* FIX: song end / skip / end hone pe local audio+video STOP —
+         pehle bajta rehta tha. */
+      currentSongId = null;
+      playKey = null;
+      stopAudio();
+      stopVideo();
       songTitle.textContent = 'Nothing playing';
       pTime.textContent = '0:00';
       pDur.textContent = '0:00';
       pBarFill.style.width = '0%';
-      currentSongId = null;
       thumbEl.removeAttribute('src');
       screen.classList.remove('has-thumb');
-      exitVideoMode();
     }
 
     const next = (room.queue || [])[0];
@@ -293,7 +342,7 @@ export async function render(container, params) {
 
     if (cur.video_id !== currentSongId) {
       currentSongId = cur.video_id;
-      exitVideoMode();
+      stopVideo();
       if (cur.thumbnail) {
         thumbEl.src = cur.thumbnail;
         screen.classList.add('has-thumb');
@@ -301,27 +350,35 @@ export async function render(container, params) {
         thumbEl.removeAttribute('src');
         screen.classList.remove('has-thumb');
       }
-      if (audioUnlocked && cur.mode === 'audio') {
-        playSong(cur);
-        schedulePlayRetry();
-      }
-    } else if (videoMode && cur.mode === 'video') {
-      const target = new Date(cur.started_at).getTime();
-      videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000);
-      if (!cur.paused && videoEl.paused) {
-        videoEl.play().catch(function() {});
-      }
+      playKey = null; /* naya song -> playback chalu hona chahiye */
     }
-    if (cur.mode !== 'video' && videoMode) exitVideoMode();
+
+    if (audioUnlocked && !cur.paused) ensurePlayback(cur);
   }
 
-  function schedulePlayRetry() {
-    setTimeout(function() {
-      if (viewGen !== gen) return;
-      if (audioUnlocked && !videoMode && !isPlaying()) {
-        playSong(lastState.current);
+  /* Playback engine: playKey = vid|started_at|mode
+     - naya song -> play
+     - resume (started_at shift) -> sahi position se seek+play
+     - same key -> kuch nahi (already chal raha) */
+  function ensurePlayback(cur) {
+    if (cur.paused) return;
+    const mode = cur.mode || 'audio';
+    const key = cur.video_id + '|' + cur.started_at + '|' + mode;
+    if (playKey === key) {
+      if (mode === 'video' && videoEl.src && videoEl.paused) {
+        videoEl.play().catch(() => {});
       }
-    }, 1200);
+      return;
+    }
+    playKey = key;
+    if (mode === 'video') {
+      /* FIX: vplay ab turant video dikhata hai — pehle sirf
+         thumbnail aati thi, pause+resume karne pe video aata tha */
+      startVideo(cur);
+    } else {
+      pauseVideoOnly();
+      playSong(cur);
+    }
   }
 
   function formatTime(s) {
@@ -330,9 +387,8 @@ export async function render(container, params) {
     return m + ':' + String(sec).padStart(2, '0');
   }
 
-  let stateAt = Date.now();
-
-  let progressIv = setInterval(function() {
+  /* progress loop — server-based, pause-aware */
+  const progressIv = setInterval(() => {
     if (!lastState || !lastState.current) return;
     const cur = lastState.current;
     let elapsed = cur.elapsed || 0;
@@ -341,32 +397,42 @@ export async function render(container, params) {
     }
     const pct = Math.min(100, (elapsed / (cur.duration || 1)) * 100);
     pBarFill.style.width = pct + '%';
-    pTime.textContent = formatTime(elapsed);
+    pTime.textContent = formatTime(Math.max(0, elapsed));
   }, 1000);
-  onCleanup(function() { clearInterval(progressIv); });
+  onCleanup(() => clearInterval(progressIv));
 
+  /* pause effect on local audio+video */
   let lastPausedState = null;
-  const pauseWatchIv = setInterval(function() {
+  const pauseWatchIv = setInterval(() => {
     if (!lastState || !lastState.current) return;
-    const paused = !!lastState.current.paused;
+    const cur = lastState.current;
+    const paused = !!cur.paused;
     if (paused !== lastPausedState) {
       lastPausedState = paused;
-      if (videoMode) {
-        if (paused) {
-          videoEl.pause();
-        } else {
-          const target = new Date(lastState.current.started_at).getTime();
-          videoEl.currentTime = Math.max(0, (Date.now() - target) / 1000);
-          videoEl.play().catch(function() {});
-        }
-      } else if (paused) {
+      if (paused) {
         pauseLocal();
+        pauseVideoOnly();
       } else {
-        resumeLocal(lastState.current);
+        /* resume — applyMedia -> ensurePlayback (naya started_at
+           key) -> sahi position se seek+play */
+        applyMedia(cur);
       }
     }
   }, 1000);
-  onCleanup(function() { clearInterval(pauseWatchIv); });
+  onCleanup(() => clearInterval(pauseWatchIv));
+
+  /* video drift sync */
+  const videoSyncIv = setInterval(() => {
+    if (!screen.classList.contains('video-mode')) return;
+    if (!lastState || !lastState.current || lastState.current.paused) return;
+    if (!videoEl.src || videoEl.paused) return;
+    const cur = lastState.current;
+    const expected = (nowMs() - new Date(cur.started_at).getTime()) / 1000;
+    if (Math.abs(videoEl.currentTime - expected) > 2.5) {
+      try { videoEl.currentTime = expected; } catch (_) {}
+    }
+  }, 5000);
+  onCleanup(() => clearInterval(videoSyncIv));
 
   /* ================= QUEUE RENDER ================= */
   function renderQueue(q) {
@@ -375,7 +441,7 @@ export async function render(container, params) {
       queueEl.append(el('span', { class: 'mr-queue-empty', text: 'Empty' }));
       return;
     }
-    q.slice(0, 8).forEach(function(s, i) {
+    q.slice(0, 8).forEach((s, i) => {
       queueEl.append(el('div', { class: 'mr-queue-item' },
         el('span', { class: 'mr-qi-num', text: String(i + 1) }),
         el('span', { class: 'mr-qi-title',
@@ -388,17 +454,7 @@ export async function render(container, params) {
     }
   }
 
-  /* ================= CHAT RENDER ================= */
-  function renderChat(messages) {
-    const nearBtm = chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 100;
-    chatList.innerHTML = '';
-    for (const m of (messages || []).slice(-60)) {
-      chatList.append(renderMsg(m));
-    }
-    lastChatLen = messages.length;
-    if (nearBtm) chatList.scrollTop = chatList.scrollHeight;
-  }
-
+  /* ================= CHAT — ts dedupe (WS + polling dono) ================= */
   function renderMsg(m) {
     if (m.lumine) return renderLumine(m);
     const mine = m.uid === myId;
@@ -409,17 +465,21 @@ export async function render(container, params) {
 
   function renderLumine(m) {
     const cls = 'mr-lumine mr-l-' + (m.type || 'system');
-    const lines = (m.text || '').split('\n').map(function(line) {
-      return el('div', { class: 'mr-lumine-line', text: line });
-    });
+    const lines = (m.text || '').split('\n').map(line =>
+      el('div', { class: 'mr-lumine-line', text: line }));
     return el('div', { class: cls },
       el('span', { class: 'mr-lumine-badge', text: 'Lumine' }),
       ...lines);
   }
 
-  function appendChatMsg(m) {
+  function appendChatMsg(m, quiet) {
+    if (!m) return;
+    const t = tsOf(m);
+    if (t && t <= lastChatTs) return; /* duplicate skip */
+    if (t) lastChatTs = t;
     chatList.append(renderMsg(m));
-    lastChatLen++;
+    while (chatList.children.length > 120) chatList.firstChild.remove();
+    if (quiet) return;
     if (chatOpen) {
       chatList.scrollTop = chatList.scrollHeight;
     } else if (!m.lumine && m.uid !== myId) {
@@ -429,40 +489,61 @@ export async function render(container, params) {
     }
   }
 
-  /* ================= FULLSCREEN ================= */
-  function toggleFullscreen() {
-    haptic('light');
-    fullscreen = !fullscreen;
-    root.classList.toggle('mr-fullscreen', fullscreen);
-    const cur = lastState && lastState.current;
+  function syncChat(messages) {
+    if (!messages || !messages.length) return;
+    const quiet = !chatInitialized;
+    for (const m of messages) appendChatMsg(m, quiet);
+    chatInitialized = true;
+  }
+
+  /* ================= FULLSCREEN (landscape) ================= */
+  async function toggleFullscreen() {
     if (fullscreen) {
-      setChatOpen(false);
-      if (cur && cur.mode === 'video' && !videoMode) startVideo();
-      if (screen.requestFullscreen) {
-        screen.requestFullscreen().catch(function() {});
-      }
-    } else {
-      if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(function() {});
-      }
+      fullscreen = false;
+      root.classList.remove('mr-fullscreen');
+      try { if (screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
+      try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (_) {}
+      return;
+    }
+    fullscreen = true;
+    setChatOpen(false);
+    root.classList.add('mr-fullscreen');
+    /* FIX: real fullscreen + landscape lock — pehle sirf CSS class thi */
+    try {
+      if (root.requestFullscreen) await root.requestFullscreen();
+      else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+    } catch (_) {}
+    try { await screen.orientation.lock('landscape'); } catch (_) {}
+    const cur = lastState && lastState.current;
+    if (cur && (cur.mode === 'video') && !screen.classList.contains('video-mode')) {
+      startVideo();
     }
   }
+
+  const fsChangeHandler = () => {
+    if (!document.fullscreenElement && fullscreen) {
+      fullscreen = false;
+      root.classList.remove('mr-fullscreen');
+      try { if (screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
+    }
+  };
+  document.addEventListener('fullscreenchange', fsChangeHandler);
+  onCleanup(() => document.removeEventListener('fullscreenchange', fsChangeHandler));
 
   /* ================= WS ================= */
   function wsUrl() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     let auth;
-    if (isTelegram()) {
-      auth = 'token=' + encodeURIComponent(initData());
-    } else {
-      const dev = new URLSearchParams(window.location.search).get('dev_id');
+    if (isTelegram()) auth = 'token=' + encodeURIComponent(initData());
+    else {
+      const dev = new URLSearchParams(location.search).get('dev_id');
       auth = 'dev_id=' + encodeURIComponent(dev || '');
     }
     return proto + '//' + location.host + '/api/v1/music/ws?room=' + roomId + '&' + auth;
   }
 
   function connectWs() {
-    if (ws) { try { ws.close(); } catch (e) {} }
+    if (ws) { try { ws.close(); } catch (_) {} }
     try {
       ws = new WebSocket(wsUrl());
     } catch (e) {
@@ -470,41 +551,48 @@ export async function render(container, params) {
       scheduleReconnect();
       return;
     }
-    ws.onopen = function() {
+    ws.onopen = () => {
       stopPolling();
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       if (pingTimer) clearInterval(pingTimer);
-      pingTimer = setInterval(function() {
+      pingTimer = setInterval(() => {
         if (ws && ws.readyState === 1) ws.send('ping');
       }, 25000);
     };
-    ws.onmessage = function(ev) {
+    ws.onmessage = (ev) => {
       let data;
-      try { data = JSON.parse(ev.data); } catch (e) { return; }
+      try { data = JSON.parse(ev.data); } catch (_) { return; }
       if (data.t === 'error') {
-        toast(data.detail || 'Connection error', 'error');
+        if (data.code === 'ROOM_CLOSED') {
+          if (viewGen === gen) toast(data.detail || 'Room closed', 'error');
+          doTeardown();
+          navigate('/music');
+        } else if (viewGen === gen) {
+          toast(data.detail || 'Connection error', 'error');
+        }
         return;
       }
       if (data.t === 'state') {
-        stateAt = Date.now();
         applyState(data);
       } else if (data.t === 'chat' && data.msg) {
-        appendChatMsg(data.msg);
+        appendChatMsg(data.msg, false);
       }
     };
-    ws.onclose = function() {
+    ws.onclose = () => {
       if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
-      if (viewGen > 0 && lastState) {
-        startPolling();
-        scheduleReconnect();
-      }
+      /* FIX: page band hai to polling/reconnect band — zombie fix
+         (pehle room chhodne ke baad bhi background me chalta rehta
+         tha aur error toasts aate rehte the) */
+      if (viewGen !== gen || !lastState) return;
+      startPolling();
+      scheduleReconnect();
     };
-    ws.onerror = function() {};
+    ws.onerror = () => {};
   }
 
   function scheduleReconnect() {
     if (reconnectTimer || !roomId) return;
-    reconnectTimer = setTimeout(function() {
+    reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       if (lastState) connectWs();
     }, 5000);
@@ -512,13 +600,12 @@ export async function render(container, params) {
 
   function startPolling() {
     if (pollTimer) return;
-    pollTimer = setInterval(async function() {
+    pollTimer = setInterval(async () => {
       try {
-        const r = await api.get('/music/rooms/' + roomId);
+        const r = await api.get(`/music/rooms/${roomId}`);
         if (viewGen !== gen) return;
-        stateAt = Date.now();
         applyState(r.room);
-      } catch (e) {}
+      } catch (_) {}
     }, 3000);
   }
 
@@ -526,26 +613,45 @@ export async function render(container, params) {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
-  /* ================= ACTIONS ================= */
+  /* ================= ACTIONS =================
+     FIX: double-send guard + text restore HATA diya.
+     Pehle: request hang -> timeout -> catch -> input me text wapas
+     -> kahi bhi click/Enter -> same message dobara send. Ab:
+     (1) server background execute karta hai, POST turant return
+     (2) sendingChat guard double Enter/tap rokta hai
+     (3) fail hone pe text wapas NAHI aata */
   async function sendChat() {
     const text = chatInput.value.trim();
-    if (!text) return;
+    if (!text || sendingChat) return;
+    sendingChat = true;
     chatInput.value = '';
     haptic('light');
     try {
-      await api.post('/music/rooms/' + roomId + '/chat', { text: text });
+      await api.post(`/music/rooms/${roomId}/chat`, { text },
+        { timeout: 10000 });
     } catch (e) {
-      toast(e.message, 'error');
-      chatInput.value = text;
+      if (viewGen === gen) toast(e.message, 'error');
+    } finally {
+      sendingChat = false;
     }
   }
 
-  async function sendCommand(cmd) {
+  /* FIX: buttons /command endpoint pe — chat message NAHI */
+  async function sendAction(action) {
+    if (actionBusy) return;
+    actionBusy = true;
     haptic('medium');
     try {
-      await api.post('/music/rooms/' + roomId + '/chat', { text: cmd });
+      await api.post(`/music/rooms/${roomId}/command`, { action },
+        { timeout: 8000 });
     } catch (e) {
-      toast(e.message, 'error');
+      if (viewGen === gen) {
+        toast(e.message, 'error');
+        /* optimistic icon revert — server state jo hai wapas */
+        if (lastState && lastState.current) setPauseIcon(!!lastState.current.paused);
+      }
+    } finally {
+      actionBusy = false;
     }
   }
 
@@ -557,37 +663,38 @@ export async function render(container, params) {
         el('div', { class: 'mr-exit-btns' },
           el('button', {
             class: 'btn btn-primary',
-            onclick: async function() {
+            onclick: async () => {
               ov.remove();
-              try { await api.post('/music/rooms/' + roomId + '/leave'); } catch (e) {}
+              try { await api.post(`/music/rooms/${roomId}/leave`); } catch (_) {}
               doTeardown();
               navigate('/lounge');
             },
           }, 'LEAVE'),
           el('button', {
             class: 'btn btn-ghost',
-            onclick: function() { ov.remove(); },
+            onclick: () => ov.remove(),
           }, 'CANCEL'))));
     document.body.append(ov);
   }
 
   function doTeardown() {
     viewGen++;
-    if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+    lastState = null; /* zombie reconnect fix */
+    if (ws) { try { ws.close(); } catch (_) {} ws = null; }
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     stopPolling();
     stopAudio();
-    exitVideoMode();
+    stopVideo();
     if (unlockOverlay) { unlockOverlay.remove(); unlockOverlay = null; }
-    if (chatPanel && chatPanel.classList) chatPanel.classList.remove('open');
+    if (chatPanel && chatPanel.parentNode) chatPanel.classList.remove('open');
   }
 
   onCleanup(doTeardown);
 
   /* ================= EVENTS ================= */
   chatSend.addEventListener('click', sendChat);
-  chatInput.addEventListener('keydown', function(e) {
+  chatInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); sendChat(); }
   });
 
