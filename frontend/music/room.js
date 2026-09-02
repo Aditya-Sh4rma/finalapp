@@ -324,7 +324,7 @@ export async function render(container, params) {
     if (!cur.paused) {
       elapsed = (cur.elapsed || 0) + (Date.now() - stateAt) / 1000;
     }
-    const pct = Math.min(100, (elapsed / (cur.duration || 1)) * 100;
+    const pct = Math.min(100, (elapsed / (cur.duration || 1)) * 100);
     pBarFill.style.width = pct + '%';
     pTime.textContent = formatTime(elapsed);
   }, 1000);
