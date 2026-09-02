@@ -118,10 +118,10 @@ function runCleanups() {
 function setActiveTab(path) {
   document.querySelectorAll('.tab-item').forEach((t) => t.classList.remove('active'));
   let key = '/';
-  if (path.startsWith('/harem') || path.startsWith('/char')) key = '/harem';
+  if (path.startsWith('/lounge') || path.startsWith('/chat') || path.startsWith('/music')) key = '/lounge';
   else if (path.startsWith('/spin') || path.startsWith('/uno') || path.startsWith('/brickstacker') || path.startsWith('/mines')) key = '/spin';
-  else if (path.startsWith('/auction')) key = '/auction';
-  else if (path === '/profile') key = '/profile';
+  else if (path.startsWith('/market') || path.startsWith('/harem') || path.startsWith('/char') || path.startsWith('/auction') || path.startsWith('/trades')) key = '/market';
+  else if (path.startsWith('/profile')) key = '/profile';
   else if (path === '/') key = '/';
   const tab = document.querySelector(`.tab-item[data-key="${key}"]`);
   if (tab) tab.classList.add('active');
