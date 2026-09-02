@@ -1,5 +1,6 @@
 /* ============================================================
-   MUSIC ROOM — Lobby + Room (app theme colors)
+   MUSIC ROOM — Premium UI (lobby + room)
+   Right-side chat drawer · Landscape fullscreen · No volume btn
    ============================================================ */
 
 .mr-lobby-page, .mr-room-page {
@@ -7,7 +8,7 @@
   display: flex; flex-direction: column;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--bg, #0A0D12);
-  z-index: 400;
+  z-index: 100;
 }
 
 .mr-root {
@@ -91,8 +92,15 @@
 }
 
 /* ============================================================
-   LOBBY
+   LOBBY — premium redesign
    ============================================================ */
+
+.mr-lobby-page {
+  background:
+    radial-gradient(120% 90% at 50% -10%, rgba(122,92,255,.16), transparent 60%),
+    radial-gradient(90% 60% at 90% 100%, rgba(255,94,186,.10), transparent 60%),
+    var(--bg, #0A0D12);
+}
 
 .mr-screen {
   flex: 1;
@@ -100,89 +108,180 @@
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   display: flex; flex-direction: column;
-  gap: 14px;
-  padding: 18px 16px 24px;
+  gap: 16px;
+  /* bottom nav ke liye clear space */
+  padding: 10px 18px calc(28px + 84px);
+}
+
+/* floating notes */
+.mr-notes {
+  position: absolute; inset: 0;
+  overflow: hidden; pointer-events: none;
+  height: 340px;
+}
+.mr-notes span {
+  position: absolute; bottom: -30px;
+  font-size: 22px;
+  color: rgba(160,140,255,.35);
+  animation: mr-note-float 9s linear infinite;
+}
+@keyframes mr-note-float {
+  0% { transform: translateY(0) rotate(-8deg); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(-360px) rotate(12deg); opacity: 0; }
 }
 
 .mr-hero {
+  position: relative;
   display: flex; flex-direction: column;
-  align-items: center; gap: 10px;
-  padding-top: 20px;
+  align-items: center; gap: 12px;
+  padding-top: 26px;
 }
 
-.mr-hero-disc {
+/* vinyl disc */
+.mr-vinyl {
   position: relative;
-  width: 110px; height: 110px;
-  border-radius: 50%;
-  background: var(--card, #15181F);
-  border: 3px solid var(--stroke-strong, rgba(255,255,255,.2));
+  width: 168px; height: 168px;
   display: grid; place-items: center;
-  animation: mr-spin 10s linear infinite;
+}
+.mr-vinyl-ring {
+  position: absolute; border-radius: 50%;
+  border: 1px solid rgba(150,130,255,.18);
+  animation: mr-ring-pulse 3s ease-in-out infinite;
+}
+.mr-vinyl-ring.r1 { inset: 0; }
+.mr-vinyl-ring.r2 { inset: 14px; animation-delay: 1.5s; }
+@keyframes mr-ring-pulse {
+  0%, 100% { border-color: rgba(150,130,255,.12); transform: scale(1); }
+  50% { border-color: rgba(150,130,255,.35); transform: scale(1.03); }
+}
+
+.mr-vinyl-disc {
+  position: relative;
+  width: 132px; height: 132px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, #3A3550, #191625 55%, #0E0C16);
+  box-shadow:
+    0 18px 44px rgba(0,0,0,.55),
+    0 0 0 1px rgba(255,255,255,.06),
+    0 0 60px rgba(122,92,255,.22);
+  display: grid; place-items: center;
+  animation: mr-spin 9s linear infinite;
 }
 @keyframes mr-spin { to { transform: rotate(360deg); } }
 
-.mr-disc-inner {
-  width: 68px; height: 68px;
+.mr-vinyl-grooves {
+  position: absolute; inset: 12px;
   border-radius: 50%;
-  border: 1px dashed var(--stroke-strong, rgba(255,255,255,.2));
-  display: flex; align-items: flex-end; justify-content: center;
-  gap: 4px; padding-bottom: 16px;
-  overflow: hidden;
+}
+.mr-vinyl-grooves i {
+  position: absolute; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.05);
+}
+.mr-vinyl-grooves i:nth-child(1) { inset: 0; }
+.mr-vinyl-grooves i:nth-child(2) { inset: 12px; }
+.mr-vinyl-grooves i:nth-child(3) { inset: 24px; }
+.mr-vinyl-grooves i:nth-child(4) { inset: 36px; }
+
+.mr-vinyl-hub {
+  width: 54px; height: 54px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #B9AFFF, #6C4DFF 60%, #4B2FD6);
+  box-shadow: 0 0 22px rgba(108,77,255,.55), inset 0 -3px 8px rgba(0,0,0,.35);
+  display: grid; place-items: center;
+  z-index: 2;
+}
+.mr-vinyl-note {
+  font-size: 22px;
+  color: #fff;
+  text-shadow: 0 2px 6px rgba(0,0,0,.4);
 }
 
-.mr-hero-eq i, .mr-disc-inner i {
-  width: 5px;
-  background: var(--accent, #fff);
-  border-radius: 2px;
-  animation: mr-eq .8s ease-in-out infinite;
-}
-.mr-hero-eq i:nth-child(odd) { animation-delay: .2s; }
-.mr-hero-eq i:nth-child(3n) { animation-delay: .4s; }
-@keyframes mr-eq {
-  0%, 100% { height: 5px; }
-  50% { height: 22px; }
-}
-
-.mr-disc-dot {
+.mr-vinyl-tonearm {
   position: absolute;
-  width: 14px; height: 14px; border-radius: 50%;
-  background: var(--accent, #fff);
+  top: 6px; right: 4px;
+  width: 54px; height: 54px;
+  border-top: 3px solid rgba(255,255,255,.25);
+  border-right: 3px solid rgba(255,255,255,.25);
+  border-top-right-radius: 10px;
+  transform: rotate(18deg);
+  pointer-events: none;
 }
 
 .mr-hero-title {
-  font-size: 30px; font-weight: 800; letter-spacing: 5px;
-  color: var(--text, #fff);
+  font-size: 34px; font-weight: 800; letter-spacing: 6px;
+  background: linear-gradient(120deg, #fff 20%, #B9AFFF 50%, #FF7BD5 80%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-align: center;
 }
 
 .mr-hero-sub {
-  font-size: 12px; font-weight: 700; letter-spacing: 2px;
+  font-size: 12px; font-weight: 700; letter-spacing: 2.5px;
+  color: var(--text-muted, rgba(255,255,255,.55));
+}
+
+/* stats pills */
+.mr-stats {
+  display: flex; gap: 10px;
+  padding: 5px;
+}
+.mr-stat {
+  display: flex; align-items: center; gap: 7px;
+  padding: 8px 16px;
+  border-radius: 13px;
+  background: var(--card, rgba(255,255,255,.05));
+  border: 1px solid var(--stroke, rgba(255,255,255,.10));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.mr-live-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #2ECC71;
+  box-shadow: 0 0 8px rgba(46,204,113,.8);
+  animation: mr-blink 1.6s ease-in-out infinite;
+}
+@keyframes mr-blink { 50% { opacity: .35; } }
+.mr-stat-label {
+  font-size: 10px; font-weight: 800; letter-spacing: 1.5px;
   color: var(--text-muted, rgba(255,255,255,.5));
 }
-
-.mr-stats {
-  display: flex; gap: 16px;
-  padding: 8px 16px;
-  border-radius: 14px;
-  background: var(--card, rgba(255,255,255,.04));
-  border: 1px solid var(--stroke, rgba(255,255,255,.1));
-  font-size: 12px; font-weight: 700;
-  color: var(--text-muted, rgba(255,255,255,.65));
+.mr-stat-num {
+  font-size: 14px; font-weight: 800;
+  color: var(--text, #fff);
+  font-variant-numeric: tabular-nums;
 }
 
+/* create button */
 .mr-create-btn {
   display: flex; align-items: center; justify-content: center; gap: 8px;
-  width: 100%; padding: 16px;
-  border: none; border-radius: 17px;
-  background: var(--accent-strong, linear-gradient(135deg, #333, #111));
-  color: var(--accent-text, #fff);
+  width: 100%; padding: 17px;
+  border: none; border-radius: 18px;
+  background: linear-gradient(135deg, #7C5CFF, #5A34E8);
+  color: #fff;
   font-family: Manrope, sans-serif;
-  font-size: 15px; font-weight: 800; letter-spacing: 2px;
+  font-size: 15px; font-weight: 800; letter-spacing: 2.5px;
   cursor: pointer;
-  transition: transform .12s ease;
+  transition: transform .12s ease, box-shadow .2s ease;
+  box-shadow: 0 10px 30px rgba(108,77,255,.35), inset 0 1px 0 rgba(255,255,255,.22);
+  text-shadow: 0 1px 2px rgba(0,0,0,.25);
 }
 .mr-create-btn:active { transform: scale(.98); }
 .mr-create-btn.busy { opacity: .7; pointer-events: none; }
 .mr-create-btn svg { width: 18px; height: 18px; }
+
+/* join card */
+.mr-join-card {
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--card, rgba(255,255,255,.05));
+  border: 1px solid var(--stroke, rgba(255,255,255,.10));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
 
 .mr-join-row {
   display: flex; gap: 8px;
@@ -202,32 +301,36 @@
   text-transform: uppercase;
 }
 .mr-join-input:focus {
-  border-color: var(--accent, rgba(255,255,255,.4));
+  border-color: #7C5CFF;
+  box-shadow: 0 0 0 3px rgba(108,77,255,.18);
 }
 
 .mr-join-btn {
-  padding: 14px 24px;
-  border: 1px solid var(--stroke-strong, rgba(255,255,255,.2));
+  padding: 14px 26px;
+  border: 1px solid rgba(124,92,255,.5);
   border-radius: 13px;
-  background: var(--card, rgba(255,255,255,.06));
-  color: var(--text, #fff);
+  background: rgba(124,92,255,.14);
+  color: #CFC4FF;
   font-family: Manrope, sans-serif;
-  font-size: 14px; font-weight: 800; letter-spacing: 1px;
+  font-size: 14px; font-weight: 800; letter-spacing: 1.5px;
   cursor: pointer;
 }
 .mr-join-btn:active { transform: scale(.97); }
 .mr-join-btn.busy { opacity: .7; pointer-events: none; }
 
+/* guide */
 .mr-guide {
-  display: flex; flex-direction: column; gap: 8px;
+  display: flex; flex-direction: column; gap: 9px;
   padding: 16px;
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--card, rgba(255,255,255,.04));
   border: 1px solid var(--stroke, rgba(255,255,255,.08));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .mr-guide-title {
-  font-size: 10px; font-weight: 800; letter-spacing: 2px;
+  font-size: 10px; font-weight: 800; letter-spacing: 2.5px;
   color: var(--text-muted, rgba(255,255,255,.5));
 }
 
@@ -241,45 +344,63 @@
   flex-shrink: 0;
   padding: 3px 10px;
   border-radius: 8px;
-  background: var(--accent-soft, rgba(255,255,255,.08));
-  border: 1px solid var(--stroke, rgba(255,255,255,.12));
+  background: rgba(124,92,255,.14);
+  border: 1px solid rgba(124,92,255,.3);
   font-family: 'Courier New', monospace;
   font-size: 12px; font-weight: 700;
-  color: var(--text, #fff);
+  color: #CFC4FF;
 }
 
 .mr-guide-note {
   font-size: 11px; font-weight: 600;
   color: var(--text-muted, rgba(255,255,255,.4));
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 1px solid var(--stroke, rgba(255,255,255,.06));
 }
 
-/* ---------- room name dialog ---------- */
+/* ---------- name dialog (lobby create) ---------- */
 
 .mr-name-overlay {
   position: fixed; inset: 0;
   z-index: 130;
   display: flex; align-items: center; justify-content: center;
   background: rgba(0,0,0,.6);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(8px);
   padding: 24px;
 }
 
 .mr-name-card {
-  width: 100%; max-width: 320px;
+  width: 100%; max-width: 330px;
   display: flex; flex-direction: column; gap: 12px;
-  padding: 24px;
-  border-radius: 20px;
-  background: var(--card-solid, #1A1F2A);
-  border: 1px solid var(--stroke, rgba(255,255,255,.1));
-  animation: mr-card-in .3s ease-out;
+  padding: 26px 24px;
+  border-radius: 22px;
+  background: var(--card-solid, #17141F);
+  border: 1px solid rgba(124,92,255,.25);
+  box-shadow: 0 24px 60px rgba(0,0,0,.6), 0 0 50px rgba(108,77,255,.12);
+  animation: mr-card-in .3s cubic-bezier(.2,.9,.3,1);
+  text-align: center;
 }
 
+.mr-name-glow {
+  width: 54px; height: 54px;
+  margin: 0 auto;
+  display: grid; place-items: center;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(124,92,255,.25), rgba(124,92,255,.08));
+  border: 1px solid rgba(124,92,255,.35);
+  color: #B9AFFF;
+}
+.mr-name-glow svg { width: 24px; height: 24px; }
+
 .mr-name-title {
-  font-size: 16px; font-weight: 800;
+  font-size: 17px; font-weight: 800;
   color: var(--text, #fff);
-  text-align: center;
+}
+
+.mr-name-sub {
+  font-size: 12px; font-weight: 600;
+  color: var(--text-muted, rgba(255,255,255,.5));
+  margin-top: -6px;
 }
 
 .mr-name-input {
@@ -292,13 +413,16 @@
   font-size: 15px; font-weight: 700;
   font-family: Manrope, sans-serif;
   outline: none;
+  text-align: center;
 }
 .mr-name-input:focus {
-  border-color: var(--accent, rgba(255,255,255,.4));
+  border-color: #7C5CFF;
+  box-shadow: 0 0 0 3px rgba(108,77,255,.18);
 }
 
 .mr-name-btns {
   display: flex; gap: 8px;
+  margin-top: 4px;
 }
 
 /* ============================================================
@@ -318,11 +442,10 @@
   width: 100%;
   aspect-ratio: 16/9;
   border-radius: 16px;
-  background: var(--card, #000);
+  background: #000;
   border: 1px solid var(--stroke, rgba(255,255,255,.08));
   overflow: hidden;
-  display: grid;
-  place-items: center;
+  display: grid; place-items: center;
   flex-shrink: 0;
 }
 
@@ -332,6 +455,7 @@
   object-fit: cover;
   opacity: 0;
   transition: opacity .3s;
+  cursor: pointer;
 }
 .mr-screen2.has-thumb .mr-thumb { opacity: 1; }
 
@@ -361,6 +485,7 @@
 
 /* ============================================================
    ROOM — Song Info + Controls
+   (volume button + slider styles HATA diye — button gaya)
    ============================================================ */
 
 .mr-songinfo {
@@ -396,22 +521,22 @@
 .mr-p-fill {
   height: 100%;
   border-radius: 3px;
-  background: var(--accent, #fff);
+  background: linear-gradient(90deg, #7C5CFF, #B9AFFF);
   transition: width 1s linear;
 }
 
 .mr-controls {
   flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  gap: 16px;
+  gap: 14px;
   padding: 4px 0;
 }
 
 .mr-ctrl {
-  width: 52px; height: 52px;
+  width: 54px; height: 54px;
   display: flex; align-items: center; justify-content: center;
   border: 1px solid var(--stroke-strong, rgba(255,255,255,.18));
-  border-radius: 15px;
+  border-radius: 16px;
   background: var(--card, rgba(255,255,255,.05));
   color: var(--text, #fff);
   cursor: pointer;
@@ -421,13 +546,17 @@
 .mr-ctrl svg { width: 22px; height: 22px; }
 
 .mr-ctrl-pause {
-  width: 62px; height: 62px;
-  border-radius: 19px;
-  background: var(--accent-strong, rgba(255,255,255,.12));
+  width: 64px; height: 64px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #7C5CFF, #5A34E8);
+  border: none;
+  box-shadow: 0 8px 24px rgba(108,77,255,.35);
 }
+.mr-ctrl-pause svg { width: 26px; height: 26px; }
 
 .mr-ctrl-end {
   color: #FF6B6B;
+  border-color: rgba(255,107,107,.3);
 }
 
 /* ============================================================
@@ -493,33 +622,34 @@
 }
 
 /* ============================================================
-   ROOM — Chat Drawer (right side)
+   ROOM — CHAT: RIGHT-SIDE DRAWER
+   FIX: bottom-sheet hata — ab right se slide hota hai.
+   Keyboard khulne pe 100dvh + flex layout se list scroll
+   hoti hai, composer ke upar — bekaar jama nahi hota.
    ============================================================ */
 
 .mr-chat-panel {
   position: fixed;
   top: 0; right: 0; bottom: 0;
-  width: 82vw;
-  max-width: 340px;
+  width: min(82%, 350px);
+  height: 100dvh;
   z-index: 120;
   display: flex; flex-direction: column;
   background: var(--bg, #0A0D12);
   border-left: 1px solid var(--stroke-strong, rgba(255,255,255,.15));
   border-radius: 20px 0 0 20px;
   transform: translateX(105%);
-  transition: transform .3s cubic-bezier(.2,.9,.3,1);
-  box-shadow: -14px 0 40px rgba(0,0,0,.5);
-  padding-top: env(safe-area-inset-top, 0px);
+  transition: transform .28s cubic-bezier(.2,.9,.3,1);
+  box-shadow: -14px 0 44px rgba(0,0,0,.5);
 }
 
-.mr-chat-panel.open {
-  transform: translateX(0);
-}
+.mr-chat-panel.open { transform: translateX(0); }
 
 .mr-chat-head {
   flex-shrink: 0;
   display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 14px 10px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 8px;
+  border-bottom: 1px solid var(--stroke, rgba(255,255,255,.08));
 }
 
 .mr-chat-title {
@@ -528,7 +658,7 @@
 }
 
 .mr-chat-close {
-  width: 34px; height: 34px;
+  width: 32px; height: 32px;
   display: flex; align-items: center; justify-content: center;
   border: none; border-radius: 50%;
   background: var(--card, rgba(255,255,255,.08));
@@ -536,21 +666,21 @@
   cursor: pointer;
 }
 .mr-chat-close:active { transform: scale(.9); }
-.mr-chat-close svg { width: 15px; height: 15px; }
+.mr-chat-close svg { width: 14px; height: 14px; transform: rotate(180deg); }
 
 .mr-chat-list {
-  flex: 1 1 0;
-  min-height: 0;
+  flex: 1;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 8px;
-  padding: 4px 12px 8px;
+  padding: 10px 12px;
+  min-height: 0;   /* flex scroll fix — list hi scroll kare */
 }
 
 .mr-msg {
   display: flex; flex-direction: column; gap: 1px;
-  max-width: 88%;
+  max-width: 85%;
   padding: 8px 12px;
   border-radius: 14px 14px 14px 4px;
   background: var(--card, rgba(255,255,255,.06));
@@ -558,7 +688,7 @@
 }
 .mr-msg.mine {
   align-self: flex-end;
-  background: var(--accent-soft, rgba(255,255,255,.12));
+  background: rgba(124,92,255,.18);
   border-radius: 14px 14px 4px 14px;
 }
 
@@ -577,7 +707,7 @@
 .mr-lumine {
   display: flex; flex-direction: column; gap: 4px;
   align-self: stretch;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border-radius: 14px;
   background: var(--card, rgba(255,255,255,.04));
   border: 1px solid var(--stroke, rgba(255,255,255,.08));
@@ -589,9 +719,10 @@
   width: fit-content;
   padding: 2px 8px;
   border-radius: 7px;
-  background: var(--accent-soft, rgba(255,255,255,.08));
+  background: rgba(124,92,255,.16);
+  border: 1px solid rgba(124,92,255,.3);
   font-size: 9px; font-weight: 800; letter-spacing: 1px;
-  color: var(--text-muted, rgba(255,255,255,.6));
+  color: #CFC4FF;
 }
 
 .mr-lumine-line {
@@ -604,18 +735,16 @@
 .mr-l-skip .mr-lumine-badge { color: #F1C40F; }
 .mr-l-end .mr-lumine-badge { color: #FF6B6B; }
 .mr-l-pause .mr-lumine-badge { color: #F1C40F; }
-
 .mr-l-searching .mr-lumine-line {
   color: var(--text-muted, rgba(255,255,255,.5));
   font-style: italic;
 }
-
 .mr-l-system { opacity: .85; }
 
 .mr-composer {
   flex-shrink: 0;
   display: flex; gap: 8px;
-  padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: 10px 12px 8px;
 }
 
 .mr-chat-input {
@@ -626,39 +755,56 @@
   border-radius: 22px;
   background: var(--input-bg, rgba(0,0,0,.3));
   color: var(--text, #fff);
-  font-size: 14px;
+  font-size: 16px; /* iOS auto-zoom prevent */
   font-family: Manrope, sans-serif;
   outline: none;
 }
 .mr-chat-input:focus {
-  border-color: var(--accent, rgba(255,255,255,.35));
+  border-color: rgba(124,92,255,.6);
 }
 
 .mr-chat-send {
   width: 46px; height: 46px;
   border: none; border-radius: 50%;
-  background: var(--accent-strong, rgba(255,255,255,.15));
-  color: var(--text, #fff);
+  background: linear-gradient(135deg, #7C5CFF, #5A34E8);
+  color: #fff;
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
+  box-shadow: 0 6px 18px rgba(108,77,255,.35);
 }
 .mr-chat-send:active { transform: scale(.92); }
-.mr-chat-send svg { width: 19px; height: 19px; pointer-events: none; }
+.mr-chat-send svg { width: 19px; height: 19px; }
 
-/* ---------- chat FAB (bottom-LEFT) ---------- */
+/* chat box ke END me arrow — chat band karne ke liye */
+.mr-chat-endbar {
+  flex-shrink: 0;
+  height: 46px;
+  margin: 0 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: 1px solid var(--stroke, rgba(255,255,255,.1));
+  border-radius: 14px;
+  background: var(--card, rgba(255,255,255,.07));
+  color: var(--text-muted, rgba(255,255,255,.7));
+  cursor: pointer;
+  font-size: 10px; font-weight: 800; letter-spacing: 2px;
+}
+.mr-chat-endbar:active { transform: scale(.98); }
+.mr-chat-endbar svg { width: 16px; height: 16px; transform: rotate(180deg); }
+
+/* ---------- chat FAB ---------- */
 
 .mr-chat-fab {
   position: fixed;
-  left: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-  width: 52px; height: 52px;
+  right: 16px; bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  width: 54px; height: 54px;
   border: none; border-radius: 50%;
-  background: var(--accent-strong, rgba(255,255,255,.15));
-  color: var(--text, #fff);
+  background: linear-gradient(135deg, #7C5CFF, #5A34E8);
+  color: #fff;
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
-  z-index: 35;
-  box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  z-index: 110;
+  box-shadow: 0 10px 28px rgba(108,77,255,.4);
 }
 .mr-chat-fab:active { transform: scale(.92); }
 .mr-chat-fab svg { width: 22px; height: 22px; }
@@ -675,52 +821,81 @@
 }
 
 /* ============================================================
-   FULLSCREEN MODE — landscape
+   FULLSCREEN (landscape)
+   FIX: real fullscreen + orientation.lock — video pura bhar
+   jata hai. Song info video ke upar overlay me chhota dikhta
+   hai. FS button top-right me rehta hai (exit ke liye).
    ============================================================ */
 
 .mr-fullscreen .mr-header,
-.mr-fullscreen .mr-songinfo,
 .mr-fullscreen .mr-controls,
 .mr-fullscreen .mr-queue-wrap,
-.mr-fullscreen .mr-chat-fab {
+.mr-fullscreen .mr-chat-fab,
+.mr-fullscreen .mr-chat-panel {
   display: none;
 }
 
 .mr-fullscreen .mr-stage {
+  position: relative;
   padding: 0;
   gap: 0;
   flex: 1;
 }
 
 .mr-fullscreen .mr-screen2 {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
+  flex: 1;
   aspect-ratio: auto;
   border-radius: 0;
   border: none;
-  transform: none;
 }
 
-@media (orientation: portrait) {
-  .mr-fullscreen .mr-screen2 {
-    width: 100vh;
-    height: 100vw;
-    max-width: none;
-    transform: rotate(90deg) translateY(-100%);
-    transform-origin: top left;
-  }
+.mr-fullscreen .mr-video { object-fit: contain; }
+
+/* song info as top overlay in fullscreen */
+.mr-fullscreen .mr-songinfo {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  left: 14px; right: 56px;
+  z-index: 5;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(0,0,0,.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.mr-fullscreen .mr-song-title {
+  font-size: 12px;
+  text-align: left;
 }
 
-.mr-fullscreen .mr-video {
-  object-fit: contain;
-}
-
+/* fs button top-right in fullscreen */
 .mr-fullscreen .mr-fs-btn {
-  bottom: 16px; right: 16px;
-  width: 42px; height: 42px;
-  background: rgba(0,0,0,.65);
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  bottom: auto; right: 10px;
+  width: 38px; height: 38px;
+  background: rgba(0,0,0,.5);
+}
+
+/* Compact landscape fallback — jab orientation lock support
+   na ho (iOS Safari), user manually phone ghumayega to ye
+   compact layout milega */
+@media (orientation: landscape) and (max-height: 500px) {
+  .mr-room-page .mr-header,
+  .mr-room-page .mr-queue-wrap { display: none; }
+  .mr-room-page .mr-stage { padding: 6px 10px; gap: 6px; }
+  .mr-room-page .mr-screen2 {
+    flex: 1; aspect-ratio: auto;
+    border-radius: 10px;
+  }
+  .mr-room-page .mr-songinfo { gap: 3px; }
+  .mr-room-page .mr-song-title { font-size: 12px; }
+  .mr-room-page .mr-controls { padding: 0; gap: 10px; }
+  .mr-room-page .mr-ctrl { width: 44px; height: 44px; border-radius: 12px; }
+  .mr-room-page .mr-ctrl svg { width: 18px; height: 18px; }
+  .mr-room-page .mr-ctrl-pause { width: 50px; height: 50px; border-radius: 14px; }
+  .mr-room-page .mr-ctrl-pause svg { width: 21px; height: 21px; }
+  .mr-chat-fab { width: 44px; height: 44px; bottom: 12px; right: 12px; }
 }
 
 /* ============================================================
@@ -742,15 +917,21 @@
   align-items: center; gap: 12px;
   padding: 30px 24px;
   border-radius: 24px;
-  background: var(--card-solid, #1A1F2A);
-  border: 1px solid var(--stroke-strong, rgba(255,255,255,.15));
+  background: var(--card-solid, #17141F);
+  border: 1px solid rgba(124,92,255,.25);
+  box-shadow: 0 24px 60px rgba(0,0,0,.6);
   animation: mr-card-in .35s cubic-bezier(.2,.9,.3,1);
 }
 
 .mr-unlock-icon {
-  color: var(--text, #fff);
+  color: #B9AFFF;
 }
-.mr-unlock-icon svg { width: 44px; height: 44px; }
+.mr-unlock-icon svg { width: 44px; height: 44px; animation: mr-pulse 2s infinite; }
+
+@keyframes mr-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
 
 .mr-unlock-title {
   font-size: 20px; font-weight: 800; letter-spacing: 1px;
@@ -777,7 +958,7 @@
   display: flex; flex-direction: column; gap: 12px;
   padding: 24px 20px;
   border-radius: 20px;
-  background: var(--card-solid, #1A1F2A);
+  background: var(--card-solid, #17141F);
   border: 1px solid var(--stroke, rgba(255,255,255,.1));
   animation: mr-card-in .3s ease-out;
 }
@@ -788,6 +969,7 @@
   text-align: center;
 }
 
+/* FIX: purane code me class 'mr-exist-sub' typo thi — ab sahi hai */
 .mr-exit-sub {
   font-size: 12px; font-weight: 600;
   color: var(--text-muted, rgba(255,255,255,.5));
@@ -812,6 +994,12 @@
   background: var(--bg, #F5F5F5);
 }
 
+[data-theme="light"] .mr-lobby-page {
+  background:
+    radial-gradient(120% 90% at 50% -10%, rgba(108,77,255,.10), transparent 60%),
+    var(--bg, #F5F5F5);
+}
+
 [data-theme="light"] .mr-header {
   background: var(--bg, #F5F5F5);
   border-bottom-color: rgba(0,0,0,.08);
@@ -833,28 +1021,23 @@
   border-color: rgba(0,0,0,.12);
 }
 
-[data-theme="light"] .mr-hero-disc {
-  background: #EAEAEA;
-  border-color: rgba(0,0,0,.15);
+[data-theme="light"] .mr-hero-title {
+  background: linear-gradient(120deg, #1A1A1A 20%, #5A34E8 60%, #B23BC8 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
-[data-theme="light"] .mr-disc-inner {
-  border-color: rgba(0,0,0,.15);
-}
-[data-theme="light"] .mr-hero-eq i,
-[data-theme="light"] .mr-disc-inner i {
-  background: #555;
-}
-[data-theme="light"] .mr-disc-dot { background: #555; }
 
-[data-theme="light"] .mr-hero-title { color: #1A1A1A; }
 [data-theme="light"] .mr-hero-sub,
-[data-theme="light"] .mr-stats,
 [data-theme="light"] .mr-guide,
-[data-theme="light"] .mr-guide-note {
+[data-theme="light"] .mr-guide-note,
+[data-theme="light"] .mr-stat-label,
+[data-theme="light"] .mr-name-sub {
   color: rgba(0,0,0,.55);
 }
 
-[data-theme="light"] .mr-stats,
+[data-theme="light"] .mr-stat,
+[data-theme="light"] .mr-join-card,
 [data-theme="light"] .mr-guide,
 [data-theme="light"] .mr-queue-item,
 [data-theme="light"] .mr-msg,
@@ -863,42 +1046,49 @@
   border-color: rgba(0,0,0,.08);
 }
 
+[data-theme="light"] .mr-stat-num { color: #1A1A1A; }
+
 [data-theme="light"] .mr-create-btn {
-  background: #1A1A1A;
-  color: #fff;
+  background: linear-gradient(135deg, #7C5CFF, #5A34E8);
 }
 
 [data-theme="light"] .mr-join-input {
-  background: rgba(0,0,0,.04);
+  background: #fff;
   color: #1A1A1A;
   border-color: rgba(0,0,0,.15);
+}
+[data-theme="light"] .mr-join-input:focus {
+  border-color: #7C5CFF;
+  box-shadow: 0 0 0 3px rgba(108,77,255,.15);
 }
 
 [data-theme="light"] .mr-join-btn {
-  background: rgba(0,0,0,.05);
-  color: #1A1A1A;
-  border-color: rgba(0,0,0,.15);
+  background: rgba(108,77,255,.1);
+  color: #5A34E8;
+  border-color: rgba(108,77,255,.3);
 }
 
 [data-theme="light"] .mr-g-cmd {
-  background: rgba(0,0,0,.05);
-  border-color: rgba(0,0,0,.1);
-  color: #1A1A1A;
+  background: rgba(108,77,255,.08);
+  border-color: rgba(108,77,255,.2);
+  color: #5A34E8;
 }
+
+[data-theme="light"] .mr-notes span { color: rgba(90,52,232,.2); }
 
 [data-theme="light"] .mr-name-card,
 [data-theme="light"] .mr-unlock-card,
 [data-theme="light"] .mr-exit-card {
   background: #fff;
   border-color: rgba(0,0,0,.1);
+  box-shadow: 0 20px 50px rgba(0,0,0,.15);
 }
 
 [data-theme="light"] .mr-name-title,
 [data-theme="light"] .mr-unlock-title,
 [data-theme="light"] .mr-exit-title,
 [data-theme="light"] .mr-song-title,
-[data-theme="light"] .mr-chat-title,
-[data-theme="light"] .mr-l-song .mr-lumine-line {
+[data-theme="light"] .mr-chat-title {
   color: #1A1A1A;
 }
 
@@ -914,14 +1104,9 @@
   border-color: rgba(0,0,0,.12);
   color: #1A1A1A;
 }
-[data-theme="light"] .mr-ctrl-pause {
-  background: #1A1A1A;
-  color: #fff;
-}
-[data-theme="light"] .mr-ctrl-end { color: #C0392B; }
+[data-theme="light"] .mr-ctrl-end { color: #C0392B; border-color: rgba(192,57,43,.3); }
 
 [data-theme="light"] .mr-p-bar { background: rgba(0,0,0,.1); }
-[data-theme="light"] .mr-p-fill { background: #1A1A1A; }
 [data-theme="light"] .mr-p-time,
 [data-theme="light"] .mr-p-dur { color: rgba(0,0,0,.5); }
 
@@ -935,7 +1120,7 @@
 }
 
 [data-theme="light"] .mr-msg.mine {
-  background: rgba(0,0,0,.08);
+  background: rgba(108,77,255,.12);
 }
 
 [data-theme="light"] .mr-msg-name { color: rgba(0,0,0,.5); }
@@ -945,19 +1130,15 @@
 }
 
 [data-theme="light"] .mr-lumine-badge {
-  background: rgba(0,0,0,.06);
-  color: rgba(0,0,0,.5);
+  background: rgba(108,77,255,.08);
+  color: #5A34E8;
 }
 
-[data-theme="light"] .mr-chat-send,
-[data-theme="light"] .mr-chat-fab {
-  background: #1A1A1A;
-  color: #fff;
-}
-
-[data-theme="light"] .mr-chat-close {
+[data-theme="light"] .mr-chat-close,
+[data-theme="light"] .mr-chat-endbar {
   background: rgba(0,0,0,.06);
   color: #1A1A1A;
+  border-color: rgba(0,0,0,.1);
 }
 
 [data-theme="light"] .mr-unlock-overlay { background: rgba(245,245,245,.9); }
