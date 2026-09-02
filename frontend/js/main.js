@@ -6,6 +6,8 @@ import { initTheme, syncFromServer } from './theme.js';
 import { api } from './api.js';
 
 import * as home from './pages/home.js';
+import * as lounge from './pages/lounge.js';
+import * as market from './pages/market.js';
 import * as harem from './pages/harem.js';
 import * as character from './pages/character.js';
 import * as search from './pages/search.js';
@@ -43,24 +45,12 @@ function renderTopbar() {
     onclick: () => navigate('/transactions'),
   }, coinIconSpan(), el('span', { id: 'topbar-coins', text: fmt(store.coins) }));
 
-  const chatBtn = el('button', {
-    class: 'icon-btn',
-    title: 'Chats',
-    onclick: () => { haptic(); navigate('/chat'); },
-  }, icon('chat'));
   const bellBtn = el('button', {
     class: 'icon-btn',
     title: 'Notifications',
     onclick: () => { haptic(); navigate('/notifications'); },
   }, icon('bell'));
 
-  const chatUnread = (store.me?.unread_global || 0) + (store.me?.unread_chats || 0);
-  if (chatUnread) {
-    chatBtn.append(el('span', {
-      class: 'badge-dot',
-      text: chatUnread > 99 ? '99+' : String(chatUnread),
-    }));
-  }
   if (store.me?.unread_notifications) {
     bellBtn.append(el('span', {
       class: 'badge-dot',
@@ -68,7 +58,7 @@ function renderTopbar() {
     }));
   }
 
-  bar.append(brand, el('div', { class: 'top-actions' }, coinsPill, chatBtn, bellBtn));
+  bar.append(brand, el('div', { class: 'top-actions' }, coinsPill, bellBtn));
 }
 
 function coinIconSpan() {
@@ -80,11 +70,11 @@ function renderTabbar() {
   bar.innerHTML = '';
 
   const mk = (key, href, ic, label) =>
-    el('a', { class: `tab-item${''}`, 'data-key': key, href }, icon(ic), label);
+    el('a', { class: 'tab-item', 'data-key': key, href }, icon(ic), label);
 
   bar.append(
     mk('/', '#/', 'home', 'Home'),
-    mk('/harem', '#/harem', 'crown', 'Harem'),
+    mk('/lounge', '#/lounge', 'sofa', 'Lounge'),
     (() => {
       const wrap = el('div', { class: 'tab-spin-wrap' });
       wrap.append(el('button', {
@@ -93,7 +83,7 @@ function renderTabbar() {
       }, icon('zap')));
       return wrap;
     })(),
-    mk('/auction', '#/auction', 'gavel', 'Auction'),
+    mk('/market', '#/market', 'market', 'Market'),
     mk('/profile', '#/profile', 'user', 'Profile'),
   );
 }
@@ -103,6 +93,8 @@ async function bootstrap() {
   tgInit();
   registerRoutes([
     { pattern: '/', page: home },
+    { pattern: '/lounge', page: lounge },
+    { pattern: '/market', page: market },
     { pattern: '/harem', page: harem },
     { pattern: '/char/:id', page: character },
     { pattern: '/search', page: search },
