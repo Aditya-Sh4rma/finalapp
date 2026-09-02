@@ -106,7 +106,7 @@ async def leave(room: dict, user_id: int) -> bool:
     if user_id not in room["members"]:
         return False
     name = room["members"][user_id]["name"]
-    del room["members"][user_id"]
+    del room["members"][user_id]
     room["last_activity"] = utcnow()
     if not room["members"]:
         destroy(room["id"])
