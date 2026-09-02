@@ -1,12 +1,30 @@
 import { api } from '../js/api.js';
 import { store } from '../js/store.js';
-import { el, icon, fmt, fmtTime, toast } from '../js/ui.js';
+import { el, icon, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
 import { haptic, isTelegram, initData } from '../js/tg.js';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
-         syncServerTime, setVolume, isPlaying } from './audio.js';
+         syncServerTime, setVolume, isPlaying, pauseLocal, resumeLocal,
+         playVideoSong } from './audio.js';
 
 let viewGen = 0;
+
+function svgIcon(paths, cls = '') {
+  const s = el('span', { class: `mr-ic ${cls}`.trim() });
+  s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+  return s;
+}
+
+const P_SKIP = '<path d="M5 4l10 8-10 8V4z"/><path d="M19 5v14"/>';
+const P_PAUSE = '<path d="M7 5v14M17 5v14"/>';
+const P_PLAY = '<path d="M8 5v14l11-7z"/>';
+const P_END = '<rect x="6" y="6" width="12" height="12" rx="2"/>';
+const P_FS = '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>';
+const P_VOL = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>';
+const P_CHAT = '<path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 21l1.6-4.2A8.5 8.5 0 1 1 21 12z"/>';
+const P_BACK = '<path d="M15 18l-6-6 6-6"/>';
+const P_LIST = '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>';
+const P_SEND = '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>';
 
 export async function render(container, params) {
   viewGen++;
@@ -18,82 +36,178 @@ export async function render(container, params) {
   const root = el('div', { class: 'mr-root' });
   container.append(root);
 
-  /* ---- audio init + unlock overlay ---- */
   initAudio();
   let unlockOverlay = null;
   let audioUnlocked = false;
 
-  /* ---- state ---- */
   let ws = null;
   let pollTimer = null;
   let reconnectTimer = null;
   let pingTimer = null;
   let lastState = null;
+  let currentSongId = null;
+  let chatOpen = false;
+  let fullscreen = false;
+  let lastChatLen = 0;
 
-  /* ---- header ---- */
+  /* ================= HEADER ================= */
+  const roomNameEl = el('span', { class: 'mr-roomname', text: 'Music Room' });
   const codeVal = el('span', { class: 'mr-code-val', text: '—' });
+  const listenersEl = el('span', { class: 'mr-online-num', text: '0' });
+
   const header = el('div', { class: 'mr-header' },
     el('button', {
       class: 'mr-hdr-btn', 'aria-label': 'Back',
       onclick: () => { haptic('light'); showExitDialog(); },
-    }, icon('back')),
+    }, svgIcon(P_BACK)),
     el('div', { class: 'mr-hdr-mid' },
-      el('span', { class: 'mr-hdr-phase', text: '🎧 MUSIC ROOM' }),
-      el('div', { class: 'mr-code-chip', title: 'Copy room code',
+      roomNameEl,
+      el('div', {
+        class: 'mr-code-chip', title: 'Copy room code',
         onclick: () => {
           haptic('success');
           try {
             navigator.clipboard.writeText(codeVal.textContent);
-            toast('Room code copied!');
-          } catch (_) { toast(`Code: ${codeVal.textContent}`); }
+            toast('Room code copied');
+          } catch (_) { toast('Code: ' + codeVal.textContent); }
         },
-      }, codeVal, icon('list'))),
+      }, codeVal, svgIcon(P_LIST))),
     el('div', { class: 'mr-online-wrap' },
       el('div', { class: 'mr-online-dot' }),
-      el('span', { class: 'mr-online-num', text: '0' })));
+      listenersEl));
 
-  /* ---- player bar ---- */
-  const pTitle = el('span', { class: 'mr-p-title', text: 'Nothing playing' });
+  /* ================= MEDIA SCREEN ================= */
+  /* thumbnail OR video — mode se switch */
+  const thumbEl = el('img', { class: 'mr-thumb', alt: '', loading: 'lazy',
+    referrerpolicy: 'no-referrer' });
+  const videoEl = el('video', { class: 'mr-video', playsinline: true });
+  const screenPlay = svgIcon(P_PLAY, 'mr-screen-play');
+  const fsBtn = el('button', { class: 'mr-fs-btn', 'aria-label': 'Fullscreen',
+    onclick: () => { haptic('light'); toggleFullscreen(); },
+  }, svgIcon(P_FS));
+
+  const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, screenPlay, fsBtn);
+
+  thumbEl.addEventListener('click', () => {
+    haptic('light');
+    if (lastState && lastState.current && lastState.current.mode === 'video') {
+      startVideo();
+    }
+  });
+
+  function startVideo() {
+    const cur = lastState && lastState.current;
+    if (!cur) return;
+    videoEl.src = `/api/v1/music/stream/${cur.video_id}?mode=video`;
+    const target = new Date(cur.started_at).getTime();
+    videoEl.currentTime = Math.max(0, (Date.now() + 0 - target) / 1000);
+    videoEl.play().catch(() => {});
+    screen.classList.add('video-mode');
+    pauseLocal();
+  }
+
+  videoEl.addEventListener('click', () => { if (videoEl.paused) videoEl.play().catch(() => {}); });
+
+  /* ================= SONG INFO + PROGRESS ================= */
+  const songTitle = el('div', { class: 'mr-song-title', text: 'Nothing playing' });
   const pTime = el('span', { class: 'mr-p-time', text: '0:00' });
   const pDur = el('span', { class: 'mr-p-dur', text: '0:00' });
-  const pBar = el('div', { class: 'mr-p-bar' },
-    el('div', { class: 'mr-p-fill', style: 'width:0%' }));
-  const pVol = el('input', {
-    class: 'mr-p-vol', type: 'range', min: '0', max: '100', value: '100',
-    onchange: (e) => setVolume(e.target.value / 100),
-  });
-  const skipBtn = el('button', {
-    class: 'mr-p-skip', 'aria-label': 'Skip',
+  const pBarFill = el('div', { class: 'mr-p-fill' });
+  const pBar = el('div', { class: 'mr-p-bar' }, pBarFill);
+
+  const songInfo = el('div', { class: 'mr-songinfo' },
+    songTitle,
+    el('div', { class: 'mr-p-progress' }, pTime, pBar, pDur));
+
+  /* ================= CONTROLS ================= */
+  const skipB = el('button', {
+    class: 'mr-ctrl', 'aria-label': 'Skip',
     onclick: () => sendCommand('/skip'),
-  }, el('span', { text: '⏭' }));
+  }, svgIcon(P_SKIP));
 
-  const playerBar = el('div', { class: 'mr-player' },
-    el('div', { class: 'mr-p-info' },
-      el('div', { class: 'mr-p-titlerow' }, pTitle, skipBtn),
-      el('div', { class: 'mr-p-progress' }, pTime, pBar, pDur)),
-    el('div', { class: 'mr-p-controls' }, pVol));
+  const pauseB = el('button', {
+    class: 'mr-ctrl mr-ctrl-pause', 'aria-label': 'Pause',
+    onclick: () => sendCommand('/pause'),
+  }, svgIcon(P_PAUSE));
 
-  /* ---- queue strip ---- */
+  const endB = el('button', {
+    class: 'mr-ctrl mr-ctrl-end', 'aria-label': 'End',
+    onclick: () => sendCommand('/end'),
+  }, svgIcon(P_END));
+
+  const volB = el('button', {
+    class: 'mr-ctrl mr-ctrl-vol', 'aria-label': 'Volume',
+    onclick: () => { haptic('light'); toggleVolSlider(); },
+  }, svgIcon(P_VOL));
+
+  const volSliderWrap = el('div', { class: 'mr-volwrap', style: 'display:none' },
+    el('input', {
+      class: 'mr-p-vol', type: 'range', min: '0', max: '100', value: '100',
+      oninput: (e) => setVolume(e.target.value / 100),
+    }));
+
+  function toggleVolSlider() {
+    const open = volSliderWrap.style.display !== 'none';
+    volSliderWrap.style.display = open ? 'none' : '';
+  }
+
+  const controls = el('div', { class: 'mr-controls' },
+    skipB, pauseB, endB, volB);
+
+  /* ================= QUEUE ================= */
   const queueEl = el('div', { class: 'mr-queue' });
   const queueWrap = el('div', { class: 'mr-queue-wrap' },
     el('span', { class: 'mr-queue-label', text: 'QUEUE' }),
     queueEl);
 
-  /* ---- chat area ---- */
+  /* ================= CHAT PANEL (slide-up) ================= */
   const chatList = el('div', { class: 'mr-chat-list' });
   const chatInput = el('input', {
     class: 'mr-chat-input', type: 'text',
-    placeholder: 'Message or /play song…', maxlength: '500',
+    placeholder: 'Message or /play song...', maxlength: '500',
   });
-  const sendBtn = el('button', { class: 'mr-chat-send' }, icon('send'));
+  const chatSend = el('button', { class: 'mr-chat-send', 'aria-label': 'Send' },
+    svgIcon(P_SEND));
 
-  const composer = el('div', { class: 'mr-composer' }, chatInput, sendBtn);
+  const chatPanel = el('div', { class: 'mr-chat-panel' },
+    el('div', { class: 'mr-chat-head' },
+      el('span', { class: 'mr-chat-title', text: 'ROOM CHAT' }),
+      el('button', {
+        class: 'mr-chat-close', 'aria-label': 'Close chat',
+        onclick: () => setChatOpen(false),
+      }, svgIcon(P_BACK))),
+    chatList,
+    el('div', { class: 'mr-composer' }, chatInput, chatSend));
 
-  /* ---- assemble ---- */
-  root.append(header, playerBar, queueWrap,
-    el('div', { class: 'mr-chat-wrap' }, chatList), composer);
+  /* floating chat icon */
+  const chatFAB = el('button', {
+    class: 'mr-chat-fab', 'aria-label': 'Open chat',
+    onclick: () => { haptic('light'); setChatOpen(!chatOpen); },
+  }, svgIcon(P_CHAT));
 
-  /* ---- data ---- */
+  const chatBadge = el('span', { class: 'mr-chat-badge', text: '0', style: 'display:none' });
+  chatFAB.append(chatBadge);
+
+  let unreadChat = 0;
+
+  function setChatOpen(v) {
+    chatOpen = v;
+    chatPanel.classList.toggle('open', v);
+    if (v) {
+      unreadChat = 0;
+      chatBadge.style.display = 'none';
+      chatList.scrollTop = chatList.scrollHeight;
+      setTimeout(() => chatInput.focus(), 250);
+    }
+  }
+
+  /* ================= ASSEMBLE ================= */
+  const stage = el('div', { class: 'mr-stage' },
+    screen, songInfo, controls, volSliderWrap, queueWrap);
+
+  root.append(header, stage, chatFAB, chatPanel);
+
+  /* ================= DATA ================= */
   async function loadInitial() {
     try {
       const r = await api.get(`/music/rooms/${roomId}`);
@@ -104,9 +218,9 @@ export async function render(container, params) {
       root.innerHTML = '';
       root.append(
         el('div', { class: 'mr-header' },
-          el('button', { class: 'mr-hdr-btn', onclick: () => navigate('/lounge') }, icon('back')),
+          el('button', { class: 'mr-hdr-btn', onclick: () => navigate('/lounge') }, svgIcon(P_BACK)),
           el('div', { class: 'mr-hdr-mid' },
-            el('span', { class: 'mr-hdr-phase', text: 'ROOM CLOSED' }))),
+            el('span', { class: 'mr-roomname', text: 'ROOM CLOSED' }))),
         el('div', { class: 'mr-centered' },
           el('p', { class: 'muted', text: e.message }),
           el('button', { class: 'btn btn-primary mt-16',
@@ -121,137 +235,197 @@ export async function render(container, params) {
     if (audioUnlocked || unlockOverlay) return;
     unlockOverlay = el('div', { class: 'mr-unlock-overlay' },
       el('div', { class: 'mr-unlock-card' },
-        el('div', { class: 'mr-unlock-icon' }, '🎧'),
+        svgIcon(P_VOL, 'mr-unlock-icon'),
         el('div', { class: 'mr-unlock-title', text: 'Enable Sound' }),
         el('div', { class: 'mr-unlock-sub', text: 'Tap to join the listening party' }),
         el('button', {
           class: 'btn btn-primary',
           onclick: async () => {
             haptic('medium');
-            const ok = await unlockAudio();
+            await unlockAudio();
             audioUnlocked = true;
             unlockOverlay.remove();
             unlockOverlay = null;
-            if (lastState && lastState.current) playSong(lastState.current);
+            if (lastState && lastState.current) applyMedia(lastState.current);
           },
-        }, '🔊 JOIN LISTENING')));
+        }, 'JOIN LISTENING')));
     document.body.append(unlockOverlay);
   }
 
-  /* ---- state application ---- */
+  /* ================= STATE ================= */
   function applyState(room) {
     lastState = room;
     syncServerTime(room.server_time);
+    if (room.room_name) roomNameEl.textContent = room.room_name;
     codeVal.textContent = room.code || '—';
-    const online = (room.members || []).length;
-    const onlineNum = header.querySelector('.mr-online-num');
-    if (onlineNum) onlineNum.textContent = String(online);
+    listenersEl.textContent = String((room.members || []).length);
 
     renderQueue(room.queue || []);
-    renderChat(room.chat || []);
 
-    const cur = room.current;
-    if (cur && audioUnlocked) {
-      if (!isPlaying() || currentSongId !== cur.video_id) {
-        playSong(cur);
-      }
-      updatePlayerInfo(cur);
-    } else if (!cur) {
-      pTitle.textContent = 'Nothing playing';
-      pTime.textContent = '0:00';
-      pDur.textContent = '0:00';
-      pBar.firstElementChild.style.width = '0%';
+    /* chat — full render only on initial; increments via WS event */
+    if (lastChatLen === 0) {
+      renderChat(room.chat || []);
     }
 
-    if (cur) currentSongId = cur.video_id;
+    const cur = room.current;
+
+    if (cur) {
+      applyMedia(cur);
+      pDur.textContent = formatTime(cur.duration || 0);
+      const isPaused = !!cur.paused;
+      pauseB.innerHTML = '';
+      pauseB.append(svgIcon(isPaused ? P_PLAY : P_PAUSE));
+    } else {
+      songTitle.textContent = 'Nothing playing';
+      pTime.textContent = '0:00';
+      pDur.textContent = '0:00';
+      pBarFill.style.width = '0%';
+      thumbEl.removeAttribute('src');
+      screen.classList.remove('video-mode');
+      videoEl.removeAttribute('src');
+    }
 
     const next = (room.queue || [])[0];
-    if (next) preloadNext(next.video_id);
+    if (next) preloadNext(next.video_id, next.mode || 'audio');
   }
 
-  let currentSongId = null;
-  let lastChatLen = 0;
-  const seenMsgs = new Set();
+  function applyMedia(cur) {
+    songTitle.textContent = cur.title || 'Unknown';
 
-  function updatePlayerInfo(cur) {
-    pTitle.textContent = cur.title || 'Unknown';
-    pDur.textContent = formatTime(cur.duration || 0);
+    if (cur.mode === 'video' && screen.classList.contains('video-mode')) {
+      /* already in video mode — keep video element, just sync title */
+      return;
+    }
+
+    if (cur.video_id !== currentSongId) {
+      currentSongId = cur.video_id;
+      screen.classList.remove('video-mode');
+      videoEl.removeAttribute('src');
+      if (cur.thumbnail) {
+        thumbEl.src = cur.thumbnail;
+        screen.classList.add('has-thumb');
+      } else {
+        thumbEl.removeAttribute('src');
+        screen.classList.remove('has-thumb');
+      }
+      if (audioUnlocked && cur.mode === 'audio') {
+        playSong(cur);
+      }
+    }
+    /* video mode: thumbnail visible — user clicks to start video (startVideo) */
   }
 
   function formatTime(s) {
     const m = Math.floor(s / 60);
     const sec = Math.floor(s % 60);
-    return `${m}:${String(sec).padStart(2, '0')}`;
+    return m + ':' + String(sec).padStart(2, '0');
   }
 
-  /* progress loop */
+  /* progress loop — server-based, pause-aware */
   let progressIv = setInterval(() => {
-    if (!lastState || !lastState.current || !isPlaying()) return;
+    if (!lastState || !lastState.current) return;
     const cur = lastState.current;
-    const target = new Date(cur.started_at).getTime();
-    const elapsed = (Date.now() - target) / 1000;
-    const pct = Math.min(100, (elapsed / cur.duration) * 100);
-    pBar.firstElementChild.style.width = `${pct}%`;
+    let elapsed = cur.elapsed;
+    if (!cur.paused) {
+      /* elapsed from state + seconds since state received */
+      elapsed = (cur.elapsed || 0) + (Date.now() - stateAt) / 1000;
+    }
+    const pct = Math.min(100, (elapsed / (cur.duration || 1)) * 100);
+    pBarFill.style.width = pct + '%';
     pTime.textContent = formatTime(elapsed);
   }, 1000);
+
+  let stateAt = Date.now();
+
   onCleanup(() => clearInterval(progressIv));
 
-  /* ---- queue render ---- */
+  /* pause state effect on local audio */
+  let lastPausedState = null;
+  const pauseWatchIv = setInterval(() => {
+    if (!lastState || !lastState.current) return;
+    const paused = !!lastState.current.paused;
+    if (paused !== lastPausedState) {
+      lastPausedState = paused;
+      if (paused) pauseLocal(); else resumeLocal(lastState.current);
+    }
+  }, 1000);
+  onCleanup(() => clearInterval(pauseWatchIv));
+
+  /* ================= QUEUE RENDER ================= */
   function renderQueue(q) {
     queueEl.innerHTML = '';
     if (!q.length) {
-      queueEl.append(el('span', { class: 'mr-queue-empty', text: 'Empty — /play to add' }));
+      queueEl.append(el('span', { class: 'mr-queue-empty', text: 'Empty' }));
       return;
     }
     q.slice(0, 8).forEach((s, i) => {
       queueEl.append(el('div', { class: 'mr-queue-item' },
         el('span', { class: 'mr-qi-num', text: String(i + 1) }),
-        el('span', { class: 'mr-qi-title', text: s.title || 'Unknown' }),
+        el('span', { class: 'mr-qi-title',
+          text: (s.mode === 'video' ? '[V] ' : '') + (s.title || 'Unknown') }),
         el('span', { class: 'mr-qi-dur', text: formatTime(s.duration || 0) })));
     });
     if (q.length > 8) {
       queueEl.append(el('span', { class: 'mr-queue-more',
-        text: `+${q.length - 8} more` }));
+        text: '+' + (q.length - 8) + ' more' }));
     }
   }
 
-  /* ---- chat render ---- */
+  /* ================= CHAT RENDER ================= */
   function renderChat(messages) {
-    const isNew = messages.length > lastChatLen;
     const nearBtm = chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 100;
-
     chatList.innerHTML = '';
-    for (const m of (messages || []).slice(-50)) {
+    for (const m of (messages || []).slice(-60)) {
       chatList.append(renderMsg(m));
     }
     lastChatLen = messages.length;
-
-    if (isNew || nearBtm) {
-      chatList.scrollTop = chatList.scrollHeight;
-    }
+    if (nearBtm) chatList.scrollTop = chatList.scrollHeight;
   }
 
   function renderMsg(m) {
+    if (m.lumine) return renderLumine(m);
     const mine = m.uid === myId;
-    if (m.lumine) {
-      return renderLumine(m);
-    }
-    return el('div', { class: `mr-msg ${mine ? 'mine' : ''}` },
+    return el('div', { class: 'mr-msg' + (mine ? ' mine' : '') },
       el('span', { class: 'mr-msg-name', text: m.name || '?' }),
-      el('span', { class: 'mr-msg-text', text: m.text || '' }),
-      el('span', { class: 'mr-msg-time', text: fmtTime(m.ts) }));
+      el('span', { class: 'mr-msg-text', text: m.text || '' }));
   }
 
   function renderLumine(m) {
-    const cls = `mr-lumine mr-l-${m.type || 'system'}`;
-    const text = (m.text || '').split('\n').map(line =>
+    const cls = 'mr-lumine mr-l-' + (m.type || 'system');
+    const lines = (m.text || '').split('\n').map(line =>
       el('div', { class: 'mr-lumine-line', text: line }));
     return el('div', { class: cls },
-      el('span', { class: 'mr-lumine-badge' }, '🎵 Lumine'),
-      ...text);
+      el('span', { class: 'mr-lumine-badge', text: 'Lumine' }),
+      ...lines);
   }
 
-  /* ---- WS ---- */
+  function appendChatMsg(m) {
+    chatList.append(renderMsg(m));
+    lastChatLen++;
+    if (chatOpen) {
+      chatList.scrollTop = chatList.scrollHeight;
+    } else if (!m.lumine && m.uid !== myId) {
+      unreadChat++;
+      chatBadge.textContent = unreadChat > 9 ? '9+' : String(unreadChat);
+      chatBadge.style.display = '';
+    }
+  }
+
+  /* ================= FULLSCREEN ================= */
+  function toggleFullscreen() {
+    haptic('light');
+    fullscreen = !fullscreen;
+    root.classList.toggle('mr-fullscreen', fullscreen);
+    const cur = lastState && lastState.current;
+    if (fullscreen) {
+      setChatOpen(false);
+      if (cur && cur.mode === 'video' && !screen.classList.contains('video-mode')) {
+        startVideo();
+      }
+    }
+  }
+
+  /* ================= WS ================= */
   function wsUrl() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     let auth;
@@ -260,7 +434,7 @@ export async function render(container, params) {
       const dev = new URLSearchParams(location.search).get('dev_id');
       auth = 'dev_id=' + encodeURIComponent(dev || '');
     }
-    return `${proto}://${location.host}/api/v1/music/ws?room=${roomId}&${auth}`;
+    return proto + '//' + location.host + '/api/v1/music/ws?room=' + roomId + '&' + auth;
   }
 
   function connectWs() {
@@ -288,13 +462,10 @@ export async function render(container, params) {
         return;
       }
       if (data.t === 'state') {
+        stateAt = Date.now();
         applyState(data);
-      } else if (data.t === 'chat') {
-        if (data.msg) {
-          lastChatLen++;
-          chatList.append(renderMsg(data.msg));
-          chatList.scrollTop = chatList.scrollHeight;
-        }
+      } else if (data.t === 'chat' && data.msg) {
+        appendChatMsg(data.msg);
       }
     };
     ws.onclose = () => {
@@ -321,6 +492,7 @@ export async function render(container, params) {
       try {
         const r = await api.get(`/music/rooms/${roomId}`);
         if (viewGen !== gen) return;
+        stateAt = Date.now();
         applyState(r.room);
       } catch (_) {}
     }, 3000);
@@ -330,7 +502,7 @@ export async function render(container, params) {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
-  /* ---- actions ---- */
+  /* ================= ACTIONS ================= */
   async function sendChat() {
     const text = chatInput.value.trim();
     if (!text) return;
@@ -357,14 +529,14 @@ export async function render(container, params) {
     const ov = el('div', { class: 'mr-exit-overlay' },
       el('div', { class: 'mr-exit-card' },
         el('div', { class: 'mr-exit-title', text: 'Leave Music Room?' }),
-        el('div', { class: 'mr-exit-sub', text: 'Your listening party continues without you.' }),
+        el('div', { class: 'mr-exist-sub', text: 'Your listening party continues without you.' }),
         el('div', { class: 'mr-exit-btns' },
           el('button', {
             class: 'btn btn-primary',
             onclick: async () => {
               ov.remove();
               try { await api.post(`/music/rooms/${roomId}/leave`); } catch (_) {}
-              teardown();
+              doTeardown();
               navigate('/lounge');
             },
           }, 'LEAVE'),
@@ -375,7 +547,7 @@ export async function render(container, params) {
     document.body.append(ov);
   }
 
-  function teardown() {
+  function doTeardown() {
     viewGen++;
     if (ws) { try { ws.close(); } catch (_) {} ws = null; }
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
@@ -383,17 +555,17 @@ export async function render(container, params) {
     stopPolling();
     stopAudio();
     if (unlockOverlay) { unlockOverlay.remove(); unlockOverlay = null; }
-    headerEl = null;
+    if (chatPanel && chatPanel.parentNode) chatPanel.classList.remove('open');
   }
 
-  onCleanup(teardown);
+  onCleanup(doTeardown);
 
-  /* ---- events ---- */
-  sendBtn.addEventListener('click', sendChat);
+  /* ================= EVENTS ================= */
+  chatSend.addEventListener('click', sendChat);
   chatInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); sendChat(); }
   });
 
-  /* ---- init ---- */
+  /* ================= INIT ================= */
   await loadInitial();
 }
