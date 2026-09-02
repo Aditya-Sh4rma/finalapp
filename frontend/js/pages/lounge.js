@@ -2,7 +2,7 @@ import { store } from '../store.js';
 import { el, icon } from '../ui.js';
 import { haptic } from '../tg.js';
 import * as globalChat from './globalChat.js';
-import * as musicLobby from '../music/lobby.js';
+import * as musicLobby from '../../music/lobby.js';
 
 export async function render(container) {
   container.classList.add('lg-page');
