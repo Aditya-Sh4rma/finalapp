@@ -7,7 +7,7 @@
   display: flex; flex-direction: column;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--bg, #0A0D12);
-  z-index: 100;
+  z-index: 400;
 }
 
 .mr-root {
@@ -255,7 +255,7 @@
   border-top: 1px solid var(--stroke, rgba(255,255,255,.06));
 }
 
-/* ---------- room name dialog (lobby create) ---------- */
+/* ---------- room name dialog ---------- */
 
 .mr-name-overlay {
   position: fixed; inset: 0;
@@ -344,21 +344,6 @@
 }
 .mr-screen2.video-mode .mr-video { display: block; }
 .mr-screen2.video-mode .mr-thumb { display: none; }
-.mr-screen2.video-mode .mr-screen-play { display: none; }
-
-.mr-screen-play {
-  position: absolute;
-  width: 56px; height: 56px;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 50%;
-  background: rgba(0,0,0,.55);
-  border: 2px solid rgba(255,255,255,.7);
-  color: #fff;
-  z-index: 3;
-  cursor: pointer;
-}
-.mr-screen-play svg { width: 24px; height: 24px; margin-left: 3px; }
-.mr-screen-play:active { transform: scale(.92); }
 
 .mr-fs-btn {
   position: absolute;
@@ -418,7 +403,7 @@
 .mr-controls {
   flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  gap: 12px;
+  gap: 16px;
   padding: 4px 0;
 }
 
@@ -443,37 +428,6 @@
 
 .mr-ctrl-end {
   color: #FF6B6B;
-}
-
-.mr-volwrap {
-  flex-shrink: 0;
-  padding: 0 30px 6px;
-}
-
-.mr-p-vol {
-  -webkit-appearance: none; appearance: none;
-  width: 100%; height: 20px;
-  background: transparent;
-  cursor: pointer;
-}
-.mr-p-vol::-webkit-slider-runnable-track {
-  height: 4px; border-radius: 3px;
-  background: var(--stroke, rgba(255,255,255,.15));
-}
-.mr-p-vol::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none;
-  width: 16px; height: 16px; margin-top: -6px;
-  border-radius: 50%;
-  background: var(--text, #fff);
-}
-.mr-p-vol::-moz-range-track {
-  height: 4px; border-radius: 3px;
-  background: var(--stroke, rgba(255,255,15,.15));
-}
-.mr-p-vol::-moz-range-thumb {
-  width: 16px; height: 16px; border-radius: 50%;
-  background: var(--text, #fff);
-  border: none;
 }
 
 /* ============================================================
@@ -583,7 +537,8 @@
 .mr-chat-close svg { width: 14px; height: 14px; transform: rotate(90deg); }
 
 .mr-chat-list {
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
@@ -644,7 +599,6 @@
 }
 
 .mr-l-song .mr-lumine-line { color: var(--text, #fff); font-weight: 700; }
-
 .mr-l-skip .mr-lumine-badge { color: #F1C40F; }
 .mr-l-end .mr-lumine-badge { color: #FF6B6B; }
 .mr-l-pause .mr-lumine-badge { color: #F1C40F; }
@@ -685,11 +639,10 @@
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
+  z-index: 5;
 }
 .mr-chat-send:active { transform: scale(.92); }
-.mr-chat-send svg { width: 19px; height: 19px; }
-
-/* ---------- chat FAB ---------- */
+.mr-chat-send svg { width: 19px; height: 19px; pointer-events: none; }
 
 .mr-chat-fab {
   position: fixed;
@@ -717,13 +670,12 @@
 }
 
 /* ============================================================
-   FULLSCREEN MODE
+   FULLSCREEN MODE — landscape
    ============================================================ */
 
 .mr-fullscreen .mr-header,
 .mr-fullscreen .mr-songinfo,
 .mr-fullscreen .mr-controls,
-.mr-fullscreen .mr-volwrap,
 .mr-fullscreen .mr-queue-wrap,
 .mr-fullscreen .mr-chat-fab {
   display: none;
@@ -736,10 +688,34 @@
 }
 
 .mr-fullscreen .mr-screen2 {
-  flex: 1;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
   aspect-ratio: auto;
   border-radius: 0;
   border: none;
+  transform: none;
+}
+
+@media (orientation: portrait) {
+  .mr-fullscreen .mr-screen2 {
+    width: 100vh;
+    height: 100vw;
+    max-width: none;
+    transform: rotate(90deg) translateY(-100%);
+    transform-origin: top left;
+  }
+}
+
+.mr-fullscreen .mr-video {
+  object-fit: contain;
+}
+
+.mr-fullscreen .mr-fs-btn {
+  bottom: 16px; right: 16px;
+  width: 42px; height: 42px;
+  background: rgba(0,0,0,.65);
 }
 
 /* ============================================================
@@ -770,11 +746,6 @@
   color: var(--text, #fff);
 }
 .mr-unlock-icon svg { width: 44px; height: 44px; }
-
-@keyframes mr-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.08); }
-}
 
 .mr-unlock-title {
   font-size: 20px; font-weight: 800; letter-spacing: 1px;
@@ -828,8 +799,7 @@
 }
 
 /* ============================================================
-   LIGHT THEME — app vars handle automatically;
-   fallbacks for light below
+   LIGHT THEME
    ============================================================ */
 
 [data-theme="light"] .mr-lobby-page,
@@ -949,8 +919,6 @@
 [data-theme="light"] .mr-p-fill { background: #1A1A1A; }
 [data-theme="light"] .mr-p-time,
 [data-theme="light"] .mr-p-dur { color: rgba(0,0,0,.5); }
-[data-theme="light"] .mr-p-vol::-webkit-slider-track { background: rgba(0,0,0,.15); }
-[data-theme="light"] .mr-p-vol::-webkit-slider-thumb { background: #1A1A1A; }
 
 [data-theme="light"] .mr-qi-title { color: rgba(0,0,0,.7); }
 [data-theme="light"] .mr-qi-num,
