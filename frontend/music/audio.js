@@ -218,3 +218,7 @@ export function destroyAudio() {
   currentAudio = null;
   nextAudio = null;
 }
+
+export function isUnlocked() {
+  return unlocked;
+}
