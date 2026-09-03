@@ -16,6 +16,12 @@ export async function render(container) {
   container.append(root);
   onCleanup(() => { viewGen++; });
 
+    /* Android hardware back — music lobby se lounge wapas */
+  onCleanup(bindBackButton(() => {
+    haptic('light');
+    navigate('/lounge');
+  }));
+
   /* ================= STATS (live) ================= */
   const statRooms = el('span', { class: 'mr-stat-num', text: '0' });
   const statVibing = el('span', { class: 'mr-stat-num', text: '0' });
