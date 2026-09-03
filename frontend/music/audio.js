@@ -21,28 +21,68 @@ export function initAudio() {
   return currentAudio;
 }
 
+let _silentUrl = null;
+
+function _silentWavUrl() {
+  if (_silentUrl) return _silentUrl;
+  try {
+    /* 0.1s silent WAV generate — iOS data:URI block karta hai,
+       blob URL ko real file jaisa treat karta hai */
+    const n = 800;
+    const len = 44 + n;
+    const b = new Uint8Array(len);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+    w(0, 'RIFF');
+    b[4] = (len - 8) & 255; b[5] = ((len - 8) >> 8) & 255;
+    w(8, 'WAVE'); w(12, 'fmt ');
+    w(16, '\x10\x00\x00\x00'); w(20, '\x01\x00');
+    w(22, '\x40\x1f\x00\x00'); w(24, '\x40\x1f\x00\x00');
+    w(28, '\x01\x00'); w(30, '\x08\x00');
+    w(32, 'data');
+    b[36] = n & 255; b[37] = (n >> 8) & 255;
+    b[38] = (n >> 16) & 255; b[39] = (n >> 24) & 255;
+    for (let i = 44; i < len; i++) b[i] = 128; /* silence */
+    _silentUrl = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  } catch (_) {}
+  return _silentUrl;
+}
+
 export function unlockAudio() {
   return new Promise((resolve) => {
-    if (unlocked || !currentAudio) {
-      unlocked = true;
-      resolve(true);
-      return;
-    }
-    try {
-      currentAudio.src = 'data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA/+M4wAAAAAAAAAAAAElhbmWUl8uB9D4F//////////+sOAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-      currentAudio.volume = 0;
-      currentAudio.play().then(() => {
-        currentAudio.pause();
-        currentAudio.volume = 1;
-        unlocked = true;
-        resolve(true);
-      }).catch(() => {
-        currentAudio.volume = 1;
-        resolve(false);
-      });
-    } catch (_) {
-      resolve(false);
-    }
+    if (unlocked) { resolve(true); return; }
+    if (!currentAudio) initAudio();
+    if (!currentAudio) { resolve(false); return; }  /* FIX: unlocked=true mat bolo */
+
+    /* source chain: blob WAV (iOS-friendly) → data URI (fallback) */
+    const sources = [];
+    const wav = _silentWavUrl();
+    if (wav) sources.push(wav);
+    sources.push('data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA/+M4wAAAAAAAAAAAAElhbmWUl8uB9D4F//////////+sOAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+
+    let idx = 0;
+    const tryNext = () => {
+      if (idx >= sources.length) { resolve(false); return; }
+      const src = sources[idx++];
+      try {
+        currentAudio.src = src;
+        currentAudio.volume = 0;
+        const p = currentAudio.play();
+        if (p && p.then) {
+          p.then(() => {
+            try { currentAudio.pause(); } catch (_) {}
+            currentAudio.volume = 1;
+            currentAudio.removeAttribute('src');
+            try { currentAudio.load(); } catch (_) {}
+            unlocked = true;
+            resolve(true);
+          }).catch(tryNext);
+        } else {
+          unlocked = true;
+          resolve(true);
+        }
+      } catch (_) { tryNext(); }
+    };
+    tryNext();
   });
 }
 
