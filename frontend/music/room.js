@@ -4,7 +4,8 @@ import { el, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
 import { haptic, isTelegram, initData, tgFullscreen } from '../js/tg.js';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
-         syncServerTime, pauseLocal, nowMs } from './audio.js';
+         syncServerTime, pauseLocal, nowMs, isPlaying } from './audio.js';
+import { miniPlayer } from './miniPlayer.js';
 
 let viewGen = 0;
 
@@ -32,17 +33,8 @@ export async function render(container, params) {
   const roomId = params.id;
   const myId = store.me?.id ?? null;
 
-  /* ============================================================
-     ROTATE BUG KA ASLI FIX:
-     #app (max-width: 520px) + #page ke pageIn animation ka
-     transform (fill:both se permanently applied) — transformed
-     ancestor ke andar FIXED elements uske 520px column me
-     constrain ho jaate the. Landscape rotate pe poora room + video
-     beech me chhote box me atka rehta tha.
-     Ab root seedha document.body pe — TRUE viewport, koi column
-     constraint nahi. Reference bot isi wajah se full screen bhar
-     leta hai rotate pe.
-     ============================================================ */
+  /* root document.body pe — TRUE viewport (520px column + pageIn
+     transform ka fixed-constraint bug fix — rotate pe full screen) */
   const root = el('div', { class: 'mr-root mr-room-page' });
   document.body.append(root);
   onCleanup(() => { if (root.parentNode) root.remove(); });
@@ -150,25 +142,16 @@ export async function render(container, params) {
   });
 
   videoEl.addEventListener('click', () => {
-    if (fsOverlay) return; /* overlay me tap = close (bubbling se) */
+    if (fsOverlay) return;
     if (videoEl.paused && videoEl.src) videoEl.play().catch(() => {});
   });
 
-  /* ============================================================
-     FULLSCREEN VIDEO VIEW — reference-bot style
-     FIX 1: tg fullscreen (Telegram header hide) ab BUTTON PRESS
-            pe hota hai — room enter pe nahi (galt timing fix).
-     FIX 2: Close (back) button top-left + "tap anywhere" = wapas.
-     FIX 3: overlay document.body pe — 520px column se bahar,
-            manual rotate pe video POORI screen bhar jati hai.
-     ============================================================ */
   function openFullscreenView() {
     if (fsOverlay) return;
     const cur = lastState && lastState.current;
     if (!cur) { toast('Nothing playing right now', 'error'); return; }
 
     haptic('medium');
-    /* SAHI TIME: button press pe header hide */
     tgFullscreen(true);
 
     fsTitle = el('div', { class: 'mr-fs-title' });
@@ -184,9 +167,8 @@ export async function render(container, params) {
       el('div', { class: 'mr-fs-hint', text: 'TAP ANYWHERE TO GO BACK TO THE ROOM' }));
 
     refreshFsMedia();
-    if (!fsOverlay) return; /* safety */
+    if (!fsOverlay) return;
 
-    /* tap ANYWHERE = wapas room (reference bot jaisa) */
     fsOverlay.addEventListener('click', closeFullscreenView);
     document.body.append(fsOverlay);
   }
@@ -194,7 +176,6 @@ export async function render(container, params) {
   function closeFullscreenView() {
     if (!fsOverlay) return;
     haptic('light');
-    /* video wapas inline screen me — playback continue */
     if (videoEl.parentNode && videoEl.parentNode !== screen) {
       screen.insertBefore(videoEl, fsBtn);
       const cur = lastState && lastState.current;
@@ -204,10 +185,9 @@ export async function render(container, params) {
     fsOverlay = null;
     fsMedia = null;
     fsTitle = null;
-    tgFullscreen(false); /* header wapas */
+    tgFullscreen(false);
   }
 
-  /* song change / end hone pe overlay ka content update */
   function refreshFsMedia() {
     if (!fsOverlay) return;
     const cur = lastState && lastState.current;
@@ -266,7 +246,7 @@ export async function render(container, params) {
 
   const controls = el('div', { class: 'mr-controls' }, skipB, pauseB, endB);
 
-    /* ================= QUEUE (vertical numbered list) ================= */
+  /* ================= QUEUE (vertical numbered list) ================= */
   const queueCount = el('span', { class: 'mr-queue-count', text: 'Empty' });
   const queueEl = el('div', { class: 'mr-queue' });
   const queueWrap = el('div', { class: 'mr-queue-wrap' },
@@ -346,10 +326,14 @@ export async function render(container, params) {
             onclick: () => navigate('/music') }, 'BACK TO LOBBY')));
       return;
     }
-    /* FIX: yahan tgFullscreen(true) NAHI — ab FS button press pe
-       hota hai (sahi timing) */
+    /* miniPlayer takeover: purana bubble off (audio continue),
+       beacon set — miniapp band ho to auto-leave */
+    miniPlayer.dismiss();
+    miniPlayer.setBeacon(roomId);
     connectWs();
-    showUnlock();
+    /* bubble se wapas aaye — audio already chal raha, unlock skip */
+    if (isPlaying()) audioUnlocked = true;
+    else showUnlock();
   }
 
   function showUnlock() {
@@ -396,7 +380,7 @@ export async function render(container, params) {
       playKey = null;
       stopAudio();
       stopVideo();
-      if (fsOverlay) closeFullscreenView(); /* song end — overlay band */
+      if (fsOverlay) closeFullscreenView();
       songTitle.textContent = 'Nothing playing';
       pTime.textContent = '0:00';
       pDur.textContent = '0:00';
@@ -423,7 +407,7 @@ export async function render(container, params) {
         screen.classList.remove('has-thumb');
       }
       playKey = null;
-      refreshFsMedia(); /* fullscreen open hai to naya song dikhe */
+      refreshFsMedia();
     }
 
     if (audioUnlocked && !cur.paused) ensurePlayback(cur);
@@ -499,7 +483,7 @@ export async function render(container, params) {
   }, 5000);
   onCleanup(() => clearInterval(videoSyncIv));
 
-    /* ================= QUEUE RENDER ================= */
+  /* ================= QUEUE RENDER ================= */
   function renderQueue(q) {
     queueEl.innerHTML = '';
     queueCount.textContent = q.length
@@ -567,7 +551,7 @@ export async function render(container, params) {
 
   /* ================= WS ================= */
   function wsUrl() {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const proto = location.protocol === 'https:' : 'wss:';
     let auth;
     if (isTelegram()) auth = 'token=' + encodeURIComponent(initData());
     else {
@@ -600,7 +584,7 @@ export async function render(container, params) {
       if (data.t === 'error') {
         if (data.code === 'ROOM_CLOSED') {
           if (viewGen === gen) toast(data.detail || 'Room closed', 'error');
-          doTeardown();
+          doTeardown(true);
           navigate('/music');
         } else if (viewGen === gen) {
           toast(data.detail || 'Connection error', 'error');
@@ -690,7 +674,7 @@ export async function render(container, params) {
             onclick: async () => {
               ov.remove();
               try { await api.post(`/music/rooms/${roomId}/leave`); } catch (_) {}
-              doTeardown();
+              doTeardown(true);
               navigate('/lounge');
             },
           }, 'LEAVE'),
@@ -701,10 +685,21 @@ export async function render(container, params) {
     document.body.append(ov);
   }
 
-  function doTeardown() {
+  /* ============================================================
+     TEARDOWN — handoff logic:
+     • Navigation away (koi page pe chale gaye) + AUDIO chal raha
+       → miniPlayer ko HANDOFF: music continue, bubble dikhega
+     • forceStop (LEAVE button / ROOM_CLOSED) → sab band + leave
+     ============================================================ */
+  function doTeardown(forceStop) {
     viewGen++;
+    const handoff = !forceStop && lastState && lastState.current
+      && (lastState.current.mode || 'audio') === 'audio'
+      && isPlaying();
+    const songForHandoff = handoff ? lastState.current : null;
+
     lastState = null;
-    tgFullscreen(false); /* header wapas (agar FS open tha) */
+    tgFullscreen(false);
     if (fsOverlay) {
       if (videoEl.parentNode && videoEl.parentNode !== screen) {
         screen.insertBefore(videoEl, fsBtn);
@@ -718,14 +713,20 @@ export async function render(container, params) {
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     stopPolling();
-    stopAudio();
     stopVideo();
+    if (songForHandoff) {
+      miniPlayer.start(roomId, songForHandoff);  /* audio continue */
+    } else {
+      stopAudio();
+      miniPlayer.dismiss();
+    }
+    if (forceStop) miniPlayer.clearBeacon();
     if (unlockOverlay) { unlockOverlay.remove(); unlockOverlay = null; }
     if (chatPanel && chatPanel.parentNode) chatPanel.classList.remove('open');
     if (root.parentNode) root.remove();
   }
 
-  onCleanup(doTeardown);
+  onCleanup(() => doTeardown());
 
   /* ================= EVENTS ================= */
   chatSend.addEventListener('click', sendChat);
