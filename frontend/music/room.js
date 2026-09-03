@@ -551,7 +551,7 @@ export async function render(container, params) {
 
   /* ================= WS ================= */
   function wsUrl() {
-    const proto = location.protocol === 'https:' : 'wss:';
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     let auth;
     if (isTelegram()) auth = 'token=' + encodeURIComponent(initData());
     else {
@@ -559,7 +559,7 @@ export async function render(container, params) {
       auth = 'dev_id=' + encodeURIComponent(dev || '');
     }
     return proto + '//' + location.host + '/api/v1/music/ws?room=' + roomId + '&' + auth;
-  }
+    }
 
   function connectWs() {
     if (ws) { try { ws.close(); } catch (_) {} }
