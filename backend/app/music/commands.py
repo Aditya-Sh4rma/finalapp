@@ -5,6 +5,8 @@ from backend.app.music import player, rooms
 
 logger = logging.getLogger(__name__)
 
+QUEUE_MAX = 15
+
 
 # ============================================================
 # TEXT COMMANDS — chat me user type karta hai ("/skip" etc.)
@@ -45,9 +47,8 @@ async def _dispatch(room: dict, user: dict, text: str) -> None:
 
 # ============================================================
 # BUTTON ACTIONS — room screen ke buttons (skip/pause/end)
-# FIX: user ka koi message chat me NAHI jaata — sirf Lumine
-# Music announce karta hai ki kya hua. Buttons ab chat ko
-# pollute nahi karte.
+# User ka koi message chat me NAHI jaata — sirf Lumine Music
+# announce karta hai ki kya hua.
 # ============================================================
 
 async def handle_action(room: dict, user: dict, action: str, query: str = "") -> None:
@@ -87,18 +88,86 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
     uid = user["id"]
     uname = room["members"].get(uid, {}).get("name") or "Listener"
 
-    if len(room["queue"]) >= 15:
-        rooms.lumine_msg(room, "system",
-                         "Queue is full (15 max) — /skip to move on")
-        return
-
     room["last_activity"] = utcnow()
 
-    # nothing playing and queue empty -> play NOW
-    will_play_now = room["current"] is None and not room["queue"]
+    # ============================================================
+    # P1 FIX 🔴 — FIFO ORDER (_pending_play flag)
+    # ============================================================
+    # PEHLE: kuch nahi baj raha tha + do /play turant-turat aaye
+    # (A, B) → dono "will_play_now=True" dekh kar start_song call
+    # karte → jo download BAAD mein complete hoti wo current
+    # OVERWRITE kar deti → "dusra song pehle baj jata / pehla
+    # queue me chala jata / kabhi pehla bajta hi nahi".
+    #
+    # AB: jab ek play-now in-flight hai (search + download),
+    # room["_pending_play"]=True set rehta hai. Isi window me
+    # aane wala agla /play seedha QUEUE path leta hai.
+    # Matlab: PEHLA wala bajta hai, DUSRA queue me — FIFO order
+    # hamesha guaranteed.
+    #
+    # Race-free hai kyunki pending-check aur pending-set ke beech
+    # koi await nahi (asyncio single-threaded cooperative hai).
+    pending = room.get("_pending_play", False)
+    will_play_now = (room["current"] is None and not room["queue"]
+                     and not pending)
+
+    # queue-full ka pehla check sirf queue path ke liye hai
+    if not will_play_now and len(room["queue"]) >= QUEUE_MAX:
+        rooms.lumine_msg(room, "system",
+                         f"Queue is full ({QUEUE_MAX} max) — /skip to move on")
+        return
 
     rooms.lumine_msg(room, "searching", f"Searching: {query[:60]}...")
 
+    if will_play_now:
+        room["_pending_play"] = True
+        try:
+            from backend.app.music import downloader
+            track = await downloader.search(query)
+            if track is None:
+                rooms.lumine_msg(room, "system",
+                                 f"Nothing found for: {query[:60]}")
+                return
+            track["mode"] = mode
+
+            # start_song() ke andar: gen-claim + download + broadcast
+            # + preload ho jata hai. Naya contract:
+            #   "playing" / "queued" / "dropped" / "failed"
+            status = await player.start_song(room, track, uid, uname)
+
+            if status == "failed":
+                rooms.lumine_msg(room, "system",
+                                 f"Download failed for: {track['title']} — trying next")
+                # FIX: agar is dauran queue me songs aa gayi hain
+                # (dusre users ne /play kiya), toSeedha next par
+                # chalo — warna queue hanging reh jati thi (koi
+                # current nahi, koi trigger nahi = dead air)
+                if room["queue"]:
+                    await player.next_song(room)
+                else:
+                    rooms.broadcast(room)
+                return
+
+            if status == "playing":
+                kind = "video" if mode == "video" else "audio"
+                rooms.lumine_msg(
+                    room, "song",
+                    f"Now playing ({kind}): {track['title']}",
+                    data={"video_id": track["video_id"],
+                          "title": track["title"],
+                          "duration": track["duration"],
+                          "mode": mode,
+                          "thumbnail": track.get("thumbnail"),
+                          "position": 0,
+                          "total_queue": len(room["queue"])})
+            # "queued" → start_song ne khud "Queued: ..." bhej diya
+            # "dropped" → /end hua ya room band — koi message nahi
+            # (galat "Now playing" broadcast na ho)
+        finally:
+            room["_pending_play"] = False
+        return
+
+    # ---------- QUEUE PATH ----------
     from backend.app.music import downloader
     track = await downloader.search(query)
     if track is None:
@@ -106,54 +175,38 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
                          f"Nothing found for: {query[:60]}")
         return
 
-    if will_play_now:
-        track["mode"] = mode
-        # start_song() ke andar hi state broadcast + preload ho jata hai
-        ok = await player.start_song(room, track, uid, uname)
-        if not ok:
-            rooms.lumine_msg(room, "system",
-                             "Download failed — try another song")
-            rooms.broadcast(room)
-            return
+    # FIX: re-check post-search — search ke dauran doosre users
+    # queue bhar sakte hain (race se 16+ ho jata tha)
+    if len(room["queue"]) >= QUEUE_MAX:
+        rooms.lumine_msg(room, "system",
+                         f"Queue is full ({QUEUE_MAX} max) — /skip to move on")
+        return
 
-        kind = "video" if mode == "video" else "audio"
-        rooms.lumine_msg(
-            room, "song",
-            f"Now playing ({kind}): {track['title']}",
-            data={"video_id": track["video_id"],
-                  "title": track["title"],
-                  "duration": track["duration"],
-                  "mode": mode,
-                  "thumbnail": track.get("thumbnail"),
-                  "position": 0,
-                  "total_queue": len(room["queue"])})
-    else:
-        room["queue"].append({
-            "video_id": track["video_id"],
-            "title": track["title"],
-            "duration": track["duration"],
-            "mode": mode,
-            "thumbnail": track.get("thumbnail"),
-            "added_by": uid,
-            "added_by_name": uname,
-        })
-        room["last_activity"] = utcnow()
+    room["queue"].append({
+        "video_id": track["video_id"],
+        "title": track["title"],
+        "duration": track["duration"],
+        "mode": mode,
+        "thumbnail": track.get("thumbnail"),
+        "added_by": uid,
+        "added_by_name": uname,
+    })
+    room["last_activity"] = utcnow()
 
-        # FIX: queue me add hone pe pure state broadcast — pehle sirf
-        # lumine chat event jaata tha, queue strip sab clients pe update
-        # nahi hoti thi
-        rooms.broadcast(room)
+    # queue me add hone pe pure state broadcast — queue strip sab
+    # clients pe update ho (purana bug: sirf chat event jaata tha)
+    rooms.broadcast(room)
 
-        pos = len(room["queue"])
-        rooms.lumine_msg(
-            room, "queue",
-            f"Added to queue #{pos}: {track['title']}",
-            data={"position": pos, "total_queue": pos,
-                  "video_id": track["video_id"],
-                  "title": track["title"],
-                  "duration": track["duration"],
-                  "mode": mode,
-                  "thumbnail": track.get("thumbnail")})
+    pos = len(room["queue"])
+    rooms.lumine_msg(
+        room, "queue",
+        f"Added to queue #{pos}: {track['title']}",
+        data={"position": pos, "total_queue": pos,
+              "video_id": track["video_id"],
+              "title": track["title"],
+              "duration": track["duration"],
+              "mode": mode,
+              "thumbnail": track.get("thumbnail")})
 
     player.preload_next(room)
 
@@ -164,11 +217,16 @@ async def cmd_skip(room: dict, user: dict) -> None:
     room["last_activity"] = utcnow()
 
     if room["current"] is None:
-        rooms.lumine_msg(room, "system", "Nothing is playing right now")
+        # FIX: pending play window me skip — song load ho rahi hai,
+        # "Nothing is playing" confusing tha. Clear message do.
+        if room.get("_pending_play"):
+            rooms.lumine_msg(room, "system",
+                             "Next song is still loading — try again in a moment")
+        else:
+            rooms.lumine_msg(room, "system", "Nothing is playing right now")
         return
 
-    # FIX: queue empty hai to skip = playback end + Lumine batata hai
-    # "queue me koi song nahi hai, end ho gaya"
+    # queue empty hai to skip = playback end
     if not room["queue"]:
         rooms.lumine_msg(
             room, "end",
@@ -185,11 +243,15 @@ async def cmd_pause(room: dict, user: dict) -> None:
     room["last_activity"] = utcnow()
 
     if room["current"] is None:
-        rooms.lumine_msg(room, "system", "Nothing is playing right now")
+        if room.get("_pending_play"):
+            rooms.lumine_msg(room, "system",
+                             "Next song is still loading — try again in a moment")
+        else:
+            rooms.lumine_msg(room, "system", "Nothing is playing right now")
         return
 
-    # toggle_pause() khud state broadcast karta hai (paused flag + naya
-    # elapsed) — isliye sab clients ka pause icon sahi update hoga
+    # toggle_pause() khud state broadcast karta hai (paused flag +
+    # shifted started_at) — sab clients ka pause icon sahi update hoga
     paused = await player.toggle_pause(room)
     if paused:
         rooms.lumine_msg(room, "pause", f"Paused by {uname}")
@@ -205,13 +267,17 @@ async def cmd_end(room: dict, user: dict) -> None:
         return
 
     room["last_activity"] = utcnow()
-    # stop_all() broadcast karta hai (current=None, queue=[]) —
-    # clients apna audio/video khud rok dete hain
+    # stop_all() gen bump karta hai — in-flight /play download
+    # complete hone par stale pata chalega aur stray song queue
+    # me nahi daalega. Broadcast (current=None, queue=[]) ke saath
+    # clients apna audio/video khud rok dete hain.
     await player.stop_all(room)
     rooms.lumine_msg(room, "end", "Playback stopped and queue cleared by host")
 
 
 def cmd_help(room: dict) -> None:
+    room["last_activity"] = utcnow()   # FIX: help bhi activity hai —
+                                       # sweeper room na maare
     rooms.lumine_msg(
         room, "system",
         "Commands:\n"
