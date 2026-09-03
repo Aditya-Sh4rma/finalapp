@@ -31,3 +31,57 @@ export function haptic(type = 'light') {
     }
   } catch (_) {}
 }
+
+/* ============================================================
+   TELEGRAM FULLSCREEN (Bot API 7.7+)
+   Ye "Miniapp" header HIDE karta hai — wahi jo dusri music
+   app karti hai. Sirf Fullsize/Fullscreen launch mode wali
+   apps me kaam karta hai (tumhari Fullsize hai ✅).
+   Purane Telegram clients pe request chupchap ignore —
+   kabhi crash/error nahi.
+   ============================================================ */
+
+/* capability check — purana client? */
+export function supportsTgFullscreen() {
+  return !!(tg && typeof tg.requestFullscreen === 'function');
+}
+
+/* abhi fullscreen me hai? */
+export function isTgFullscreen() {
+  return !!(tg && tg.isFullscreen);
+}
+
+/* on=true  -> header hide (fullscreen)
+   on=false -> header wapas (exit fullscreen)
+   Returns: true agar call hua, false agar unsupported/failed */
+export function tgFullscreen(on) {
+  if (!supportsTgFullscreen()) return false;
+  try {
+    if (on && !tg.isFullscreen) {
+      const r = tg.requestFullscreen();
+      /* kuch versions promise return karte hain, kuch void —
+         dono handle (unhandled rejection se bachne ke liye) */
+      if (r && typeof r.catch === 'function') r.catch(() => {});
+    } else if (!on && tg.isFullscreen) {
+      const r = tg.exitFullscreen();
+      if (r && typeof r.catch === 'function') r.catch(() => {});
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/* user Telegram gesture/header se fullscreen toggle kare to
+   notify — state sync ke liye. Unsubscribe function return hota hai. */
+export function onTgFullscreenChange(cb) {
+  if (!tg || typeof tg.onEvent !== 'function') return () => {};
+  try {
+    tg.onEvent('fullscreenChanged', cb);
+    return () => {
+      try { tg.offEvent('fullscreenChanged', cb); } catch (_) {}
+    };
+  } catch (_) {
+    return () => {};
+  }
+}
