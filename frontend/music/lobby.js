@@ -3,10 +3,14 @@ import { store } from '../js/store.js';
 import { el, icon, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
 import { haptic, bindBackButton } from '../js/tg.js';
-import { initAudio, unlockAudio } from './audio.js';
+import { initAudio, unlockAudio, isUnlocked } from './audio.js';
 
 let viewGen = 0;
 let creating = false;
+let joining = false;            /* FIX: JOIN double-submit JS guard —
+                                   Enter-key programmatic click busy
+                                   class (pointer-events:none) ko bypass
+                                   karta tha → double POST */
 
 export async function render(container) {
   viewGen++;
@@ -17,11 +21,31 @@ export async function render(container) {
   container.append(root);
   onCleanup(() => { viewGen++; });
 
-    /* Android hardware back — music lobby se lounge wapas */
+  /* Android hardware back — music lobby se lounge wapas */
   onCleanup(bindBackButton(() => {
     haptic('light');
     navigate('/lounge');
   }));
+
+  /* ================= P4 FIX: ANY-TAP UNLOCK =================
+     Lobby pe user kahin bhi PEHLA touch kare (buttons, vinyl,
+     background — kahi bhi) → chupke se audio unlock ho jayega.
+     Telegram WebView pe button-tap pe unlock kabhi-kabhi fail
+     hota tha (click handler async ho jaata tha) — pointerdown
+     turant capture-phase me chalta hai, user gesture ki window
+     me GUARANTEED hai. Isi wajah se "Enable Sound" overlay
+     room me baar-baar aa raha tha. */
+  const unlockOnFirstTouch = (e) => {
+    initAudio();
+    unlockAudio().then((ok) => {
+      /* agar fail bhi hua to koi baat nahi — room.js ka
+         anyTapUnlock + fixed audio.js 1s WAV backup hai.
+         Fail path pe volume restore bhi ab audio.js me hai. */
+      if (ok) document.removeEventListener('pointerdown', unlockOnFirstTouch, true);
+    });
+  };
+  document.addEventListener('pointerdown', unlockOnFirstTouch, true);
+  onCleanup(() => document.removeEventListener('pointerdown', unlockOnFirstTouch, true));
 
   /* ================= STATS (live) ================= */
   const statRooms = el('span', { class: 'mr-stat-num', text: '0' });
@@ -54,10 +78,15 @@ export async function render(container) {
     haptic('medium');
     try {
       initAudio();
-      await unlockAudio();
+      await unlockAudio();   /* FAIL par bhi aage badho — overlay
+                                 room.js me ab hai hi nahi, aur
+                                 audio.js me volume-restore + retry
+                                 sab fix hai. Unlock failure kabhi
+                                 bhi room entry ko block nahi karta */
       const r = await api.post('/music/rooms', { name }, { timeout: 15000 });
       if (viewGen !== gen) return;
-      store.refreshMe();
+      try { store.refreshMe(); } catch (_) {}   /* FIX: unhandled
+                                                   rejection guard */
       navigate(`/music/room/${r.room_id}`);
     } catch (e) {
       if (viewGen === gen) toast(e.message, 'error');
@@ -66,7 +95,19 @@ export async function render(container) {
     }
   }
 
+  /* 🟠 FIX: dialog ka ref module-level — overlay LEAK fix.
+     Pehle ov body pe append hota tha aur koi cleanup registered
+     NAHI tha: user back button daba kar chala jaata → overlay
+     body pe chipka reh jata → poora UI blocked. */
+  let nameOverlay = null;
+
+  function closeNameDialog() {
+    if (nameOverlay && nameOverlay.parentNode) nameOverlay.remove();
+    nameOverlay = null;
+  }
+
   function showNameDialog() {
+    if (nameOverlay) return;    /* FIX: double-open guard */
     haptic('light');
     const input = el('input', {
       class: 'mr-name-input', type: 'text',
@@ -75,13 +116,10 @@ export async function render(container) {
     });
 
     const createNow = () => {
-      ov.remove();
+      closeNameDialog();
       createRoom(input.value.trim());
     };
 
-    /* FIX: purane lobby me yahan guard tha hi nahi — double Enter
-       se do room create ho sakte the. Ab guard createRoom ke andar
-       'creating' flag sambhal leta hai. */
     const ov = el('div', { class: 'mr-name-overlay' },
       el('div', { class: 'mr-name-card' },
         el('div', { class: 'mr-name-glow' }, icon('gem')),
@@ -95,15 +133,24 @@ export async function render(container) {
           }, 'CREATE'),
           el('button', {
             class: 'btn btn-ghost grow',
-            onclick: () => ov.remove(),
+            onclick: closeNameDialog,
           }, 'CANCEL'))));
 
     input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); closeNameDialog(); }  /* FIX: Esc */
       if (e.key === 'Enter') { e.preventDefault(); createNow(); }
     });
 
+    /* FIX: backdrop click = dismiss (common UX, pehle missing tha) */
+    ov.addEventListener('pointerdown', (e) => {
+      if (e.target === ov) closeNameDialog();
+    });
+
     document.body.append(ov);
-    setTimeout(() => input.focus(), 150);
+    nameOverlay = ov;
+    onCleanup(closeNameDialog);          /* FIX: navigation pe dialog
+                                            kabhi leak nahi hoga */
+    setTimeout(() => { try { input.focus(); } catch (_) {} }, 150);
   }
 
   const createBtn = el('button', {
@@ -113,40 +160,50 @@ export async function render(container) {
 
   /* ================= JOIN ROOM ================= */
   const joinInput = el('input', {
-    class: 'mr-join-input', type: 'text', maxlength: '6',
-    placeholder: 'ROOM CODE', autocomplete: 'off', spellcheck: 'false',
+    class: 'mr-join-input', type: 'maxlength: 6,`,
+      placeholder: 'ROOM CODE', autocomplete: 'off', spellcheck: 'false',
   });
   joinInput.style.textTransform = 'uppercase';
 
+  const joinRoom = async () => {
+    if (joining) return;          /* FIX: JS-level guard — Enter
+                                     programmatic click busy-class
+                                     ko bypass karta tha */
+    const code = joinInput.value.trim().toUpperCase();
+    if (!code) { toast('Enter a room code', 'error'); return; }
+    joining = true;
+    haptic('medium');
+    joinBtn.classList.add('busy');
+    try {
+      initAudio();
+      await unlockAudio();
+      const r = await api.post('/music/rooms/join', { code }, { timeout: 15000 });
+      if (viewGen !== gen) return;
+      navigate(`/music/room/${r.room_id}`);
+    } catch (e) {
+      if (viewGen === gen) toast(e.message, 'error');
+    } finally {
+      joining = false;
+      joinBtn.classList.remove('busy');
+    }
+  };
+
   const joinBtn = el('button', {
     class: 'mr-join-btn',
-    onclick: async () => {
-      const code = joinInput.value.trim().toUpperCase();
-      if (!code) { toast('Enter a room code', 'error'); return; }
-      haptic('medium');
-      joinBtn.classList.add('busy');
-      try {
-        initAudio();
-        await unlockAudio();  
-        const r = await api.post('/music/rooms/join', { code }, { timeout: 15000 });
-        if (viewGen !== gen) return;
-        navigate(`/music/room/${r.room_id}`);
-      } catch (e) {
-        if (viewGen === gen) toast(e.message, 'error');
-      } finally {
-        joinBtn.classList.remove('busy');
-      }
-    },
+    onclick: joinRoom,
   }, 'JOIN');
 
   joinInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') joinBtn.click();
+    if (e.key === 'Enter') { e.preventDefault(); joinRoom(); }  /* FIX: direct call
+                                   — btn.click() busy-bypass issue */
   });
 
   root.append(
     el('div', { class: 'mr-header' },
-      el('button', { class: 'mr-hdr-btn', 'aria-label': 'Back',
-        onclick: () => navigate('/lounge') }, icon('back')),
+      el('button', {
+        class: 'mr-hdr-btn', 'aria-label': 'Back',
+        onclick: () => { haptic('light'); navigate('/lounge'); },
+      }, icon('back')),
       el('div', { class: 'mr-hdr-mid' },
         el('span', { class: 'mr-roomname', text: 'MUSIC ROOM' }))),
     el('div', { class: 'mr-screen' },
@@ -187,7 +244,7 @@ export async function render(container) {
           el('span', { text: 'Skip current song' })),
         el('div', { class: 'mr-guide-row' },
           el('span', { class: 'mr-g-cmd', text: '/pause' }),
-          el('span', { text: 'Pause or resume' })),
+          el('span', { text: 'Skip current song' })),
         el('div', { class: 'mr-guide-row' },
           el('span', { class: 'mr-g-cmd', text: '/end' }),
           el('span', { text: 'Stop all (host only)' })),
