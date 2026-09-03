@@ -14,10 +14,7 @@ const DRIFT_THRESHOLD = 2.5;
 const SEEK_COOLDOWN = 8000;
 const SYNC_INTERVAL = 30000;
 
-/* ============ FIX 3: ROBUST URL MATCHING ============
-   getAttribute('src') RELATIVE deta hai, .src property ABSOLUTE.
-   Koi bhi ek pattern maan kar compare karna fragile tha.
-   sameSrc() dono cases handle karta hai. */
+/* ============ FIX 3: ROBUST URL MATCHING ============ */
 function sameSrc(a, url) {
   if (!a || !url) return false;
   const s = a.getAttribute('src') || '';
@@ -51,8 +48,6 @@ export function initAudio() {
 
   [currentAudio, nextAudio].forEach((a) => {
     a.addEventListener('error', () => {
-      /* FIX: sirf PLAYING element ka error report karo —
-         nextAudio (background preload) ka fail silent hai */
       if (a === currentAudio && _errorHandler && isStreamSrc(a)) {
         try { _errorHandler(srcOf(a)); } catch (_) {}
       }
@@ -62,8 +57,6 @@ export function initAudio() {
     });
   });
 
-  /* 🆕 DEBUG: console se __mrAudioDebug() call karke turant
-     audio state dekho — error code, readyState, sab kuch */
   try { window.__mrAudioDebug = getAudioDebug; } catch (_) {}
 
   return currentAudio;
@@ -74,8 +67,6 @@ let _silentUrl = null;
 function _silentWavUrl() {
   if (_silentUrl) return _silentUrl;
   try {
-    /* 1s silent WAV — Telegram WebView short clip ko "real play"
-       count nahi karta tha (unlock fail = Enable Sound overlay) */
     const n = 8000;
     const len = 44 + n;
     const b = new Uint8Array(len);
@@ -97,19 +88,32 @@ function _silentWavUrl() {
 
 export function unlockAudio() {
   return new Promise((resolve) => {
-    /* FIX: real check ab robust URL matcher se */
     const realPlaying = currentAudio && !currentAudio.paused && isStreamSrc(currentAudio);
     if (unlocked || realPlaying) { unlocked = true; resolve(true); return; }
 
     if (!currentAudio) initAudio();
     if (!currentAudio) { resolve(false); return; }
 
+    /* ============ ★ PATCH 3: PENDING SONG GUARD (CRITICAL) ============
+     * Agar SONG pending hai (src set + play autoplay-block ho ke paused
+     * baithi hai) — unlock dance uska src OVERWRITE karke silent-wav
+     * laga deta tha = song MURDER. Ab: usi song ko gesture-context me
+     * seedha khelo. Play chala = unlocked. Fail ho = src KO HAATH MAT
+     * LAGAO — audio.js ka pointerdown-retry khud theek karega.
+     * (anyTapUnlock v2 isliye is patch ke BINA kaam nahi karta!) */
+    if (currentAudio.paused && isStreamSrc(currentAudio)) {
+      const p = currentAudio.play();
+      const done = (ok) => { if (ok) unlocked = true; resolve(ok); };
+      if (p && p.then) { p.then(() => done(true)).catch(() => done(false)); }
+      else { done(true); }
+      return;
+    }
+
     const sources = [];
     const wav = _silentWavUrl();
     if (wav) sources.push(wav);
     sources.push('data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA/+M4wAAAAAAAAAAAAElhbmWUl8uB9D4F//////////+sOAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
 
-    /* FIX (CRITICAL): FAIL path pe bhi volume restore */
     const fail = () => {
       try { currentAudio.volume = 1; currentAudio.muted = false; } catch (_) {}
       try { currentAudio.pause(); } catch (_) {}
@@ -131,10 +135,7 @@ export function unlockAudio() {
             try { currentAudio.volume = 1; currentAudio.muted = false; } catch (_) {}
             try { currentAudio.removeAttribute('src'); currentAudio.load(); } catch (_) {}
 
-            /* ============ FIX E: nextAudio ko bhi BLESS karo ============
-               switchToNext elements SWAP karta hai — naya (next) element
-               iOS pe bina unlock ke play() reject karta tha = silent death
-               after first song transition. Ab dono elements unlock hote hain. */
+            /* FIX E: nextAudio ko bhi bless — swap-safe iOS */
             try {
               if (nextAudio) {
                 nextAudio.src = src;
@@ -204,7 +205,6 @@ export function playSong(current) {
   if (elapsed > (current.duration || Infinity)) return;
 
   const url = streamUrl(current.video_id, mode);
-  /* FIX 3: sameSrc se compare — same URL pe src reset NAHI */
   if (!sameSrc(currentAudio, url)) {
     currentAudio.src = url;
   }
@@ -261,7 +261,6 @@ export function switchToNext(current) {
   const mode = current.mode || 'audio';
 
   const nextSrc = streamUrl(current.video_id, mode);
-  /* FIX 3: robust exact match */
   if (sameSrc(nextAudio, nextSrc)) {
     [currentAudio, nextAudio] = [nextAudio, currentAudio];
   } else {
@@ -384,20 +383,17 @@ export function onAudioError(fn) {
   _errorHandler = (typeof fn === 'function') ? fn : null;
 }
 
-/* 🆕 DEBUG TOOL — console se __mrAudioDebug() call karo.
-   Ye output mujhe bhejo — EXACT cause 2 second mein pata chal
-   jayega (error code, readyState, network state, sab decoded). */
+/* DEBUG TOOL — console se __mrAudioDebug() */
 export function getAudioDebug() {
   const info = (a) => a ? {
     src: srcOf(a),
     paused: a.paused,
     currentTime: a.currentTime,
-    readyState: a.readyState,       /* 0=empty 1=meta 2=current 3=future 4=ENOUGH */
-    networkState: a.networkState,   /* 1=idle 2=loading 3=NO_SOURCE */
+    readyState: a.readyState,
+    networkState: a.networkState,
     volume: a.volume,
     muted: a.muted,
     error: a.error ? { code: a.error.code, msg: a.error.message } : null,
-    /* code: 1=ABORTED 2=NETWORK 3=DECODE 4=SRC_NOT_SUPPORTED(format!) */
   } : null;
   return {
     unlocked,
