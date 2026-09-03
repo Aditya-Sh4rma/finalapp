@@ -266,10 +266,13 @@ export async function render(container, params) {
 
   const controls = el('div', { class: 'mr-controls' }, skipB, pauseB, endB);
 
-  /* ================= QUEUE ================= */
+    /* ================= QUEUE (vertical numbered list) ================= */
+  const queueCount = el('span', { class: 'mr-queue-count', text: 'Empty' });
   const queueEl = el('div', { class: 'mr-queue' });
   const queueWrap = el('div', { class: 'mr-queue-wrap' },
-    el('span', { class: 'mr-queue-label', text: 'QUEUE' }),
+    el('div', { class: 'mr-queue-head' },
+      el('span', { class: 'mr-queue-label', text: 'QUEUE' }),
+      queueCount),
     queueEl);
 
   /* ================= CHAT (right-side drawer) ================= */
@@ -496,24 +499,28 @@ export async function render(container, params) {
   }, 5000);
   onCleanup(() => clearInterval(videoSyncIv));
 
-  /* ================= QUEUE RENDER ================= */
+    /* ================= QUEUE RENDER ================= */
   function renderQueue(q) {
     queueEl.innerHTML = '';
+    queueCount.textContent = q.length
+      ? `${q.length} song${q.length > 1 ? 's' : ''}`
+      : 'Empty';
+
     if (!q.length) {
-      queueEl.append(el('span', { class: 'mr-queue-empty', text: 'Empty' }));
+      queueEl.append(el('div', { class: 'mr-queue-empty' },
+        el('span', { class: 'mr-queue-empty-title', text: 'Queue is empty' }),
+        el('span', { class: 'mr-queue-empty-sub',
+          text: 'Send /play <song> in room chat to add' })));
       return;
     }
-    q.slice(0, 8).forEach((s, i) => {
+
+    q.forEach((s, i) => {
       queueEl.append(el('div', { class: 'mr-queue-item' },
         el('span', { class: 'mr-qi-num', text: String(i + 1) }),
-        el('span', { class: 'mr-qi-title',
-          text: (s.mode === 'video' ? '[V] ' : '') + (s.title || 'Unknown') }),
+        el('span', { class: 'mr-qi-title', text: s.title || 'Unknown' }),
+        s.mode === 'video' ? el('span', { class: 'mr-qi-v', text: 'VIDEO' }) : null,
         el('span', { class: 'mr-qi-dur', text: formatTime(s.duration || 0) })));
     });
-    if (q.length > 8) {
-      queueEl.append(el('span', { class: 'mr-queue-more',
-        text: '+' + (q.length - 8) + ' more' }));
-    }
   }
 
   /* ================= CHAT — ts dedupe ================= */
