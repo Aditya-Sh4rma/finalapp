@@ -4,7 +4,7 @@ import { el, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
 import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
-         syncServerTime, pauseLocal, nowMs, isPlaying } from './audio.js';
+         syncServerTime, pauseLocal, nowMs, isPlaying, isUnlocked } from './audio.js';
 import { miniPlayer } from './miniPlayer.js';
 
 let viewGen = 0;
