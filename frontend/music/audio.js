@@ -71,8 +71,6 @@ export function unlockAudio() {
           p.then(() => {
             try { currentAudio.pause(); } catch (_) {}
             currentAudio.volume = 1;
-            currentAudio.removeAttribute('src');
-            try { currentAudio.load(); } catch (_) {}
             unlocked = true;
             resolve(true);
           }).catch(tryNext);
