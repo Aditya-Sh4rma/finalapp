@@ -891,3 +891,13 @@ export async function render(container, params) {
   /* ================= INIT ================= */
   await loadInitial();
 }
+
+  /* TEMP DEBUG — 6s baad toast. Result mujhe bhejo. Test ke baad hata dena. */
+  setTimeout(() => {
+    if (viewGen !== gen) return;
+    try {
+      const d = getAudioDebug();
+      const c = d.current || {};
+      toast(`u=${d.unlocked ? 1 : 0} paused=${c.paused ? 1 : 0} ready=${c.readyState} net=${c.networkState} err=${c.error ? c.error.code : 0} vol=${c.volume} mute=${c.muted ? 1 : 0}`);
+    } catch (_) {}
+  }, 6000);
