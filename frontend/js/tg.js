@@ -85,3 +85,25 @@ export function onTgFullscreenChange(cb) {
     return () => {};
   }
 }
+
+/* ============================================================
+   TELEGRAM BACK BUTTON — Android hardware back
+   Telegram back ko intercept karta hai — bina iske back press
+   miniapp BAND kar deta hai. Bind karne pe JS handler me aata hai.
+   Returns: unbind function (cleanup me call karo).
+   ============================================================ */
+export function bindBackButton(handler) {
+  if (!tg || !tg.BackButton || typeof tg.BackButton.onClick !== 'function') {
+    return () => {};
+  }
+  try {
+    tg.BackButton.onClick(handler);
+    tg.BackButton.show();
+    return () => {
+      try { tg.BackButton.offClick(handler); } catch (_) {}
+      try { tg.BackButton.hide(); } catch (_) {}
+    };
+  } catch (_) {
+    return () => {};
+  }
+}
