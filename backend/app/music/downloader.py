@@ -14,10 +14,23 @@ logger = logging.getLogger(__name__)
 CACHE_DIR = settings.MUSIC_CACHE_DIR
 CACHE_MAX_FILES = settings.MUSIC_CACHE_MAX_FILES
 SEARCH_CACHE_TTL = 3600
+SEARCH_CACHE_MAX = 200        # FIX: search cache unbounded tha — cap
+
+# FIX 🔴: 300s → 90s per API. Purana 5-min window: /play ka dead-air
+# minutes tak, Race C window giant, queue hanging. 90s me preload
+# normally hota hai; slow miss par fail-fast + next song try.
+DL_TIMEOUT = 90
+
+# FIX: currently-playing file eviction se bachao — get_audio /
+# cache-hit par 3h tak protect. Pehle LRU eviction playing file
+# delete kar deti thi → client ki next range request → re-download
+# (90s hang) → "song beech mein atak jata hai wapas nahi aata".
+ACTIVE_TTL = 3 * 3600
 
 _search_cache: dict[str, tuple] = {}
 _search_lock = asyncio.Lock()
 _dl_locks: dict[str, asyncio.Lock] = {}
+_active_until: dict[str, float] = {}
 
 
 def _to_seconds(duration: str) -> int:
@@ -48,6 +61,14 @@ async def search(query: str) -> dict | None:
         if hit and time.time() < hit[0]:
             return hit[1]
         try:
+            # FIX: search-cache prune (unbounded dict leak)
+            if len(_search_cache) > SEARCH_CACHE_MAX:
+                now = time.time()
+                for k in [k for k, v in _search_cache.items() if v[0] < now]:
+                    _search_cache.pop(k, None)
+                if len(_search_cache) > SEARCH_CACHE_MAX:
+                    _search_cache.clear()
+
             results = await VideosSearch(q, limit=3).next()
             items = (results or {}).get("result") or []
             for data in items:
@@ -65,18 +86,31 @@ async def search(query: str) -> dict | None:
                     continue
                 _search_cache[q] = (time.time() + SEARCH_CACHE_TTL, track)
                 return track
+
+            # ============================================================
+            # FIX 🔴 — DURATION 3:00 GUESS HATA DIYA
+            # PEHLE: metadata missing/unparseable → "3:00" LIE likhi
+            # jaati thi → player ka watcher 3 min par next_song fire
+            # → 10-min ka song BEECH MEIN CUT ("song beech mein kat
+            # jata hai"). AB: fallback sirf tab jab duration SACH me
+            # parse ho (dur>0) aur 30min limit satisfy kare. Bina
+            # duration = "Nothing found" (rare case — sach bolna
+            # jhooth se better).
+            # ============================================================
             if items:
                 data = items[0]
-                track = {
-                    "video_id": data.get("id"),
-                    "title": (data.get("title") or "Unknown")[:80],
-                    "duration": max(10, _to_seconds(data.get("duration") or "3:00")),
-                    "thumbnail": (data.get("thumbnails") or [{}])[-1]
-                                    .get("url", "").split("?")[0],
-                }
-                if track["video_id"]:
-                    _search_cache[q] = (time.time() + SEARCH_CACHE_TTL, track)
-                    return track
+                dur = _to_seconds(data.get("duration") or "")
+                if dur > 0 and dur <= 1800:
+                    track = {
+                        "video_id": data.get("id"),
+                        "title": (data.get("title") or "Unknown")[:80],
+                        "duration": dur,
+                        "thumbnail": (data.get("thumbnails") or [{}])[-1]
+                                        .get("url", "").split("?")[0],
+                    }
+                    if track["video_id"]:
+                        _search_cache[q] = (time.time() + SEARCH_CACHE_TTL, track)
+                        return track
         except Exception as ex:
             logger.warning("music search failed: %s", ex)
     return None
@@ -92,40 +126,131 @@ def _clean_id(video_id: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "", str(video_id))[:20]
 
 
+def _looks_like_media(head: bytes, mode: str) -> bool:
+    """FIX 🔴 — ASLI format validation. Pehle sirf size>10000 check
+    tha: download API ka HTML error page / JSON / captcha bhi
+    '.mp3' ban kar 24 GHANTE cache ho jata tha → saare users ko
+    silent failure ('Now playing' dikhta, awaaz nahi aati — iOS
+    pe especially). Ab magic bytes se real container check."""
+    if len(head) < 4:
+        return False
+    # MP3: ID3v2 ya MPEG frame sync
+    if head[:3] == b"ID3":
+        return True
+    if head[0] == 0xFF and (head[1] & 0xE0) == 0xE0:
+        return True
+    # MP4/M4A family
+    if head[4:8] == b"ftyp":
+        return True
+    # WebM/Matroska (EBML)
+    if head[:4] == b"\x1a\x45\xdf\xa3":
+        return True
+    # Ogg
+    if head[:4] == b"OggS":
+        return True
+    # FLAC
+    if head[:4] == b"fLaC":
+        return True
+    # WAV
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return True
+    # ADTS/AAC
+    if head[0] == 0xFF and (head[1] & 0xF6) in (0xF0, 0xF1):
+        return True
+    return False
+
+
+def _is_error_body(head: bytes) -> bool:
+    """Pehla non-whitespace byte '<' (HTML) ya '{' (JSON) = error
+    page — download fail-fast ke liye."""
+    for b in head[:32]:
+        if b in (0x20, 0x09, 0x0A, 0x0D):
+            continue
+        return b in (0x3C, 0x7B)   # '<' ya '{'
+    return False
+
+
+async def _write_stream(resp, tmp_path: str) -> int:
+    """FIX 🟠 — batched writes via executor. Pehle har 128KB chunk
+    SYNC write hota tha async loop me → 300MB video = ~2400
+    blocking writes → event loop stutter → DOOSRE rooms ke WS/
+    broadcasts freeze. Ab 512KB batches executor me (loop free)."""
+    loop = asyncio.get_event_loop()
+    buf = bytearray()
+    total = 0
+    with open(tmp_path, "wb") as f:
+        async for chunk in resp.content.iter_chunked(131072):
+            buf += chunk
+            # FIX: pehla chunk — error page? fail-fast, bandwidth bachao
+            if total == 0 and _is_error_body(bytes(buf[:64])):
+                raise ValueError("error page received")
+            if len(buf) >= 512 * 1024:
+                data = bytes(buf)
+                buf.clear()
+                await loop.run_in_executor(None, f.write, data)
+                total += len(data)
+        if buf:
+            data = bytes(buf)
+            await loop.run_in_executor(None, f.write, data)
+            total += len(data)
+    return total
+
+
 async def _download_from_api(base_url: str, api_key: str,
-                             video_id: str, timeout: int,
-                             mode: str = "audio") -> bool:
+                             video_id: str, mode: str = "audio") -> bool:
     url = f"{base_url.rstrip('/')}/download"
     params = {"url": video_id, "type": mode, "api_key": api_key}
     path = _cache_path(video_id, mode)
+    # FIX 🔴: ATOMIC write — pehle DIRECT final path pe likha tha:
+    # beech-adhoora file stream_media ko dikhi (size check pass) →
+    # truncated/corrupt media serve hota tha. Ab .part + rename.
+    tmp_path = path + ".part"
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(
                 url, params=params,
-                timeout=aiohttp.ClientTimeout(total=timeout),
+                timeout=aiohttp.ClientTimeout(total=DL_TIMEOUT),
             ) as resp:
                 if resp.status != 200:
                     logger.warning("%s: %s HTTP %s", video_id,
                                    base_url, resp.status)
                     return False
-                size = 0
-                with open(path, "wb") as f:
-                    async for chunk in resp.content.iter_chunked(131072):
-                        f.write(chunk)
-                        size += len(chunk)
-                if size > 10000:
-                    return True
+                size = await _write_stream(resp, tmp_path)
+                if size <= 10000:
+                    return False
+
+                # FIX 🔴: integrity — magic bytes check
+                with open(tmp_path, "rb") as f:
+                    head = f.read(16)
+                if not _looks_like_media(head, mode):
+                    logger.warning("%s: %s invalid media format (not "
+                                   "mp3/mp4/webm/ogg) — rejecting",
+                                   video_id, base_url)
+                    return False
+
+                # atomic promote — ab final path pe hamesha valid file
+                os.replace(tmp_path, path)
+                return True
     except asyncio.TimeoutError:
         logger.warning("%s: %s timeout", video_id, base_url)
     except Exception as ex:
         logger.warning("%s: %s failed: %s", video_id, base_url, ex)
 
-    if os.path.exists(path):
-        try:
-            os.remove(path)
-        except Exception:
-            pass
+    for p in (tmp_path, path):
+        if os.path.exists(p):
+            try:
+                os.remove(p)
+            except Exception:
+                pass
     return False
+
+
+def _mark_active(path: str) -> None:
+    """Playing/playing-hone-wali file ko eviction se bachao."""
+    try:
+        _active_until[path] = time.time() + ACTIVE_TTL
+    except Exception:
+        pass
 
 
 async def _download(video_id: str, mode: str = "audio") -> str | None:
@@ -135,28 +260,42 @@ async def _download(video_id: str, mode: str = "audio") -> str | None:
 
     path = _cache_path(vid, mode)
     if os.path.exists(path) and os.path.getsize(path) > 10000:
+        _mark_active(path)   # FIX: cache-hit bhi protect (playing file)
         return path
 
     os.makedirs(CACHE_DIR, exist_ok=True)
 
-    lock = _dl_locks.setdefault(vid, asyncio.Lock())
+    # FIX: lock key me MODE bhi — audio+video same vid ab alag locks
+    # (pehle ek hi lock = audio download video ko block karti thi)
+    lock_key = f"{vid}|{mode}"
+    lock = _dl_locks.setdefault(lock_key, asyncio.Lock())
     async with lock:
         if os.path.exists(path) and os.path.getsize(path) > 10000:
+            _mark_active(path)
             return path
+
+        # FIX: lock-registry prune (unbounded leak) — held nahi wale
+        # saf hote hain jab registry badi ho (race sirf duplicate-DL
+        # hai, corruption nahi — safe)
+        if len(_dl_locks) > 300:
+            for k in [k for k, l in _dl_locks.items() if not l.locked()]:
+                _dl_locks.pop(k, None)
 
         devil_url = settings.DEVIL_API_URL
         devil_key = settings.DEVIL_API_KEY
         if devil_url and devil_key:
-            if await _download_from_api(devil_url, devil_key, vid, 300, mode):
+            if await _download_from_api(devil_url, devil_key, vid, mode):
                 logger.info("%s: devil api (%s)", vid, mode)
+                _mark_active(path)
                 _evict_if_needed()
                 return path
 
         shruti_url = settings.SHRUTI_API_URL
         shruti_key = settings.SHRUTI_API_KEY
         if shruti_url and shruti_key:
-            if await _download_from_api(shruti_url, shruti_key, vid, 300, mode):
+            if await _download_from_api(shruti_url, shruti_key, vid, mode):
                 logger.info("%s: shruti api (%s)", vid, mode)
+                _mark_active(path)
                 _evict_if_needed()
                 return path
 
@@ -183,13 +322,25 @@ def _evict_if_needed() -> None:
                  if f.endswith((".mp3", ".mp4"))]
         if len(files) <= CACHE_MAX_FILES:
             return
+
+        # FIX: expired active-marks purge
+        now = time.time()
+        for p in [p for p, t in _active_until.items() if t < now]:
+            _active_until.pop(p, None)
+
+        # FIX 🔴: ACTIVE (playing/recently-served) files SKIP —
+        # pehle LRU mtime sort karke playing file delete kar deta
+        # thi → mid-song re-download hang
+        protected = {p for p, t in _active_until.items() if t >= now}
         files.sort(key=lambda p: os.path.getmtime(p))
+        evictable = [p for p in files if p not in protected]
         extra = len(files) - CACHE_MAX_FILES
-        for p in files[:extra]:
+        for p in evictable[:extra]:
             try:
                 os.remove(p)
+                _active_until.pop(p, None)
             except Exception:
                 pass
-        logger.info("music cache evicted %d files", extra)
+        logger.info("music cache evicted %d files", min(extra, len(evictable)))
     except Exception:
         pass
