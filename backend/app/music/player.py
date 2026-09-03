@@ -9,18 +9,88 @@ logger = logging.getLogger(__name__)
 
 _song_enders: dict[str, asyncio.Task] = {}
 _preload_locks: dict[str, asyncio.Lock] = {}
+_bg_tasks: set = set()
+
+# transition grace — metadata duration se thoda late fire, taki client
+# ka audio naturally khatam ho jaye (song ka last second cut na ho)
+_END_GRACE = 1.5
 
 
-async def start_song(room: dict, track: dict, played_by: int, played_by_name: str) -> bool:
-    """Download (or use cache) and start playing a song NOW. Returns success."""
+def _spawn(coro) -> asyncio.Task:
+    """Background task — reference set me rakhna ZAROORI hai, warna
+    GC task ko beech mein maar sakta hai (asyncio docs warning).
+    (get_event_loop().create_task bhi deprecated hai — ye sahi hai)"""
+    task = asyncio.create_task(coro)
+    _bg_tasks.add(task)
+    task.add_done_callback(_bg_tasks.discard)
+    return task
+
+
+def cleanup_room(rid: str) -> None:
+    """Room destroy hone par player ka internal state saaf karo.
+    (rooms.destroy() se call hoga — rooms.py fix mein wire kiya jayega)"""
+    stop_watcher(rid)
+    _preload_locks.pop(rid, None)
+
+
+def _still_owner(room: dict, rid: str, gen: int) -> bool:
+    """Kya download ke dauran kisi aur ne (skip/end/play/destroy)
+    room ka control le liya? gen bump = ownership claim hota hai."""
+    if rooms.ROOMS.get(rid) is not room:
+        return False          # room hi destroy/gaya
+    return room.get("_gen") == gen
+
+
+async def start_song(room: dict, track: dict, played_by: int,
+                     played_by_name: str) -> str:
+    """Download (or cache) karke song ABHI chalao.
+
+    Returns:
+      "playing" — current ban gaya
+      "queued"  — download ke dauran koi aur transition aa gaya,
+                  ye song QUEUE me safe hai (kho nahi jayega)
+      "dropped" — /end ya destroy hua — bekaar kar diya (sahi hai)
+      "failed"  — download fail
+    """
     rid = room["id"]
+
+    # ===== P1 FIX: OWNERSHIP CLAIM =====
+    # gen bump = is room ke SAARE in-flight transitions stale ab.
+    # Pehle: do parallel /play → dono "will_play_now" dekh kar
+    # start_song call karte → jo download ME baad mein khatam hoti
+    # wo current OVERWRITE kar deti → pehla song SILENTLY LOST
+    # ("1st song nahi bajta direct second"). Ab last-wins nahi —
+    # stale wala apna song QUEUE me daal deta hai.
+    gen = room["_gen"] + 1
+    room["_gen"] = gen
     stop_watcher(rid)
 
     from backend.app.music import downloader
     path = await downloader.get_audio(
         track["video_id"], mode=track.get("mode", "audio"))
+
     if path is None:
-        return False
+        return "failed"
+
+    # ===== P1 FIX: STALE CHECK (download ke BAAD) =====
+    if not _still_owner(room, rid, gen):
+        if rooms.ROOMS.get(rid) is room and (room.get("current") or room["queue"]):
+            # skip ne control liya — ye song gawa mat karo, queue me
+            room["queue"].append({
+                "video_id": track["video_id"],
+                "title": track["title"],
+                "duration": track["duration"],
+                "mode": track.get("mode", "audio"),
+                "thumbnail": track.get("thumbnail"),
+                "added_by": played_by,
+                "added_by_name": played_by_name,
+            })
+            room["last_activity"] = utcnow()
+            rooms.lumine_msg(room, "queue",
+                             f"Queued: {track['title']}")
+            rooms.broadcast(room)
+            return "queued"
+        return "dropped"   # /end hua ya room gaya — drop sahi hai
 
     room["current"] = {
         "video_id": track["video_id"],
@@ -38,18 +108,27 @@ async def start_song(room: dict, track: dict, played_by: int, played_by_name: st
     room["last_activity"] = utcnow()
 
     start_watcher(room)
-    # FIX: pehle yahan broadcast tha hi nahi — /play se seedha
-    # song start hone pe clients ko state kabhi nahi pahunchta tha
-    # (sirf pause/resume karne pe pahunchta tha). Ab turant broadcast.
     rooms.broadcast(room)
     preload_next(room)
-    return True
+    return "playing"
 
 
 async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> None:
-    """Advance to next queued song (or stop if queue empty)."""
+    """Advance to next queued song (or stop if queue empty).
+
+    ===== RACE C FIX (music randomly band hona) =====
+    PEHLE: current=None download se PEHLE set hota tha. Download
+    300s tak chal sakti thi — us window me koi join/leave hua to
+    broadcast current=None sabko bhejta → SAB clients ka music
+    BAND + 'Nothing playing' flash + cold restart.
+    AB: purana current PLAYING HI REHTA hai jab tak naya ready
+    na ho. Transition seamless — clients naye broadcast par switch
+    karte hain.
+    """
     rid = room["id"]
     stop_watcher(rid)
+    gen = room["_gen"] + 1
+    room["_gen"] = gen
 
     if skipped and room["current"]:
         cur = room["current"]["title"]
@@ -60,11 +139,11 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
             note += "\nNext up: " + room["queue"][0]["title"]
         rooms.lumine_msg(room, "skip", note)
 
-    room["current"] = None
-
+    # Sirf ye ek legitimate case: queue khatam → sach mein kuch nahi
+    # bajega. (Yahan current=None SAHI hai — koi transition nahi.)
     if not room["queue"]:
+        room["current"] = None
         if not skipped:
-            # natural end — queue khatam, sabko pata chale
             rooms.lumine_msg(room, "end", "Queue finished — nothing left to play")
         rooms.broadcast(room)
         return
@@ -79,12 +158,26 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
     }
 
     from backend.app.music import downloader
+    # NOTE: download ke dauran PURANA current chalta rehta hai —
+    # current=None NAHI karte (Race C). Skip ka turant feedback
+    # chat ka "Skipped:" message deta hai; preload-hit par swap
+    # lagbhag instant hota hai.
     path = await downloader.get_audio(
         track["video_id"], mode=track["mode"])
     if path is None:
         rooms.lumine_msg(room, "system",
                          f"Download failed for: {track['title']} — skipping to next")
-        await next_song(room)
+        await next_song(room)   # agla try (recursion — queue finite)
+        return
+
+    # ===== P1 FIX: STALE CHECK (download ke BAAD) =====
+    # Download ke dauran skip/end/play/destroy ho gaya?
+    if not _still_owner(room, rid, gen):
+        if rooms.ROOMS.get(rid) is room and (room.get("current") or room["queue"]):
+            # doosra transition jeet gaya — ye track QUEUE me wapas
+            # (front pe — order preserve), kho nahi jayega
+            room["queue"].insert(0, nxt)
+            rooms.broadcast(room)
         return
 
     room["current"] = {
@@ -121,7 +214,13 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
 
 
 async def toggle_pause(room: dict) -> bool:
-    """Toggle server-side pause. Returns new paused state."""
+    """Toggle server-side pause. Returns new paused state.
+
+    started_at-shift model rakha hai (mathematically sahi hai —
+    elapsed = now - started_at hamesha correct). Frontend ab
+    same-URL par re-fetch NAHI karta (audio.js fix) — isliye
+    resume par re-buffer/stutter khatam. Sirf smooth seek hota hai.
+    """
     cur = room["current"]
     if not cur:
         return False
@@ -134,6 +233,7 @@ async def toggle_pause(room: dict) -> bool:
         cur["paused_at"] = utcnow()
         stop_watcher(rid)
     else:
+        # RESUME — started_at ko pause-duration aage khiska do
         if cur.get("paused_at"):
             paused_secs = (utcnow() - cur["paused_at"]).total_seconds()
             cur["started_at"] = cur["started_at"] + timedelta(seconds=paused_secs)
@@ -150,6 +250,10 @@ async def toggle_pause(room: dict) -> bool:
 async def stop_all(room: dict) -> None:
     """Stop playback and clear the queue (/end)."""
     stop_watcher(room["id"])
+    # FIX: gen bump — in-flight start_song/next_song ab stale
+    # honge aur apna track queue me daalenge NAHI (queue abhi
+    # clear ho raha hai — /end ke BAAD stray song na aaye)
+    room["_gen"] += 1
     room["current"] = None
     room["queue"] = []
     room["last_activity"] = utcnow()
@@ -165,6 +269,10 @@ def preload_next(room: dict) -> None:
 
     async def _go():
         async with lock:
+            # FIX: room destroy hua to preload mat karo (purana
+            # closure dead room ka download karta rehta tha)
+            if rooms.ROOMS.get(rid) is not room:
+                return
             if not room["queue"]:
                 return
             nxt = room["queue"][0]
@@ -175,7 +283,7 @@ def preload_next(room: dict) -> None:
             except Exception:
                 logger.exception("preload failed")
 
-    asyncio.get_event_loop().create_task(_go())
+    _spawn(_go())
 
 
 def start_watcher(room: dict) -> None:
@@ -190,14 +298,22 @@ def start_watcher(room: dict) -> None:
     gen = room["_gen"] + 1
     room["_gen"] = gen
 
-    duration = max(5, cur["duration"])
+    # FIX: duration None/invalid pe crash (max(5, None) TypeError)
+    # + safety default. Downloader fix ke baad hamesha valid aata
+    # hai — ye pure defensive guard hai.
+    dur = cur.get("duration")
+    if not isinstance(dur, (int, float)) or dur <= 0:
+        dur = 600
+
+    # FIX: +grace — metadata duration se thoda LATE fire, warna
+    # client ka audio last 1-2 second bech mein CUT ho jata tha
+    duration = max(5, dur) + _END_GRACE
+
     remain = duration - effective_elapsed(cur)
     if remain <= 0:
         remain = 2
 
-    task = asyncio.get_event_loop().create_task(
-        _watch_end(rid, gen, remain))
-    _song_enders[rid] = task
+    _song_enders[rid] = _spawn(_watch_end(rid, gen, remain))
 
 
 def effective_elapsed(cur: dict) -> float:
@@ -234,7 +350,8 @@ async def _watch_end(room_id: str, gen: int, seconds: float) -> None:
 
 
 def serialize_current(room: dict) -> dict | None:
-    """Compact current-song block for API responses."""
+    """Compact current-song block (helper — rooms.serialize apna
+    inline version use karta hai, ye compatibility ke liye hai)."""
     cur = room["current"]
     if not cur:
         return None
