@@ -2,26 +2,42 @@ let currentAudio = null;
 let nextAudio = null;
 let unlocked = false;
 let serverOffset = 0;
-let hasOffset = false;          /* FIX: pehli measurement hamesha accept —
-                                   pehle <1.5s ka clock offset kabhi learn
-                                   nahi hota tha (permanent desync) */
+let hasOffset = false;          /* FIX: pehli measurement hamesha accept */
 let lastSeekAt = 0;
 let syncTimer = null;
 let activeMode = 'audio';
-let userVolume = 1;             /* FIX: user volume track — unlock-fail
-                                   volume-0 bug ka safety net */
-let _errorHandler = null;       /* FIX: stream fail pe callback — pehle
-                                   silent death thi, koi pata nahi chalta */
-let _onPlaying = null;          /* FIX: purane 'playing' listeners ka track
-                                   (stale seek bug) */
+let userVolume = 1;             /* FIX: user volume track */
+let _errorHandler = null;       /* FIX: stream fail pe callback */
+let _onPlaying = null;          /* FIX: purane 'playing' listeners ka track */
 
 const DRIFT_THRESHOLD = 2.5;
 const SEEK_COOLDOWN = 8000;
 const SYNC_INTERVAL = 30000;
 
-/* FIX: src compare hamesha getAttribute() se karo — .src property
-   ABSOLUTE url return karta hai, hum relative set karte hain.
-   Pehle includes(video_id) substring match tha (collision bug) */
+/* ============ FIX 3: ROBUST URL MATCHING ============
+   getAttribute('src') RELATIVE deta hai, .src property ABSOLUTE.
+   Koi bhi ek pattern maan kar compare karna fragile tha.
+   sameSrc() dono cases handle karta hai. */
+function sameSrc(a, url) {
+  if (!a || !url) return false;
+  const s = a.getAttribute('src') || '';
+  if (!s) return false;
+  if (s === url) return true;
+  try {
+    return new URL(s, location.href).href === new URL(url, location.href).href;
+  } catch (_) { return false; }
+}
+
+function isStreamSrc(a) {
+  if (!a) return false;
+  const s = a.getAttribute('src') || '';
+  if (!s) return false;
+  if (s.includes('/api/v1/music/stream/')) return true;
+  try {
+    return new URL(s, location.href).href.includes('/api/v1/music/stream/');
+  } catch (_) { return false; }
+}
+
 function srcOf(a) {
   return a ? (a.getAttribute('src') || '') : '';
 }
@@ -33,20 +49,23 @@ export function initAudio() {
   currentAudio.preload = 'auto';
   nextAudio.preload = 'auto';
 
-  /* FIX: error listeners dono elements pe (swap ke baad bhi kaam karein) */
   [currentAudio, nextAudio].forEach((a) => {
     a.addEventListener('error', () => {
-      const src = srcOf(a);
-      if (_errorHandler && src.startsWith('/api/')) {
-        try { _errorHandler(src); } catch (_) {}
+      /* FIX: sirf PLAYING element ka error report karo —
+         nextAudio (background preload) ka fail silent hai */
+      if (a === currentAudio && _errorHandler && isStreamSrc(a)) {
+        try { _errorHandler(srcOf(a)); } catch (_) {}
       }
     });
-    /* FIX: song natural end pe sync loop band — warna loop
-       duration ke aage seek karta rehta tha */
     a.addEventListener('ended', () => {
       if (a === currentAudio) stopSyncLoop();
     });
   });
+
+  /* 🆕 DEBUG: console se __mrAudioDebug() call karke turant
+     audio state dekho — error code, readyState, sab kuch */
+  try { window.__mrAudioDebug = getAudioDebug; } catch (_) {}
+
   return currentAudio;
 }
 
@@ -55,10 +74,8 @@ let _silentUrl = null;
 function _silentWavUrl() {
   if (_silentUrl) return _silentUrl;
   try {
-    /* FIX: 1s silent WAV (pehle 0.1s tha) — kuch WebViews/Telegram
-       WebView ultra-short clip ko "real play" count nahi karte the,
-       isliye unlock silently fail hota tha (Enable Sound overlay
-       isi wajah se baar-baar dikhta tha) */
+    /* 1s silent WAV — Telegram WebView short clip ko "real play"
+       count nahi karta tha (unlock fail = Enable Sound overlay) */
     const n = 8000;
     const len = 44 + n;
     const b = new Uint8Array(len);
@@ -72,7 +89,7 @@ function _silentWavUrl() {
     w(32, 'data');
     b[36] = n & 255; b[37] = (n >> 8) & 255;
     b[38] = (n >> 16) & 255; b[39] = (n >> 24) & 255;
-    for (let i = 44; i < len; i++) b[i] = 128; /* silence */
+    for (let i = 44; i < len; i++) b[i] = 128;
     _silentUrl = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
   } catch (_) {}
   return _silentUrl;
@@ -80,11 +97,8 @@ function _silentWavUrl() {
 
 export function unlockAudio() {
   return new Promise((resolve) => {
-    /* FIX: agar already unlocked hai YA real song baj rahi hai to
-       unlock mat bolo — warna unlock chalu hone pe chalti song ka
-       src overwrite karke music maar deta tha */
-    const realPlaying = currentAudio && !currentAudio.paused
-      && srcOf(currentAudio).startsWith('/api/');
+    /* FIX: real check ab robust URL matcher se */
+    const realPlaying = currentAudio && !currentAudio.paused && isStreamSrc(currentAudio);
     if (unlocked || realPlaying) { unlocked = true; resolve(true); return; }
 
     if (!currentAudio) initAudio();
@@ -95,9 +109,7 @@ export function unlockAudio() {
     if (wav) sources.push(wav);
     sources.push('data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA/+M4wAAAAAAAAAAAAElhbmWUl8uB9D4F//////////+sOAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
 
-    /* FIX (CRITICAL): FAIL path pe bhi volume restore — pehle dono
-       sources fail hote to volume 0 pe stuck reh jata tha aur aage
-       ki saari songs SILENT bajti thi */
+    /* FIX (CRITICAL): FAIL path pe bhi volume restore */
     const fail = () => {
       try { currentAudio.volume = 1; currentAudio.muted = false; } catch (_) {}
       try { currentAudio.pause(); } catch (_) {}
@@ -116,10 +128,28 @@ export function unlockAudio() {
         if (p && p.then) {
           p.then(() => {
             try { currentAudio.pause(); } catch (_) {}
-            /* FIX: success pe volume restore (yahi pe tha, ab fail
-               path pe bhi hai) */
             try { currentAudio.volume = 1; currentAudio.muted = false; } catch (_) {}
             try { currentAudio.removeAttribute('src'); currentAudio.load(); } catch (_) {}
+
+            /* ============ FIX E: nextAudio ko bhi BLESS karo ============
+               switchToNext elements SWAP karta hai — naya (next) element
+               iOS pe bina unlock ke play() reject karta tha = silent death
+               after first song transition. Ab dono elements unlock hote hain. */
+            try {
+              if (nextAudio) {
+                nextAudio.src = src;
+                nextAudio.volume = 0;
+                const p2 = nextAudio.play();
+                if (p2 && p2.then) {
+                  p2.then(() => {
+                    try { nextAudio.pause(); } catch (_) {}
+                    try { nextAudio.volume = 1; } catch (_) {}
+                    try { nextAudio.removeAttribute('src'); } catch (_) {}
+                  }).catch(() => {});
+                }
+              }
+            } catch (_) {}
+
             unlocked = true;
             resolve(true);
           }).catch(tryNext);
@@ -138,11 +168,9 @@ export function syncServerTime(serverIso) {
   if (!serverIso) return;
   try {
     const sTime = new Date(serverIso).getTime();
-    if (!isFinite(sTime)) return;          /* FIX: invalid date guard */
+    if (!isFinite(sTime)) return;
     const now = Date.now();
     const newOffset = sTime - now;
-    /* FIX: PEHLI measurement hamesha accept — pehle |1400-0| < 1500
-       reject hota tha aur client hamesha 1.5s desynced rehta tha */
     if (!hasOffset || Math.abs(newOffset - serverOffset) > 1500) {
       serverOffset = newOffset;
       hasOffset = true;
@@ -159,8 +187,6 @@ function streamUrl(videoId, mode = 'audio') {
   return `/api/v1/music/stream/${videoId}?mode=${m}`;
 }
 
-/* FIX: user volume apply helper (iOS-safe: volume read-only hai
-   wahan, 0 ke liye muted use karo) */
 function applyVolume(a) {
   try { a.volume = userVolume; a.muted = (userVolume === 0); } catch (_) {}
 }
@@ -170,7 +196,7 @@ export function playSong(current) {
   const mode = current.mode || 'audio';
   activeMode = mode;
 
-  applyVolume(currentAudio);   /* FIX: stuck volume safety net */
+  applyVolume(currentAudio);
 
   const target = new Date(current.started_at).getTime();
   const elapsed = (nowMs() - target) / 1000;
@@ -178,21 +204,14 @@ export function playSong(current) {
   if (elapsed > (current.duration || Infinity)) return;
 
   const url = streamUrl(current.video_id, mode);
-  /* FIX: SAME url pe src reset MAT karo — browser same URL pe bhi
-   poora stream re-fetch karta tha. Yahi bubble→room entry aur
-   resume pe stutter ka ek cause tha. Sirf seek+play karo. */
-  if (srcOf(currentAudio) !== url) {
+  /* FIX 3: sameSrc se compare — same URL pe src reset NAHI */
+  if (!sameSrc(currentAudio, url)) {
     currentAudio.src = url;
   }
-  lastSeekAt = 0;              /* FIX: per-song reset — pehle purane
-                                   song ka cooldown naye song pe lagta tha */
+  lastSeekAt = 0;
 
   try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
 
-  /* FIX: 'playing' event par EK baar turant re-sync — buffering
-     mein 3-5s guzar jaate the, user pura song utna hi peeche sun
-     leta tha (30s sync loop se pehle). Ab actual playback start hote
-     hi position correct ho jayegi. */
   if (_onPlaying) {
     try { currentAudio.removeEventListener('playing', _onPlaying); } catch (_) {}
     _onPlaying = null;
@@ -227,10 +246,9 @@ export function playVideoSong(current) {
   const elapsed = (nowMs() - target) / 1000;
   if (elapsed > (current.duration || Infinity)) return;
   const url = streamUrl(current.video_id, 'video');
-  if (srcOf(currentAudio) !== url) currentAudio.src = url;
+  if (!sameSrc(currentAudio, url)) currentAudio.src = url;
   lastSeekAt = 0;
   try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
-  /* FIX: retry fallback missing tha (play fail = kabhi nahi bajta) */
   currentAudio.play().catch(() => {
     const retry = () => { currentAudio.play().catch(() => {}); };
     document.addEventListener('pointerdown', retry, { once: true });
@@ -243,20 +261,19 @@ export function switchToNext(current) {
   const mode = current.mode || 'audio';
 
   const nextSrc = streamUrl(current.video_id, mode);
-  /* FIX: EXACT URL match (pehle includes(videoId) substring tha) */
-  if (srcOf(nextAudio) === nextSrc) {
+  /* FIX 3: robust exact match */
+  if (sameSrc(nextAudio, nextSrc)) {
     [currentAudio, nextAudio] = [nextAudio, currentAudio];
   } else {
     currentAudio.src = nextSrc;
   }
-  applyVolume(currentAudio);   /* FIX: swap ke baad naya element */
+  applyVolume(currentAudio);
 
   const target = new Date(current.started_at).getTime();
   const elapsed = (nowMs() - target) / 1000;
-  if (elapsed > (current.duration || Infinity)) return;  /* FIX: guard missing tha */
-  lastSeekAt = 0;              /* FIX: per-song reset */
+  if (elapsed > (current.duration || Infinity)) return;
+  lastSeekAt = 0;
   try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
-  /* FIX: retry fallback missing tha */
   currentAudio.play().catch(() => {
     const retry = () => { currentAudio.play().catch(() => {}); };
     document.addEventListener('pointerdown', retry, { once: true });
@@ -267,18 +284,16 @@ export function switchToNext(current) {
 export function preloadNext(videoId, mode = 'audio') {
   if (!nextAudio || !videoId) return;
   const url = streamUrl(videoId, mode);
-  if (srcOf(nextAudio) === url) return;   /* FIX: exact match */
+  if (sameSrc(nextAudio, url)) return;
   nextAudio.src = url;
   nextAudio.preload = 'auto';
-  applyVolume(nextAudio);      /* FIX: preloaded element bhi volume pe */
+  applyVolume(nextAudio);
   try { nextAudio.load(); } catch (_) {}
 }
 
-/* FIX: naya export — room.js isse check karega ki next song preloaded
-   hai ya nahi, phir switchToNext use karega (gapless transition) */
 export function isNextPreloaded(videoId, mode = 'audio') {
   if (!nextAudio || !videoId) return false;
-  return srcOf(nextAudio) === streamUrl(videoId, mode);
+  return sameSrc(nextAudio, streamUrl(videoId, mode));
 }
 
 export function pauseLocal() {
@@ -287,14 +302,13 @@ export function pauseLocal() {
 
 export function resumeLocal(current) {
   if (!currentAudio || !current) return;
-  applyVolume(currentAudio);   /* FIX: safety net */
+  applyVolume(currentAudio);
   const target = new Date(current.started_at).getTime();
   const elapsed = (nowMs() - target) / 1000;
   if (isFinite(elapsed) && Math.abs(currentAudio.currentTime - elapsed) > 1.5) {
     try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
   }
   if (currentAudio.paused && srcOf(currentAudio)) {
-    /* FIX: retry fallback add (resume fail = music dead) */
     currentAudio.play().catch(() => {
       const retry = () => { currentAudio.play().catch(() => {}); };
       document.addEventListener('pointerdown', retry, { once: true });
@@ -323,8 +337,7 @@ export function stopAudio() {
 export function setVolume(v) {
   let vol = Number(v);
   if (!isFinite(vol)) return;
-  vol = Math.min(1, Math.max(0, vol));   /* FIX: clamp — 0-100 scale bheje
-                                            to IndexSizeError aata tha */
+  vol = Math.min(1, Math.max(0, vol));
   userVolume = vol;
   if (currentAudio) applyVolume(currentAudio);
   if (nextAudio) applyVolume(nextAudio);
@@ -344,8 +357,7 @@ function startSyncLoop(current) {
   const songInfo = current;
   syncTimer = setInterval(() => {
     if (!currentAudio || !srcOf(currentAudio)) return;
-    if (currentAudio.paused) return;     /* FIX: paused state mein seek
-                                             mat karo (harmless weirdness) */
+    if (currentAudio.paused) return;
     const target = new Date(songInfo.started_at).getTime();
     const expected = (nowMs() - target) / 1000;
     const actual = currentAudio.currentTime;
@@ -368,21 +380,40 @@ function stopSyncLoop() {
   }
 }
 
-/* FIX: naya export — room.js stream errors handle kar payega
-   (abhi tak error pe player chup-chaap marta tha) */
 export function onAudioError(fn) {
   _errorHandler = (typeof fn === 'function') ? fn : null;
+}
+
+/* 🆕 DEBUG TOOL — console se __mrAudioDebug() call karo.
+   Ye output mujhe bhejo — EXACT cause 2 second mein pata chal
+   jayega (error code, readyState, network state, sab decoded). */
+export function getAudioDebug() {
+  const info = (a) => a ? {
+    src: srcOf(a),
+    paused: a.paused,
+    currentTime: a.currentTime,
+    readyState: a.readyState,       /* 0=empty 1=meta 2=current 3=future 4=ENOUGH */
+    networkState: a.networkState,   /* 1=idle 2=loading 3=NO_SOURCE */
+    volume: a.volume,
+    muted: a.muted,
+    error: a.error ? { code: a.error.code, msg: a.error.message } : null,
+    /* code: 1=ABORTED 2=NETWORK 3=DECODE 4=SRC_NOT_SUPPORTED(format!) */
+  } : null;
+  return {
+    unlocked,
+    serverOffset,
+    current: info(currentAudio),
+    next: info(nextAudio),
+  };
 }
 
 export function destroyAudio() {
   stopSyncLoop();
   unlocked = false;
   activeMode = 'audio';
-  hasOffset = false;           /* FIX: offset state bhi reset */
+  hasOffset = false;
   serverOffset = 0;
   _onPlaying = null;
-  /* FIX: src='' galat pattern tha (browser page URL ko audio ki
-     tarah load karta tha → error noise) — proper cleanup */
   for (const a of [currentAudio, nextAudio]) {
     if (a) {
       try { a.pause(); } catch (_) {}
