@@ -126,6 +126,8 @@ export async function render(container) {
       haptic('medium');
       joinBtn.classList.add('busy');
       try {
+        initAudio();
+        await unlockAudio();  
         const r = await api.post('/music/rooms/join', { code }, { timeout: 15000 });
         if (viewGen !== gen) return;
         navigate(`/music/room/${r.room_id}`);
