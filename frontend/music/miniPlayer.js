@@ -2,12 +2,18 @@ import { api } from '../js/api.js';
 import { el } from '../js/ui.js';
 import { navigate } from '../js/router.js';
 import { haptic, isTelegram, initData } from '../js/tg.js';
-import { playSong, stopAudio, pauseLocal, resumeLocal, isPlaying } from './audio.js';
+import { playSong, stopAudio, pauseLocal, resumeLocal, isPlaying,
+         syncServerTime } from './audio.js';
 
 const SIZE = 56;
 const FLING_SPEED = 1.2;   /* px/ms — isse tej swipe = fling = leave */
 const IDLE_MS = 2000;
 const POS_KEY = 'mr_bubble_pos';
+const PONG_TIMEOUT = 90000;   /* FIX: zombie WS — 90s tak koi message
+                                 nahi aaya to connection dead maan kar
+                                 band karo → onclose → reconnect/polling
+                                 (pehle half-dead WS pe bubble hamesha
+                                 stale song pe freeze ho jata tha) */
 
 const P_PAUSE = '<path d="M7 5v14M17 5v14"/>';
 const P_PLAY  = '<path d="M8 5v14l11-7z"/>';
@@ -20,6 +26,14 @@ function ic(paths) {
 }
 
 let session = null;        /* { roomId, cur, key, localPaused } */
+let hidden = false;        /* FIX: room page ne takeover kiya — session
+                             zinda hai (audio chal raha) par bubble
+                             chhupa hai. Pehle session hi maar dete the
+                             → room se turant back = music MURDER */
+let nullStreak = 0;        /* FIX: Race C blip protection — ek state
+                             mein current=null (transition gap) aane
+                             par session mat maaro, 2 consecutive
+                             nulls par hi maaro */
 let bubbleEl = null, discEl = null, thumbEl = null, noteEl = null,
     panelEl = null, playBtn = null, titleEl = null, roomBtn = null;
 let pos = { x: 0, y: 0 };
@@ -27,6 +41,7 @@ let expanded = false;
 let idleTimer = null;
 
 let ws = null, pingTimer = null, reconnectTimer = null, pollTimer = null;
+let lastWsMsg = 0;         /* FIX: zombie detection ke liye last message time */
 let beaconRoomId = null;
 let beaconBound = false, routeBound = false, resizeBound = false;
 
@@ -83,6 +98,15 @@ function buildBubble() {
   }
 
   document.body.append(bubbleEl);
+}
+
+function removeBubbleDom() {
+  document.removeEventListener('pointerdown', onOutside, true);
+  if (bubbleEl) {
+    bubbleEl.remove();
+    bubbleEl = null; discEl = null; thumbEl = null; noteEl = null;
+    panelEl = null; playBtn = null; titleEl = null; roomBtn = null;
+  }
 }
 
 function onOutside(e) {
@@ -197,6 +221,9 @@ function updatePlayIcon() {
 function togglePause() {
   if (!session || !session.cur) return;
   haptic('light');
+  /* FIX: agar ROOM hi paused hai to local play mat karo — pehle
+     3s baad poll wapas pauseLocal kar deta tha (on/off fight) */
+  if (session.cur.paused) { scheduleIdle(); return; }
   if (isPlaying()) { pauseLocal(); session.localPaused = true; }
   else { resumeLocal(session.cur); session.localPaused = false; }
   setTimeout(updatePlayIcon, 80);
@@ -216,25 +243,48 @@ function wsUrl() {
   return proto + '//' + location.host + '/api/v1/music/ws?room=' + session.roomId + '&' + auth;
 }
 
+function closeWs() {
+  if (ws) {
+    try { ws.onclose = null; ws.onmessage = null; ws.onerror = null; } catch (_) {}
+    try { ws.close(); } catch (_) {}
+    ws = null;
+  }
+  if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+}
+
 function connect() {
   if (!session) return;
+  closeWs();
   try { ws = new WebSocket(wsUrl()); }
   catch (_) { startPolling(); scheduleReconnect(); return; }
+  lastWsMsg = Date.now();
   ws.onopen = () => {
     stopPolling();
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (pingTimer) clearInterval(pingTimer);
-    pingTimer = setInterval(() => { if (ws && ws.readyState === 1) ws.send('ping'); }, 25000);
+    pingTimer = setInterval(() => {
+      if (!ws || ws.readyState !== 1) return;
+      /* FIX: ZOMBIE CHECK — agar 90s se koi message nahi aya
+         (backgrounded WebView pe onclose fire nahi hota) to
+         connection khud band karo → reconnect/polling fallback
+         chalu. Pehle bubble stale song pe freeze ho jata tha. */
+      if (Date.now() - lastWsMsg > PONG_TIMEOUT) {
+        try { ws.close(); } catch (_) {}
+        return;
+      }
+      try { ws.send('ping'); } catch (_) {}
+    }, 25000);
   };
   ws.onmessage = (ev) => {
     if (!session) return;
+    lastWsMsg = Date.now();          /* FIX: zombie timer reset */
     let d; try { d = JSON.parse(ev.data); } catch (_) { return; }
     if (d.t === 'error' && d.code === 'ROOM_CLOSED') { endSession(true); return; }
     if (d.t === 'state') applyState(d);
   };
   ws.onclose = () => {
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
-    if (!session) return;
+    if (!session || hidden) return;
     startPolling();
     scheduleReconnect();
   };
@@ -245,12 +295,12 @@ function scheduleReconnect() {
   if (reconnectTimer || !session) return;
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    if (session) connect();
+    if (session && !hidden) connect();
   }, 5000);
 }
 
 function startPolling() {
-  if (pollTimer || !session) return;
+  if (pollTimer || !session || hidden) return;
   pollTimer = setInterval(async () => {
     if (!session) return;
     try {
@@ -264,18 +314,35 @@ function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = 
 
 function applyState(room) {
   if (!session) return;
+
+  /* FIX: server time sync — pehle bubble mode mein serverOffset
+     hamesha 0/stale rehta tha → phone clock off = galat position */
+  if (room && room.server_time) syncServerTime(room.server_time);
+
   const cur = room && room.current;
-  /* song khatam / video mode / room band → session over */
-  if (!cur || (cur.mode || 'audio') !== 'audio') { endSession(true); return; }
+
+  /* FIX: Race C protection — transition gap mein (backend download
+     ke dauran) ek ad-hoc state current:null bhej sakta hai (join/
+     leave broadcast). Ek null par session mat maaro — do
+     CONSECUTIVE nulls par hi. Pehle "music randomly band" hota tha. */
+  if (!cur || (cur.mode || 'audio') !== 'audio') {
+    nullStreak++;
+    if (nullStreak >= 2) { nullStreak = 0; endSession(true); }
+    return;
+  }
+  nullStreak = 0;
+
   session.cur = cur;
   const key = cur.video_id + '|' + cur.started_at;
   if (session.key !== key) {
     session.key = key;
     session.localPaused = false;
-    playSong(cur);
+    playSong(cur);   /* audio.js FIX: same-URL par ab re-fetch nahi */
   } else if (cur.paused) {
     pauseLocal();
-    session.localPaused = false;
+    /* FIX: localPaused RESET NAHI hota — user ka apna pause intent
+       preserve hota hai. Pehle: host pause→resume karta to user ka
+       locally-paused music khud bajne lagta tha. */
   } else if (!session.localPaused) {
     resumeLocal(cur);
   }
@@ -289,20 +356,19 @@ function applyState(room) {
 /* ---------- lifecycle ---------- */
 
 function endSession(stopMusic) {
-  if (ws) { try { ws.close(); } catch (_) {} ws = null; }
-  if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+  closeWs();
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   stopPolling();
   clearTimeout(idleTimer);
   session = null;
-  expanded = false;
-  document.removeEventListener('pointerdown', onOutside, true);
-  if (bubbleEl) {
-    bubbleEl.remove();
-    bubbleEl = null; discEl = null; thumbEl = null; noteEl = null;
-    panelEl = null; playBtn = null; titleEl = null; roomBtn = null;
+  hidden = false;
+  nullStreak = 0;
+  removeBubbleDom();
+  if (stopMusic) {
+    stopAudio();
+    clearBeacon();     /* FIX: ROOM_CLOSED ke baad stale beacon fire
+                          nahi hoga app band hone par */
   }
-  if (stopMusic) stopAudio();
 }
 
 async function leaveRoom() {
@@ -323,6 +389,8 @@ function start(roomId, song) {
     key: song.video_id + '|' + song.started_at,
     localPaused: false,
   };
+  hidden = false;
+  nullStreak = 0;
   beaconRoomId = roomId;
   ensureBeacon();
   ensureRouteWatch();
@@ -338,20 +406,71 @@ function start(roomId, song) {
   return true;
 }
 
-/* room page khula → room takeover (audio continue, bubble hide) */
-function dismiss() { endSession(false); }
+/* ============ ROOM TAKEOVER — HIDE (pehle session MURDER tha) ============
+ * room page khula → bubble chhupao, WS band karo, LEKIN session + AUDIO
+ * zinda rakho. room.js teardown par revive() se turant wapas — music
+ * kabhi nahi marega (quick-back fix: pehle loadInitial adhoora hone par
+ * back = handoff null = stopAudio = music DEATH) */
+function dismiss(roomId) {
+  if (!session) return;
+  /* FIX: agar user DOOSRE room mein ghusa hai (purane bubble se alag)
+     to purana session poori tarah khatam + music stop — warna do
+     rooms ka audio overlap karta */
+  if (roomId && session.roomId !== roomId) {
+    endSession(true);
+    return;
+  }
+  closeWs();
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  stopPolling();
+  clearTimeout(idleTimer);
+  expanded = false;
+  hidden = true;
+  removeBubbleDom();
+}
+
+/* room page se wapas → hidden session zinda hai? turant bubble
+ * rebuild + WS reconnect. Music whole time chalta raha — no restart. */
+function revive() {
+  if (!session || !hidden) return false;
+  hidden = false;
+  buildBubble();
+  pos = loadPos() || clampPos({ x: window.innerWidth - SIZE - 20, y: window.innerHeight - 170 });
+  setTransform(pos);
+  bubbleEl.classList.remove('idle', 'open');
+  if (session.cur && session.cur.thumbnail) thumbEl.src = session.cur.thumbnail;
+  if (titleEl) titleEl.textContent = (session.cur && session.cur.title) || '';
+  updatePlayIcon();
+  scheduleIdle();
+  connect();
+  return true;
+}
+
+/* room.js teardown isse puchega — audio continue possible hai? */
+function isAlive() {
+  return !!(session && (hidden || bubbleEl));
+}
+
+function currentRoom() {
+  return session ? session.roomId : null;
+}
 
 function setBeacon(roomId) { beaconRoomId = roomId; ensureBeacon(); }
 function clearBeacon() { beaconRoomId = null; }
 
-/* miniapp PURA band → auto-leave (sendBeacon headers nahi bhej sakta) */
+/* miniapp band/reload → soft-leave beacon
+ * FIX (P3): URL mein soft=1 flag — backend ise GRACE-LEAVE ki tarah
+ * treat karega (member turant remove nahi hota, ~45s reconnect window
+ * milti hai). Pehle reload pe bhi instant leave hota tha → last
+ * member host hua to pura room DESTROY → "room apne aap band ho jata
+ * hai" (P3). Ab reload karke wapas aao → rejoin → sab kuch intact. */
 function ensureBeacon() {
   if (beaconBound) return;
   beaconBound = true;
   window.addEventListener('pagehide', () => {
     if (!beaconRoomId) return;
     try {
-      let url = `/api/v1/music/rooms/${beaconRoomId}/leave-beacon?`;
+      let url = `/api/v1/music/rooms/${beaconRoomId}/leave-beacon?soft=1&`;
       if (isTelegram()) url += 'token=' + encodeURIComponent(initData());
       else {
         const dev = new URLSearchParams(location.search).get('dev_id') || '';
@@ -366,9 +485,9 @@ function ensureRouteWatch() {
   if (routeBound) return;
   routeBound = true;
   window.addEventListener('hashchange', () => {
-    if (!session) return;
+    if (!session || hidden) return;
     if ((location.hash || '').startsWith('#/music/room/')) dismiss();
   });
 }
 
-export const miniPlayer = { start, dismiss, setBeacon, clearBeacon };
+export const miniPlayer = { start, dismiss, revive, isAlive, currentRoom, setBeacon, clearBeacon };
