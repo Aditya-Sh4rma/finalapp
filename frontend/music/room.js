@@ -713,6 +713,7 @@ export async function render(container, params) {
      ============================================================ */
   function doTeardown(forceStop) {
     viewGen++;
+    unbindBack();
     const handoff = !forceStop && lastState && lastState.current
       && (lastState.current.mode || 'audio') === 'audio'
       && isPlaying();
