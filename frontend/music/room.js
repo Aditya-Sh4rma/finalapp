@@ -4,6 +4,7 @@ import { el, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
 import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
+         switchToNext, isNextPreloaded, resumeLocal,
          syncServerTime, pauseLocal, nowMs, isPlaying, isUnlocked } from './audio.js';
 import { miniPlayer } from './miniPlayer.js';
 
@@ -20,7 +21,6 @@ const P_PAUSE = '<path d="M7 5v14M17 5v14"/>';
 const P_PLAY = '<path d="M8 5v14l11-7z"/>';
 const P_END = '<rect x="6" y="6" width="12" height="12" rx="2"/>';
 const P_FS = '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>';
-const P_VOL = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>';
 const P_CHAT = '<path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 21l1.6-4.2A8.5 8.5 0 1 1 21 12z"/>';
 const P_BACK = '<path d="M15 18l-6-6 6-6"/>';
 const P_SEND = '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>';
@@ -33,14 +33,19 @@ export async function render(container, params) {
   const roomId = params.id;
   const myId = store.me?.id ?? null;
 
-  /* root document.body pe — TRUE viewport (520px column + pageIn
-     transform ka fixed-constraint bug fix — rotate pe full screen) */
+  /* root document.body pe — TRUE viewport */
   const root = el('div', { class: 'mr-root mr-room-page' });
   document.body.append(root);
   onCleanup(() => { if (root.parentNode) root.remove(); });
 
   initAudio();
-  let unlockOverlay = null;
+
+  /* P4 FIX: unlockOverlay POORA HATA DIYA — "Enable Sound" screen
+     ab kabhi nahi aayegi. Unlock ka kaam:
+     1) Lobby any-tap unlock (lobby.js) — gesture me guaranteed
+     2) Neeche wala strong anyTapUnlock — room me pehla TAP kahin
+        bhi = unlock + turant music start. Browser policy ke liye
+        EK interaction chahiye hota hai — blocking screen nahi. */
   let audioUnlocked = false;
 
   let ws = null;
@@ -51,23 +56,29 @@ export async function render(container, params) {
   let stateAt = Date.now();
   let chatOpen = false;
 
-  /* playback state — playKey = "vid|started_at|mode" */
-  let currentSongId = null;
-  let playKey = null;
+  /* P2 FIX: mediaKey = "vid|mode" — pehle sirf video_id check hota
+     tha. /vplay pasoori → /play pasoori → skip: SAME video_id,
+     DIFFERENT mode → video element kabhi band NAHI hota tha
+     (frozen video screen + audio start ho jata tha). Reload se
+     hi theek hota tha. Ab mode change bhi media change hai. */
+  let currentMediaKey = null;
+  let playKey = null;   /* playback identity: "vid|started_at|mode" */
 
-  /* chat dedupe (WS event + state list dono se aate hain) */
   let lastChatTs = 0;
   let chatInitialized = false;
   let unreadChat = 0;
 
-  /* guards — double-send fix */
   let sendingChat = false;
   let actionBusy = false;
 
-  /* fullscreen overlay (body-level) */
   let fsOverlay = null;
   let fsMedia = null;
   let fsTitle = null;
+
+  /* FIX: exit dialog stacking + leak guards */
+  let exitOverlay = null;
+  let tornDown = false;
+  let lastPausedState = null;
 
   /* ================= HEADER ================= */
   const roomNameEl = el('span', { class: 'mr-roomname', text: 'Music Room' });
@@ -98,7 +109,7 @@ export async function render(container, params) {
   /* ================= MEDIA SCREEN ================= */
   const thumbEl = el('img', { class: 'mr-thumb', alt: '', loading: 'lazy',
     referrerpolicy: 'no-referrer' });
-  const videoEl = el('video', { class: 'mr-video', playsinline: true });
+  const videoEl = el('video', { class: 'mr-video', playsinline: true, preload: 'auto' });
 
   const fsBtn = el('button', { class: 'mr-fs-btn', 'aria-label': 'Fullscreen',
     onclick: () => { haptic('light'); openFullscreenView(); },
@@ -109,7 +120,10 @@ export async function render(container, params) {
   function startVideo(cur) {
     if (!cur) cur = lastState && lastState.current;
     if (!cur) return;
-    videoEl.src = `/api/v1/music/stream/${cur.video_id}?mode=video`;
+    const url = `/api/v1/music/stream/${cur.video_id}?mode=video`;
+    /* FIX: same URL pe src reset nahi (re-buffer avoid — audio.js
+       jaisa hi pattern) */
+    if (videoEl.getAttribute('src') !== url) videoEl.src = url;
     const seek = () => {
       const expected = (nowMs() - new Date(cur.started_at).getTime()) / 1000;
       if (expected < (cur.duration || 1e9)) {
@@ -120,7 +134,7 @@ export async function render(container, params) {
     else videoEl.addEventListener('loadedmetadata', seek, { once: true });
     videoEl.play().catch(() => {});
     screen.classList.add('video-mode');
-    pauseLocal();
+    pauseLocal();   /* audio element paused — video ki apni awaaz hai */
   }
 
   function stopVideo() {
@@ -217,6 +231,15 @@ export async function render(container, params) {
     songTitle,
     el('div', { class: 'mr-p-progress' }, pTime, pBar, pDur));
 
+  /* FIX: song change par progress bar "rewind animation" nahi —
+     instant reset (transition 1s linear pehle purani position se
+     0% tak slide karta dikhta tha) */
+  function resetProgressInstant() {
+    pBarFill.style.transition = 'none';
+    pBarFill.style.width = '0%';
+    requestAnimationFrame(() => { pBarFill.style.transition = ''; });
+  }
+
   /* ================= CONTROLS ================= */
   const skipB = el('button', {
     class: 'mr-ctrl', 'aria-label': 'Skip',
@@ -246,7 +269,7 @@ export async function render(container, params) {
 
   const controls = el('div', { class: 'mr-controls' }, skipB, pauseB, endB);
 
-  /* ================= QUEUE (vertical numbered list) ================= */
+  /* ================= QUEUE ================= */
   const queueCount = el('span', { class: 'mr-queue-count', text: 'Empty' });
   const queueEl = el('div', { class: 'mr-queue' });
   const queueWrap = el('div', { class: 'mr-queue-wrap' },
@@ -255,7 +278,7 @@ export async function render(container, params) {
       queueCount),
     queueEl);
 
-  /* ================= CHAT (right-side drawer) ================= */
+  /* ================= CHAT ================= */
   const chatList = el('div', { class: 'mr-chat-list' });
   const chatInput = el('input', {
     class: 'mr-chat-input', type: 'text',
@@ -296,7 +319,7 @@ export async function render(container, params) {
       unreadChat = 0;
       chatBadge.style.display = 'none';
       chatList.scrollTop = chatList.scrollHeight;
-      setTimeout(() => chatInput.focus(), 250);
+      setTimeout(() => { try { chatInput.focus(); } catch (_) {} }, 250);
     }
   }
 
@@ -307,71 +330,99 @@ export async function render(container, params) {
   root.append(header, stage, chatFAB, chatPanel);
 
   /* ================= DATA ================= */
+
+  /* P3 FIX: reload ke baad membership grace expire ho gayi ho to
+     saved room code se auto-rejoin. (Soft-beacon grace ke saath
+     normally reload par member room me hi hota hai — ye fallback
+     slow network / late wapsi ke liye hai.) */
+  async function tryRejoin(e) {
+    const msg = String((e && e.message) || '').toLowerCase();
+    const ecode = String((e && (e.code || e.status)) || '');
+    const membershipIssue = msg.includes('not in')
+      || ecode === 'NOT_IN_ROOM' || ecode === '403' || ecode === '401';
+    if (!membershipIssue) return null;
+    let saved = '';
+    try { saved = localStorage.getItem('mr_room_code_' + roomId) || ''; } catch (_) {}
+    if (!saved) return null;
+    try {
+      await api.post('/music/rooms/join', { code: saved }, { timeout: 10000 });
+      const r = await api.get(`/music/rooms/${roomId}`);
+      return r.room || null;
+    } catch (_) { return null; }
+  }
+
   async function loadInitial() {
+    let roomState = null;
+    let lastErr = null;
     try {
       const r = await api.get(`/music/rooms/${roomId}`);
       if (viewGen !== gen) return;
-      applyState(r.room);
+      roomState = r.room;
     } catch (e) {
       if (viewGen !== gen) return;
-      root.innerHTML = '';
-      root.append(
-        el('div', { class: 'mr-header' },
-          el('button', { class: 'mr-hdr-btn', onclick: () => navigate('/lounge') }, svgIcon(P_BACK)),
-          el('div', { class: 'mr-hdr-mid' },
-            el('span', { class: 'mr-roomname', text: 'ROOM CLOSED' }))),
-        el('div', { class: 'mr-centered' },
-          el('p', { class: 'muted', text: e.message }),
-          el('button', { class: 'btn btn-primary mt-16',
-            onclick: () => navigate('/music') }, 'BACK TO LOBBY')));
+      lastErr = e;
+      roomState = await tryRejoin(e);   /* P3 rejoin fallback */
+      if (viewGen !== gen) return;
+    }
+
+    if (!roomState) {
+      showClosedUI(lastErr);
       return;
     }
-    /* miniPlayer takeover: purana bubble off (audio continue),
-       beacon set — miniapp band ho to auto-leave */
-    miniPlayer.dismiss();
+
+    /* P3: code save — future reload/rejoin ke liye */
+    try {
+      if (roomState.code) localStorage.setItem('mr_room_code_' + roomId, roomState.code);
+    } catch (_) {}
+
+    applyState(roomState);
+
+    /* miniPlayer takeover: hidden-session fix ke saath audio
+       continue. roomId pass — agar bubble DOOSRE room ka hai to
+       wo session end hoga (overlap prevent). */
+    miniPlayer.dismiss(roomId);
     miniPlayer.setBeacon(roomId);
     connectWs();
-    /* bubble se wapas aaye — audio already chal raha, unlock skip */
-        /* lobby tap se unlock ho chuka → seedha bajega, overlay skip */
+
+    /* lobby any-tap se unlock ho chuka hoga — seedha bajega */
     if (isUnlocked() || isPlaying()) audioUnlocked = true;
-    else showUnlock();   /* fallback: deep-link/refresh se aaya hua user */
   }
 
-  function showUnlock() {
-    if (audioUnlocked || unlockOverlay) return;
-    unlockOverlay = el('div', { class: 'mr-unlock-overlay' },
-      el('div', { class: 'mr-unlock-card' },
-        svgIcon(P_VOL, 'mr-unlock-icon'),
-        el('div', { class: 'mr-unlock-title', text: 'Enable Sound' }),
-        el('div', { class: 'mr-unlock-sub', text: 'Tap to join the listening party' }),
-        el('button', {
-          class: 'btn btn-primary',
-          onclick: async () => {
-            haptic('medium');
-            await unlockAudio();
-            audioUnlocked = true;
-            unlockOverlay.remove();
-            unlockOverlay = null;
-            if (lastState && lastState.current) applyMedia(lastState.current);
-          },
-        }, 'JOIN LISTENING')));
-    document.body.append(unlockOverlay);
+  function showClosedUI(e) {
+    root.innerHTML = '';
+    root.append(
+      el('div', { class: 'mr-header' },
+        el('button', { class: 'mr-hdr-btn', onclick: () => navigate('/lounge') }, svgIcon(P_BACK)),
+        el('div', { class: 'mr-hdr-mid' },
+          el('span', { class: 'mr-roomname', text: 'ROOM CLOSED' }))),
+      el('div', { class: 'mr-centered' },
+        el('p', { class: 'muted', text: (e && e.message) || 'Room closed' }),
+        el('button', { class: 'btn btn-primary mt-16',
+          onclick: () => navigate('/music') }, 'BACK TO LOBBY')));
   }
 
-     /* BACKUP: iOS strict cases me lobby unlock fail ho sakta hai.
-     Room me user ka PEHLA TAP kahin bhi ho — turant unlock +
-     music start + overlay gayab. Dead-end kabhi nahi milega. */
+  /* ============ P4: STRONG ANY-TAP UNLOCK (overlay ki jagah) ============
+   * Room me user ka PEHLA TAP kahin bhi:
+   *   → unlockAudio() → ok? → audioUnlocked = true
+   *   → agar song baj rahi hai → applyMedia → music START
+   *   → agar video-mode hai aur paused → video bhi START
+   * Fail hua to listener laga rehta hai — agli tap phir try.
+   * Dead-end / blocking screen KABHI nahi. */
   const anyTapUnlock = () => {
     if (audioUnlocked || viewGen !== gen) return;
     unlockAudio().then((ok) => {
-      if (!ok || viewGen !== gen || audioUnlocked) return;
+      if (viewGen !== gen || audioUnlocked) return;
+      if (!ok) return;   /* agli tap phir try karega */
       audioUnlocked = true;
-      if (unlockOverlay) { unlockOverlay.remove(); unlockOverlay = null; }
       if (lastState && lastState.current) applyMedia(lastState.current);
+      if (screen.classList.contains('video-mode')
+          && videoEl.paused && videoEl.src) {
+        videoEl.play().catch(() => {});
+      }
     });
   };
   document.addEventListener('pointerdown', anyTapUnlock, true);
-  onCleanup(() => document.removeEventListener('pointerdown', anyTapUnlock, true));      
+  onCleanup(() => document.removeEventListener('pointerdown', anyTapUnlock, true));
 
   /* ================= STATE ================= */
   function applyState(room) {
@@ -381,6 +432,11 @@ export async function render(container, params) {
     if (room.room_name) roomNameEl.textContent = room.room_name;
     codeVal.textContent = room.code || '—';
     listenersEl.textContent = String((room.members || []).length);
+
+    /* FIX: END button sirf host ko (backend bhi host-check karta
+       hai — pehle non-host dabata to kuch nahi hota tha, koi
+       feedback bhi nahi — silent dead button) */
+    endB.style.display = (myId == null || room.host_id === myId) ? '' : 'none';
 
     renderQueue(room.queue || []);
     syncChat(room.chat || []);
@@ -392,7 +448,7 @@ export async function render(container, params) {
       pDur.textContent = formatTime(cur.duration || 0);
       setPauseIcon(!!cur.paused);
     } else {
-      currentSongId = null;
+      currentMediaKey = null;
       playKey = null;
       stopAudio();
       stopVideo();
@@ -400,21 +456,31 @@ export async function render(container, params) {
       songTitle.textContent = 'Nothing playing';
       pTime.textContent = '0:00';
       pDur.textContent = '0:00';
-      pBarFill.style.width = '0%';
+      resetProgressInstant();
       thumbEl.removeAttribute('src');
       screen.classList.remove('has-thumb');
     }
 
+    /* sirf AUDIO-mode queue items preload karo — video-mode preload
+       Audio element me bekar bandwidth hai (video videoEl se chalta) */
     const next = (room.queue || [])[0];
-    if (next) preloadNext(next.video_id, next.mode || 'audio');
+    if (next && (next.mode || 'audio') === 'audio') {
+      preloadNext(next.video_id, 'audio');
+    }
   }
 
   function applyMedia(cur) {
     songTitle.textContent = cur.title || 'Unknown';
 
-    if (cur.video_id !== currentSongId) {
-      currentSongId = cur.video_id;
+    /* P2 FIX: video_id + MODE dono — "pasoori video" se "pasoori
+       audio" switch par ye alag media hai: video BAND + thumbnail
+       wapas. Pehle same video_id dikha to video kabhi band nahi
+       hoti thi (frozen screen) aur reload hi fix tha. */
+    const mediaKey = cur.video_id + '|' + (cur.mode || 'audio');
+    if (mediaKey !== currentMediaKey) {
+      currentMediaKey = mediaKey;
       stopVideo();
+      resetProgressInstant();
       if (cur.thumbnail) {
         thumbEl.src = cur.thumbnail;
         screen.classList.add('has-thumb');
@@ -423,6 +489,7 @@ export async function render(container, params) {
         screen.classList.remove('has-thumb');
       }
       playKey = null;
+      lastPausedState = !!cur.paused;   /* stale resume trigger se bacho */
       refreshFsMedia();
     }
 
@@ -433,18 +500,38 @@ export async function render(container, params) {
     if (cur.paused) return;
     const mode = cur.mode || 'audio';
     const key = cur.video_id + '|' + cur.started_at + '|' + mode;
+
     if (playKey === key) {
-      if (mode === 'video' && videoEl.src && videoEl.paused) {
-        videoEl.play().catch(() => {});
+      if (mode === 'video') {
+        /* same video — paused hai to resume kar do (iOS autoplay
+           block hua tha to any-tap/tap se yahi chal jayega) */
+        if (videoEl.getAttribute('src') && videoEl.paused) {
+          videoEl.play().catch(() => {});
+        }
+      } else {
+        /* P1 FIX 🔴: same audio song + resumed — pehle yahan
+           kuch NAHI hota tha (resumeLocal call hi missing thi) —
+           pause→resume par music chup-chaap paused hi rehta tha
+           jab tak started_at shift na ho. Ab: */
+        if (!isPlaying()) resumeLocal(cur);
       }
       return;
     }
+
     playKey = key;
     if (mode === 'video') {
       startVideo(cur);
     } else {
       pauseVideoOnly();
-      playSong(cur);
+      /* P1 FIX 🔴: preloaded buffer ACTUALLY use karo — pehle
+         switchToNext dead code tha, har song change par cold
+         fetch + re-buffer + gap hota tha. Ab preload hit par
+         buffer-swap = instant transition. */
+      if (isNextPreloaded(cur.video_id, 'audio')) {
+        switchToNext(cur);
+      } else {
+        playSong(cur);
+      }
     }
   }
 
@@ -469,7 +556,6 @@ export async function render(container, params) {
   onCleanup(() => clearInterval(progressIv));
 
   /* pause effect on local audio+video */
-  let lastPausedState = null;
   const pauseWatchIv = setInterval(() => {
     if (!lastState || !lastState.current) return;
     const cur = lastState.current;
@@ -480,7 +566,7 @@ export async function render(container, params) {
         pauseLocal();
         pauseVideoOnly();
       } else {
-        applyMedia(cur);
+        applyMedia(cur);   /* resume → ensurePlayback → resumeLocal (P1) */
       }
     }
   }, 1000);
@@ -523,7 +609,7 @@ export async function render(container, params) {
     });
   }
 
-  /* ================= CHAT — ts dedupe ================= */
+  /* ================= CHAT ================= */
   function renderMsg(m) {
     if (m.lumine) return renderLumine(m);
     const mine = m.uid === myId;
@@ -575,7 +661,7 @@ export async function render(container, params) {
       auth = 'dev_id=' + encodeURIComponent(dev || '');
     }
     return proto + '//' + location.host + '/api/v1/music/ws?room=' + roomId + '&' + auth;
-    }
+  }
 
   function connectWs() {
     if (ws) { try { ws.close(); } catch (_) {} }
@@ -679,27 +765,33 @@ export async function render(container, params) {
     }
   }
 
-    /* ============ BACK — smart behavior ============
-     • Audio chal raha → wapas lobby, music CONTINUE (bubble aayega)
-     • Kuch nahi baj raha → leave dialog (room chhodo) */
+  /* ============ BACK — smart behavior ============ */
   function goBackFromRoom() {
     const playing = lastState && lastState.current
       && (lastState.current.mode || 'audio') === 'audio'
       && isPlaying();
     if (playing) {
-      navigate('/music'); /* cleanup → doTeardown → miniPlayer handoff */
+      navigate('/music');
     } else {
       showExitDialog();
     }
   }
 
-  /* Android hardware back — Telegram BackButton API */
+  /* Android hardware back — FIX: dialog/chat pehle band hongi,
+     har back press par NAYA exit dialog STACK nahi banega */
   const unbindBack = bindBackButton(() => {
     haptic('light');
+    if (exitOverlay) { closeExitDialog(); return; }
+    if (chatOpen) { setChatOpen(false); return; }
     goBackFromRoom();
   });
 
+  function closeExitDialog() {
+    if (exitOverlay) { exitOverlay.remove(); exitOverlay = null; }
+  }
+
   function showExitDialog() {
+    if (exitOverlay) return;   /* FIX: stacking guard */
     const ov = el('div', { class: 'mr-exit-overlay' },
       el('div', { class: 'mr-exit-card' },
         el('div', { class: 'mr-exit-title', text: 'Leave Music Room?' }),
@@ -708,7 +800,7 @@ export async function render(container, params) {
           el('button', {
             class: 'btn btn-primary',
             onclick: async () => {
-              ov.remove();
+              closeExitDialog();
               try { await api.post(`/music/rooms/${roomId}/leave`); } catch (_) {}
               doTeardown(true);
               navigate('/lounge');
@@ -716,24 +808,37 @@ export async function render(container, params) {
           }, 'LEAVE'),
           el('button', {
             class: 'btn btn-ghost',
-            onclick: () => ov.remove(),
+            onclick: closeExitDialog,
           }, 'CANCEL'))));
+
+    /* FIX: backdrop dismiss */
+    ov.addEventListener('pointerdown', (e) => {
+      if (e.target === ov) closeExitDialog();
+    });
+
     document.body.append(ov);
+    exitOverlay = ov;
+    onCleanup(closeExitDialog);   /* FIX: navigation pe dialog leak nahi */
   }
 
   /* ============================================================
-     TEARDOWN — handoff logic:
-     • Navigation away (koi page pe chale gaye) + AUDIO chal raha
-       → miniPlayer ko HANDOFF: music continue, bubble dikhega
-     • forceStop (LEAVE button / ROOM_CLOSED) → sab band + leave
+     TEARDOWN — handoff logic (quick-back music-kill FIX ke saath):
+     • forceStop → sab band + leave
+     • hidden bubble session (room se bubble aaye the) → revive():
+       music whole time chala — NO restart
+     • active bubble (error-UI edge) → chhedo mat
+     • room ka audio chal raha → miniPlayer.start handoff
+     • warna → sab band
      ============================================================ */
   function doTeardown(forceStop) {
-    viewGen++;
+    if (tornDown) return;   /* LEAVE → onCleanup double-call guard */
+    tornDown = true;
+    viewGen++;              /* pending loadInitial abort */
     unbindBack();
-    const handoff = !forceStop && lastState && lastState.current
-      && (lastState.current.mode || 'audio') === 'audio'
-      && isPlaying();
-    const songForHandoff = handoff ? lastState.current : null;
+    closeExitDialog();
+
+    const cur = lastState && lastState.current;
+    const canContinue = !forceStop && cur && (cur.mode || 'audio') === 'audio';
 
     lastState = null;
     tgFullscreen(false);
@@ -751,14 +856,26 @@ export async function render(container, params) {
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     stopPolling();
     stopVideo();
-    if (songForHandoff) {
-      miniPlayer.start(roomId, songForHandoff);  /* audio continue */
+
+    if (forceStop) {
+      stopAudio();
+      miniPlayer.dismiss();
+      miniPlayer.clearBeacon();
+    } else if (miniPlayer.revive()) {
+      /* 🔴 QUICK-BACK FIX: bubble se room khola tha, loadInitial
+         adhoora tha, user turant back kiya — pehle lastState null
+         hone par stopAudio() ho jata tha (music MURDER). Ab hidden
+         session revive — music whole time chala, bubble wapas. */
+    } else if (miniPlayer.isAlive()) {
+      /* kisi aur room ka active bubble — uska music continue */
+    } else if (canContinue && isPlaying()) {
+      miniPlayer.start(roomId, cur);
     } else {
       stopAudio();
       miniPlayer.dismiss();
+      miniPlayer.clearBeacon();   /* stale beacon fix */
     }
-    if (forceStop) miniPlayer.clearBeacon();
-    if (unlockOverlay) { unlockOverlay.remove(); unlockOverlay = null; }
+
     if (chatPanel && chatPanel.parentNode) chatPanel.classList.remove('open');
     if (root.parentNode) root.remove();
   }
