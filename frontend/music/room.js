@@ -332,8 +332,9 @@ export async function render(container, params) {
     miniPlayer.setBeacon(roomId);
     connectWs();
     /* bubble se wapas aaye — audio already chal raha, unlock skip */
-    if (isPlaying()) audioUnlocked = true;
-    else showUnlock();
+        /* lobby tap se unlock ho chuka → seedha bajega, overlay skip */
+    if (isUnlocked() || isPlaying()) audioUnlocked = true;
+    else showUnlock();   /* fallback: deep-link/refresh se aaya hua user */
   }
 
   function showUnlock() {
