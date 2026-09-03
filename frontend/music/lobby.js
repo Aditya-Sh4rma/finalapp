@@ -2,7 +2,7 @@ import { api } from '../js/api.js';
 import { store } from '../js/store.js';
 import { el, icon, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
-import { haptic } from '../js/tg.js';
+import { haptic, bindBackButton } from '../js/tg.js';
 
 let viewGen = 0;
 let creating = false;
