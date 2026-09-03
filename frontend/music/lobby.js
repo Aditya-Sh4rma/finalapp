@@ -53,6 +53,8 @@ export async function render(container) {
     creating = true;
     haptic('medium');
     try {
+      initAudio();
+      await unlockAudio();
       const r = await api.post('/music/rooms', { name }, { timeout: 15000 });
       if (viewGen !== gen) return;
       store.refreshMe();
