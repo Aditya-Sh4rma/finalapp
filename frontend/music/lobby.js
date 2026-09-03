@@ -160,9 +160,9 @@ export async function render(container) {
 
   /* ================= JOIN ROOM ================= */
   const joinInput = el('input', {
-    class: 'mr-join-input', type: 'maxlength: 6,`,
-      placeholder: 'ROOM CODE', autocomplete: 'off', spellcheck: 'false',
-  });
+  class: 'mr-join-input', type: 'text', maxlength: '5',
+  placeholder: 'ROOM CODE', autocomplete: 'off', spellcheck: 'false',
+});
   joinInput.style.textTransform = 'uppercase';
 
   const joinRoom = async () => {
