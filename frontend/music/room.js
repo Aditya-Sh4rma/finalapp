@@ -663,6 +663,26 @@ export async function render(container, params) {
     }
   }
 
+    /* ============ BACK — smart behavior ============
+     • Audio chal raha → wapas lobby, music CONTINUE (bubble aayega)
+     • Kuch nahi baj raha → leave dialog (room chhodo) */
+  function goBackFromRoom() {
+    const playing = lastState && lastState.current
+      && (lastState.current.mode || 'audio') === 'audio'
+      && isPlaying();
+    if (playing) {
+      navigate('/music'); /* cleanup → doTeardown → miniPlayer handoff */
+    } else {
+      showExitDialog();
+    }
+  }
+
+  /* Android hardware back — Telegram BackButton API */
+  const unbindBack = bindBackButton(() => {
+    haptic('light');
+    goBackFromRoom();
+  });
+
   function showExitDialog() {
     const ov = el('div', { class: 'mr-exit-overlay' },
       el('div', { class: 'mr-exit-card' },
