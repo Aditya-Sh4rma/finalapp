@@ -2,7 +2,7 @@ import { api } from '../js/api.js';
 import { store } from '../js/store.js';
 import { el, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
-import { haptic, isTelegram, initData } from '../js/tg.js';
+import { haptic, isTelegram, initData, tgFullscreen } from '../js/tg.js';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          syncServerTime, pauseLocal, nowMs } from './audio.js';
 
@@ -63,6 +63,10 @@ export async function render(container, params) {
   let sendingChat = false;
   let actionBusy = false;
 
+  /* NOTE: local `screen` variable window.screen ko shadow karta hai —
+     isliye orientation API ke liye hamesha window.screen use karenge */
+  const so = () => (window.screen && window.screen.orientation) || null;
+
   /* ================= HEADER ================= */
   const roomNameEl = el('span', { class: 'mr-roomname', text: 'Music Room' });
   const codeVal = el('span', { class: 'mr-code-val', text: '—' });
@@ -105,12 +109,6 @@ export async function render(container, params) {
   setFsIcon(false);
 
   const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, fsBtn);
-
-  /* rotate hint — portrait fullscreen me dikhta hai (phone ghumao) */
-  const rotateHint = el('div', { class: 'mr-rotate-hint' },
-    svgIcon('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'),
-    el('span', { text: 'ROTATE FOR FULL VIEW' }));
-  screen.append(rotateHint);
 
   function startVideo(cur) {
     if (!cur) cur = lastState && lastState.current;
@@ -269,6 +267,11 @@ export async function render(container, params) {
             onclick: () => navigate('/music') }, 'BACK TO LOBBY')));
       return;
     }
+    /* FIX (Problem 2): dusri app wala trick — room enter karte hi
+       Telegram ka "Miniapp" header HIDE (tg.requestFullscreen).
+       Leave pe doTeardown() wapas layega. Purane clients pe
+       tgFullscreen() khud check karke skip kar deta hai. */
+    tgFullscreen(true);
     connectWs();
     showUnlock();
   }
@@ -481,34 +484,57 @@ export async function render(container, params) {
     chatInitialized = true;
   }
 
-  /* ================= FULLSCREEN — movie-style =================
-     FIX: pehle flex:1 + aspect-ratio se portrait me video beech
-     me chhoti atki rehti thi + bada blank. Ab screen poori cover
-     karti hai (CSS me), video object-fit:contain se letterbox.
-     iOS/Telegram me orientation lock support nahi — rotate hint
-     dikhta hai, user phone ghumata hai -> puri screen. */
+  /* ============================================================
+     FULLSCREEN — 3-TIER movie experience
+     TIER 1 (iOS + video): videoEl.webkitEnterFullscreen() — iOS ka
+       native player: AUTO-LANDSCAPE, puri screen, apne movie
+       controls (Done button se exit). Telegram iOS me orientation
+       lock possible nahi — ye hi ek tareeka hai movie feel ka.
+     TIER 2 (Android/desktop): element fullscreen + landscape lock.
+     TIER 3 (fallback): CSS .mr-fullscreen — movie layout.
+     CRITICAL FIX: `screen` local variable window.screen ko shadow
+     karta tha — isliye screen.orientation.lock() KABHI kaam nahi
+     karta tha (silent fail). Ab window.screen explicitly use hota hai.
+     ============================================================ */
   async function toggleFullscreen() {
+    /* ---- EXIT ---- */
     if (fullscreen) {
       fullscreen = false;
       root.classList.remove('mr-fullscreen');
       setFsIcon(false);
-      try { if (screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
+      try { const o = so(); if (o && o.unlock) o.unlock(); } catch (_) {}
       try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (_) {}
       return;
     }
+
+    const cur = lastState && lastState.current;
+
+    /* ---- TIER 1: iOS native video player ---- */
+    const videoActive = screen.classList.contains('video-mode') && !!videoEl.src;
+    if (videoActive && typeof videoEl.webkitEnterFullscreen === 'function') {
+      try {
+        videoEl.webkitEnterFullscreen();
+        /* humara fullscreen state use NAHI hua — native player apna
+           Done button deta hai. Wapas aane par video inline chalti
+           rahegi (video-mode). Kuch reset nahi chahiye. */
+        return;
+      } catch (_) { /* fall through to CSS mode */ }
+    }
+
+    /* ---- TIER 2 + 3: CSS movie mode (+ native jab possible) ---- */
     fullscreen = true;
     setChatOpen(false);
     root.classList.add('mr-fullscreen');
     setFsIcon(true);
-    /* native fullscreen try (Telegram Desktop / Android Chrome) */
     try {
       if (root.requestFullscreen) await root.requestFullscreen();
-      /* lock ko fullscreen ke BAAD try karo — Chrome me tabhi allowed */
-      try { await screen.orientation.lock('landscape'); } catch (_) {}
+      /* lock FULLSCREEN ke baad — Chrome tabhi allow karta hai.
+      FIX: window.screen (local `screen` div NAHI!) */
+      try { const o = so(); if (o && o.lock) await o.lock('landscape'); } catch (_) {}
     } catch (_) {
-      /* iOS/Telegram WebView: CSS-only mode — movie jaisa phir bhi */
+      /* iOS/Telegram WebView: native element fullscreen nahi —
+         CSS-only mode, phir bhi movie layout milega */
     }
-    const cur = lastState && lastState.current;
     if (cur && cur.mode === 'video' && !screen.classList.contains('video-mode')) {
       startVideo();
     }
@@ -519,7 +545,7 @@ export async function render(container, params) {
       fullscreen = false;
       root.classList.remove('mr-fullscreen');
       setFsIcon(false);
-      try { if (screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
+      try { const o = so(); if (o && o.unlock) o.unlock(); } catch (_) {}
     }
   };
   document.addEventListener('fullscreenchange', fsChangeHandler);
@@ -671,6 +697,10 @@ export async function render(container, params) {
   function doTeardown() {
     viewGen++;
     lastState = null;
+    /* FIX (Problem 2): room chhodte waqt Telegram ka header WAPAS —
+       tgFullscreen() khud check karta hai, agar already normal hai
+       to skip (koi side-effect nahi) */
+    tgFullscreen(false);
     if (ws) { try { ws.close(); } catch (_) {} ws = null; }
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
