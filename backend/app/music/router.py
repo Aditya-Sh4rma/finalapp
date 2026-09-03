@@ -79,6 +79,25 @@ async def leave_room(rid: str, tg: TgUser = Depends(get_current_user)):
 class ChatBody(BaseModel):
     text: str = ""
 
+@router.post("/rooms/{rid}/leave-beacon")
+async def leave_beacon(rid: str, token: str = "", dev_id: str = ""):
+    """sendBeacon wala auto-leave — miniapp band hone pe.
+    sendBeacon Authorization headers nahi bhej sakta, isliye
+    token query param me aata hai."""
+    try:
+        if token:
+            user = validate_init_data(token)
+        elif settings.DEV_MODE and dev_id.lstrip("-").isdigit():
+            user = TgUser({"id": int(dev_id), "first_name": f"DevUser{dev_id}",
+                           "username": f"dev_{dev_id}"})
+        else:
+            return {"ok": False}
+    except Exception:
+        return {"ok": False}
+    room = rooms.ROOMS.get(rid)
+    if room and user.id in room["members"]:
+        await rooms.leave(room, user.id)
+    return {"ok": True}
 
 @router.post("/rooms/{rid}/chat")
 async def send_chat(rid: str, body: ChatBody,
