@@ -19,7 +19,6 @@ const P_PAUSE = '<path d="M7 5v14M17 5v14"/>';
 const P_PLAY = '<path d="M8 5v14l11-7z"/>';
 const P_END = '<rect x="6" y="6" width="12" height="12" rx="2"/>';
 const P_FS = '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>';
-const P_FS_EXIT = '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>';
 const P_VOL = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>';
 const P_CHAT = '<path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 21l1.6-4.2A8.5 8.5 0 1 1 21 12z"/>';
 const P_BACK = '<path d="M15 18l-6-6 6-6"/>';
@@ -33,9 +32,20 @@ export async function render(container, params) {
   const roomId = params.id;
   const myId = store.me?.id ?? null;
 
-  container.classList.add('mr-room-page');
-  const root = el('div', { class: 'mr-root' });
-  container.append(root);
+  /* ============================================================
+     ROTATE BUG KA ASLI FIX:
+     #app (max-width: 520px) + #page ke pageIn animation ka
+     transform (fill:both se permanently applied) — transformed
+     ancestor ke andar FIXED elements uske 520px column me
+     constrain ho jaate the. Landscape rotate pe poora room + video
+     beech me chhote box me atka rehta tha.
+     Ab root seedha document.body pe — TRUE viewport, koi column
+     constraint nahi. Reference bot isi wajah se full screen bhar
+     leta hai rotate pe.
+     ============================================================ */
+  const root = el('div', { class: 'mr-root mr-room-page' });
+  document.body.append(root);
+  onCleanup(() => { if (root.parentNode) root.remove(); });
 
   initAudio();
   let unlockOverlay = null;
@@ -48,7 +58,6 @@ export async function render(container, params) {
   let lastState = null;
   let stateAt = Date.now();
   let chatOpen = false;
-  let fullscreen = false;
 
   /* playback state — playKey = "vid|started_at|mode" */
   let currentSongId = null;
@@ -63,9 +72,10 @@ export async function render(container, params) {
   let sendingChat = false;
   let actionBusy = false;
 
-  /* NOTE: local `screen` variable window.screen ko shadow karta hai —
-     isliye orientation API ke liye hamesha window.screen use karenge */
-  const so = () => (window.screen && window.screen.orientation) || null;
+  /* fullscreen overlay (body-level) */
+  let fsOverlay = null;
+  let fsMedia = null;
+  let fsTitle = null;
 
   /* ================= HEADER ================= */
   const roomNameEl = el('span', { class: 'mr-roomname', text: 'Music Room' });
@@ -98,15 +108,9 @@ export async function render(container, params) {
     referrerpolicy: 'no-referrer' });
   const videoEl = el('video', { class: 'mr-video', playsinline: true });
 
-  /* FS button — icon expand/compress switch hota hai */
   const fsBtn = el('button', { class: 'mr-fs-btn', 'aria-label': 'Fullscreen',
-    onclick: () => { haptic('light'); toggleFullscreen(); },
-  });
-  function setFsIcon(active) {
-    fsBtn.innerHTML = '';
-    fsBtn.append(svgIcon(active ? P_FS_EXIT : P_FS));
-  }
-  setFsIcon(false);
+    onclick: () => { haptic('light'); openFullscreenView(); },
+  }, svgIcon(P_FS));
 
   const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, fsBtn);
 
@@ -146,8 +150,81 @@ export async function render(container, params) {
   });
 
   videoEl.addEventListener('click', () => {
+    if (fsOverlay) return; /* overlay me tap = close (bubbling se) */
     if (videoEl.paused && videoEl.src) videoEl.play().catch(() => {});
   });
+
+  /* ============================================================
+     FULLSCREEN VIDEO VIEW — reference-bot style
+     FIX 1: tg fullscreen (Telegram header hide) ab BUTTON PRESS
+            pe hota hai — room enter pe nahi (galt timing fix).
+     FIX 2: Close (back) button top-left + "tap anywhere" = wapas.
+     FIX 3: overlay document.body pe — 520px column se bahar,
+            manual rotate pe video POORI screen bhar jati hai.
+     ============================================================ */
+  function openFullscreenView() {
+    if (fsOverlay) return;
+    const cur = lastState && lastState.current;
+    if (!cur) { toast('Nothing playing right now', 'error'); return; }
+
+    haptic('medium');
+    /* SAHI TIME: button press pe header hide */
+    tgFullscreen(true);
+
+    fsTitle = el('div', { class: 'mr-fs-title' });
+    fsMedia = el('div', { class: 'mr-fs-media' });
+
+    fsOverlay = el('div', { class: 'mr-fs-overlay' },
+      el('button', {
+        class: 'mr-fs-close', 'aria-label': 'Back to room',
+        onclick: (e) => { e.stopPropagation(); closeFullscreenView(); },
+      }, svgIcon(P_BACK)),
+      fsTitle,
+      fsMedia,
+      el('div', { class: 'mr-fs-hint', text: 'TAP ANYWHERE TO GO BACK TO THE ROOM' }));
+
+    refreshFsMedia();
+    if (!fsOverlay) return; /* safety */
+
+    /* tap ANYWHERE = wapas room (reference bot jaisa) */
+    fsOverlay.addEventListener('click', closeFullscreenView);
+    document.body.append(fsOverlay);
+  }
+
+  function closeFullscreenView() {
+    if (!fsOverlay) return;
+    haptic('light');
+    /* video wapas inline screen me — playback continue */
+    if (videoEl.parentNode && videoEl.parentNode !== screen) {
+      screen.insertBefore(videoEl, fsBtn);
+      const cur = lastState && lastState.current;
+      if (videoEl.src && cur && !cur.paused) videoEl.play().catch(() => {});
+    }
+    fsOverlay.remove();
+    fsOverlay = null;
+    fsMedia = null;
+    fsTitle = null;
+    tgFullscreen(false); /* header wapas */
+  }
+
+  /* song change / end hone pe overlay ka content update */
+  function refreshFsMedia() {
+    if (!fsOverlay) return;
+    const cur = lastState && lastState.current;
+    if (!cur) { closeFullscreenView(); return; }
+    fsTitle.textContent = cur.title || '';
+    fsMedia.querySelectorAll('.mr-fs-thumb').forEach((n) => n.remove());
+    if ((cur.mode || 'audio') === 'video') {
+      if (videoEl.parentNode !== fsMedia) fsMedia.append(videoEl);
+    } else {
+      if (videoEl.parentNode === fsMedia) screen.insertBefore(videoEl, fsBtn);
+      if (cur.thumbnail) {
+        fsMedia.append(el('img', {
+          class: 'mr-fs-thumb', src: cur.thumbnail, alt: '',
+          referrerpolicy: 'no-referrer' }));
+      }
+    }
+  }
 
   /* ================= SONG INFO + PROGRESS ================= */
   const songTitle = el('div', { class: 'mr-song-title', text: 'Nothing playing' });
@@ -170,7 +247,6 @@ export async function render(container, params) {
     class: 'mr-ctrl mr-ctrl-pause', 'aria-label': 'Pause',
     onclick: () => {
       if (actionBusy) return;
-      /* optimistic icon flip — server state aane pe authoritative set */
       const cur = lastState && lastState.current;
       const willPause = cur ? !cur.paused : false;
       setPauseIcon(!willPause);
@@ -267,11 +343,8 @@ export async function render(container, params) {
             onclick: () => navigate('/music') }, 'BACK TO LOBBY')));
       return;
     }
-    /* FIX (Problem 2): dusri app wala trick — room enter karte hi
-       Telegram ka "Miniapp" header HIDE (tg.requestFullscreen).
-       Leave pe doTeardown() wapas layega. Purane clients pe
-       tgFullscreen() khud check karke skip kar deta hai. */
-    tgFullscreen(true);
+    /* FIX: yahan tgFullscreen(true) NAHI — ab FS button press pe
+       hota hai (sahi timing) */
     connectWs();
     showUnlock();
   }
@@ -291,7 +364,6 @@ export async function render(container, params) {
             audioUnlocked = true;
             unlockOverlay.remove();
             unlockOverlay = null;
-            /* unlock ke baad guaranteed playback — playKey system */
             if (lastState && lastState.current) applyMedia(lastState.current);
           },
         }, 'JOIN LISTENING')));
@@ -321,6 +393,7 @@ export async function render(container, params) {
       playKey = null;
       stopAudio();
       stopVideo();
+      if (fsOverlay) closeFullscreenView(); /* song end — overlay band */
       songTitle.textContent = 'Nothing playing';
       pTime.textContent = '0:00';
       pDur.textContent = '0:00';
@@ -346,7 +419,8 @@ export async function render(container, params) {
         thumbEl.removeAttribute('src');
         screen.classList.remove('has-thumb');
       }
-      playKey = null; /* naya song -> playback chalu hona chahiye */
+      playKey = null;
+      refreshFsMedia(); /* fullscreen open hai to naya song dikhe */
     }
 
     if (audioUnlocked && !cur.paused) ensurePlayback(cur);
@@ -442,7 +516,7 @@ export async function render(container, params) {
     }
   }
 
-  /* ================= CHAT — ts dedupe (WS + polling dono) ================= */
+  /* ================= CHAT — ts dedupe ================= */
   function renderMsg(m) {
     if (m.lumine) return renderLumine(m);
     const mine = m.uid === myId;
@@ -463,7 +537,7 @@ export async function render(container, params) {
   function appendChatMsg(m, quiet) {
     if (!m) return;
     const t = tsOf(m);
-    if (t && t <= lastChatTs) return; /* duplicate skip */
+    if (t && t <= lastChatTs) return;
     if (t) lastChatTs = t;
     chatList.append(renderMsg(m));
     while (chatList.children.length > 120) chatList.firstChild.remove();
@@ -483,79 +557,6 @@ export async function render(container, params) {
     for (const m of messages) appendChatMsg(m, quiet);
     chatInitialized = true;
   }
-
-  /* ============================================================
-     FULLSCREEN — 3-TIER movie experience
-     TIER 1 (iOS + video): videoEl.webkitEnterFullscreen() — iOS ka
-       native player: AUTO-LANDSCAPE, puri screen, apne movie
-       controls (Done button se exit). Telegram iOS me orientation
-       lock possible nahi — ye hi ek tareeka hai movie feel ka.
-     TIER 2 (Android/desktop): element fullscreen + landscape lock.
-     TIER 3 (fallback): CSS .mr-fullscreen — movie layout.
-     CRITICAL FIX: `screen` local variable window.screen ko shadow
-     karta tha — isliye screen.orientation.lock() KABHI kaam nahi
-     karta tha (silent fail). Ab window.screen explicitly use hota hai.
-     ============================================================ */
-  async function toggleFullscreen() {
-    /* ---- EXIT ---- */
-    if (fullscreen) {
-      fullscreen = false;
-      root.classList.remove('mr-fullscreen');
-      setFsIcon(false);
-      try { const o = so(); if (o && o.unlock) o.unlock(); } catch (_) {}
-      try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (_) {}
-      return;
-    }
-
-    const cur = lastState && lastState.current;
-
-    /* ---- TIER 1: iOS native video player ---- */
-    const videoActive = screen.classList.contains('video-mode') && !!videoEl.src;
-    if (videoActive && typeof videoEl.webkitEnterFullscreen === 'function') {
-      try {
-        videoEl.webkitEnterFullscreen();
-        /* humara fullscreen state use NAHI hua — native player apna
-           Done button deta hai. Wapas aane par video inline chalti
-           rahegi (video-mode). Kuch reset nahi chahiye. */
-        return;
-      } catch (_) { /* fall through to CSS mode */ }
-    }
-
-    /* ---- TIER 2 + 3: CSS movie mode (+ native jab possible) ---- */
-    fullscreen = true;
-    setChatOpen(false);
-    root.classList.add('mr-fullscreen');
-    setFsIcon(true);
-    try {
-      if (root.requestFullscreen) await root.requestFullscreen();
-      /* lock FULLSCREEN ke baad — Chrome tabhi allow karta hai.
-      FIX: window.screen (local `screen` div NAHI!) */
-      try { const o = so(); if (o && o.lock) await o.lock('landscape'); } catch (_) {}
-    } catch (_) {
-      /* iOS/Telegram WebView: native element fullscreen nahi —
-         CSS-only mode, phir bhi movie layout milega */
-    }
-    if (cur && cur.mode === 'video' && !screen.classList.contains('video-mode')) {
-      startVideo();
-    }
-  }
-
-  const fsChangeHandler = () => {
-    if (!document.fullscreenElement && fullscreen) {
-      fullscreen = false;
-      root.classList.remove('mr-fullscreen');
-      setFsIcon(false);
-      try { const o = so(); if (o && o.unlock) o.unlock(); } catch (_) {}
-    }
-  };
-  document.addEventListener('fullscreenchange', fsChangeHandler);
-  onCleanup(() => document.removeEventListener('fullscreenchange', fsChangeHandler));
-
-  /* black area pe tap = fullscreen exit (video pe tap = resume) */
-  stage.addEventListener('click', (e) => {
-    if (!fullscreen) return;
-    if (e.target === screen) toggleFullscreen();
-  });
 
   /* ================= WS ================= */
   function wsUrl() {
@@ -607,7 +608,6 @@ export async function render(container, params) {
     };
     ws.onclose = () => {
       if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
-      /* page band hai to polling/reconnect band — zombie fix */
       if (viewGen !== gen || !lastState) return;
       startPolling();
       scheduleReconnect();
@@ -697,10 +697,16 @@ export async function render(container, params) {
   function doTeardown() {
     viewGen++;
     lastState = null;
-    /* FIX (Problem 2): room chhodte waqt Telegram ka header WAPAS —
-       tgFullscreen() khud check karta hai, agar already normal hai
-       to skip (koi side-effect nahi) */
-    tgFullscreen(false);
+    tgFullscreen(false); /* header wapas (agar FS open tha) */
+    if (fsOverlay) {
+      if (videoEl.parentNode && videoEl.parentNode !== screen) {
+        screen.insertBefore(videoEl, fsBtn);
+      }
+      fsOverlay.remove();
+      fsOverlay = null;
+      fsMedia = null;
+      fsTitle = null;
+    }
     if (ws) { try { ws.close(); } catch (_) {} ws = null; }
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -709,6 +715,7 @@ export async function render(container, params) {
     stopVideo();
     if (unlockOverlay) { unlockOverlay.remove(); unlockOverlay = null; }
     if (chatPanel && chatPanel.parentNode) chatPanel.classList.remove('open');
+    if (root.parentNode) root.remove();
   }
 
   onCleanup(doTeardown);
