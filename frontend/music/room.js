@@ -2,7 +2,7 @@ import { api } from '../js/api.js';
 import { store } from '../js/store.js';
 import { el, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
-import { haptic, isTelegram, initData, tgFullscreen } from '../js/tg.js';
+import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          syncServerTime, pauseLocal, nowMs, isPlaying } from './audio.js';
 import { miniPlayer } from './miniPlayer.js';
