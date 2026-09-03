@@ -358,6 +358,21 @@ export async function render(container, params) {
     document.body.append(unlockOverlay);
   }
 
+     /* BACKUP: iOS strict cases me lobby unlock fail ho sakta hai.
+     Room me user ka PEHLA TAP kahin bhi ho — turant unlock +
+     music start + overlay gayab. Dead-end kabhi nahi milega. */
+  const anyTapUnlock = () => {
+    if (audioUnlocked || viewGen !== gen) return;
+    unlockAudio().then((ok) => {
+      if (!ok || viewGen !== gen || audioUnlocked) return;
+      audioUnlocked = true;
+      if (unlockOverlay) { unlockOverlay.remove(); unlockOverlay = null; }
+      if (lastState && lastState.current) applyMedia(lastState.current);
+    });
+  };
+  document.addEventListener('pointerdown', anyTapUnlock, true);
+  onCleanup(() => document.removeEventListener('pointerdown', anyTapUnlock, true));      
+
   /* ================= STATE ================= */
   function applyState(room) {
     lastState = room;
