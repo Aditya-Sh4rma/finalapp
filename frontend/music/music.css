@@ -820,97 +820,101 @@
 }
 
 /* ============================================================
-   FULLSCREEN — movie-style
-   FIX: pehle flex:1 + aspect-ratio:auto se portrait me video
-   beech me chhoti atki rehti thi + blank screen.
+   FULLSCREEN VIDEO VIEW — body-level overlay (reference jaisa)
+   - Close button top-left + "tap anywhere" = wapas room
+   - tg fullscreen (header hide) button press pe hota hai
+   - Overlay document.body pe = TRUE viewport — 520px column
+     se bahar. Portrait: video width bhar. Rotate: POORI screen.
    ============================================================ */
 
-.mr-fullscreen .mr-header,
-.mr-fullscreen .mr-controls,
-.mr-fullscreen .mr-queue-wrap,
-.mr-fullscreen .mr-chat-fab,
-.mr-fullscreen .mr-chat-panel {
-  display: none;
-}
-
-.mr-fullscreen .mr-stage {
-  flex: 1;
-  position: relative;
-  padding: 0; gap: 0;
+.mr-fs-overlay {
+  position: fixed; inset: 0;
+  z-index: 200;
   background: #000;
+  display: flex; flex-direction: column;
+  animation: mr-fs-in .22s ease;
+}
+@keyframes mr-fs-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-/* video container poori screen — video khud center hoga */
-.mr-fullscreen .mr-screen2 {
+/* back/close button — top-left, hamesha visible */
+.mr-fs-close {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: 14px;
+  width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  border: none; border-radius: 50%;
+  background: rgba(255,255,255,.14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff;
+  cursor: pointer;
+  z-index: 6;
+  box-shadow: 0 4px 14px rgba(0,0,0,.45);
+}
+.mr-fs-close:active { transform: scale(.9); }
+.mr-fs-close svg { width: 20px; height: 20px; }
+
+/* song title — close button ke bagal me */
+.mr-fs-title {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: 68px; right: 18px;
+  height: 44px;
+  display: flex; align-items: center;
+  font-size: 13px; font-weight: 800;
+  color: rgba(255,255,255,.92);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* media area — pura viewport */
+.mr-fs-media {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+/* video — poori media area bhar de.
+   Portrait: width bhar (upar-neeche black bars me title/hint).
+   Landscape rotate: poori screen bhar jati hai. */
+.mr-fs-media .mr-video {
+  display: block;
   position: absolute;
   inset: 0;
   width: 100%; height: 100%;
-  aspect-ratio: auto;
-  border-radius: 0; border: none;
+  object-fit: contain;
   background: #000;
 }
 
-.mr-fullscreen .mr-video { object-fit: contain; }
+/* audio-mode: badi thumbnail */
+.mr-fs-thumb {
+  max-width: min(88%, 460px);
+  max-height: 60%;
+  border-radius: 20px;
+  box-shadow: 0 24px 70px rgba(0,0,0,.7);
+}
 
-/* song title — chhota overlay upar */
-.mr-fullscreen .mr-songinfo {
+/* hint — bottom me */
+.mr-fs-hint {
   position: absolute;
-  top: calc(8px + env(safe-area-inset-top, 0px));
-  left: 14px; right: 64px;
-  z-index: 9;
-  padding: 6px 10px;
-  border-radius: 12px;
-  background: rgba(0,0,0,.45);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  left: 0; right: 0;
+  text-align: center;
+  font-size: 10px; font-weight: 800; letter-spacing: 2px;
+  color: rgba(255,255,255,.6);
+  z-index: 5;
   pointer-events: none;
 }
-.mr-fullscreen .mr-song-title { font-size: 12px; text-align: left; color: #fff; }
-.mr-fullscreen .mr-p-progress { display: none; }
 
-/* exit button — top-right, hamesha visible */
-.mr-fullscreen .mr-fs-btn {
-  top: calc(12px + env(safe-area-inset-top, 0px));
-  bottom: auto; right: 12px;
-  width: 42px; height: 42px;
-  background: rgba(0,0,0,.55);
-  z-index: 10;
-}
-
-/* rotate hint — SIRF portrait fullscreen me (kyunki iOS/Telegram
-   me orientation lock support nahi hota, user khud ghumaega) */
-.mr-rotate-hint {
-  display: none;
-  position: absolute;
-  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
-  left: 50%; transform: translateX(-50%);
-  z-index: 10;
-  flex-direction: column;
-  align-items: center; gap: 6px;
-  padding: 10px 18px;
-  border-radius: 14px;
-  background: rgba(0,0,0,.55);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  color: #fff;
-  font-size: 10px; font-weight: 800; letter-spacing: 1.5px;
-  pointer-events: none;
-}
-.mr-rotate-hint svg {
-  width: 22px; height: 22px;
-  animation: mr-rotate-phone 2.4s ease-in-out infinite;
-}
-@keyframes mr-rotate-phone {
-  0%, 15% { transform: rotate(0deg); }
-  55%, 70% { transform: rotate(90deg); }
-  100% { transform: rotate(0deg); }
-}
-
-@media (orientation: portrait) {
-  .mr-fullscreen .mr-rotate-hint { display: flex; }
-}
-
-/* compact landscape — BINA fullscreen ke phone ghumane pe */
+/* compact landscape — inline room view (root ab body-level hai
+   to TRUE viewport pe apply hota hai, 520px column me nahi) */
 @media (orientation: landscape) and (max-height: 500px) {
   .mr-room-page .mr-header,
   .mr-room-page .mr-queue-wrap { display: none; }
