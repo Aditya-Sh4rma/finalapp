@@ -77,7 +77,7 @@ export async function render(container, params) {
   const header = el('div', { class: 'mr-header' },
     el('button', {
       class: 'mr-hdr-btn', 'aria-label': 'Back',
-      onclick: () => { haptic('light'); showExitDialog(); },
+      onclick: () => { haptic('light'); goBackFromRoom(); },
     }, svgIcon(P_BACK)),
     el('div', { class: 'mr-hdr-mid' },
       roomNameEl,
