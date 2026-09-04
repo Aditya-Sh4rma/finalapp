@@ -1,13 +1,7 @@
-/* ============================================================
-   MUSIC ROOM — Premium UI (lobby + room)
-   App design tokens: Crimson + Ivory (dark default / light)
-   ============================================================ */
-
 .mr-lobby-page, .mr-room-page {
   position: fixed; inset: 0;
   display: flex; flex-direction: column;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  /* app body ke same washes — seamless look */
   background:
     radial-gradient(1100px 480px at 50% -220px, var(--wash-a), transparent 62%),
     radial-gradient(900px 400px at 108% 32%, var(--wash-b), transparent 55%),
@@ -22,8 +16,6 @@
 }
 
 .mr-ic { display: inline-flex; line-height: 0; }
-
-/* ---------- header ---------- */
 
 .mr-header {
   display: flex; align-items: center; gap: 8px;
@@ -84,7 +76,6 @@
 .mr-online-dot {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--success);
-  box-shadow: 0 0 8px rgba(var(--success-rgb), .8);
 }
 .mr-online-num {
   font-size: 12px; font-weight: 800;
@@ -98,76 +89,38 @@
   gap: 10px; padding: 20px;
 }
 
-/* ============================================================
-   LOBBY — premium
-   ============================================================ */
-
 .mr-screen {
   flex: 1;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   display: flex; flex-direction: column;
-  gap: 16px;
-  /* bottom nav (Home/Lounge/Games/Market/Profile) ke liye space */
-  padding: 10px 18px calc(28px + var(--tabbar-h));
-}
-
-/* floating notes — crimson tinted */
-.mr-notes {
-  position: absolute; inset: 0;
-  overflow: hidden; pointer-events: none;
-  height: 340px;
-}
-.mr-notes span {
-  position: absolute; bottom: -30px;
-  font-size: 22px;
-  color: rgba(var(--accent-rgb), .3);
-  animation: mr-note-float 9s linear infinite;
-}
-@keyframes mr-note-float {
-  0% { transform: translateY(0) rotate(-8deg); opacity: 0; }
-  15% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translateY(-360px) rotate(12deg); opacity: 0; }
+  gap: 14px;
+  padding: 8px 16px calc(24px + var(--tabbar-h));
 }
 
 .mr-hero {
-  position: relative;
   display: flex; flex-direction: column;
-  align-items: center; gap: 12px;
-  padding-top: 26px;
+  align-items: center; gap: 14px;
+  padding-top: 30px;
 }
 
-/* vinyl disc — dark record dono themes me (real vinyl jaisa) */
 .mr-vinyl {
   position: relative;
-  width: 168px; height: 168px;
+  width: 150px; height: 150px;
   display: grid; place-items: center;
-}
-.mr-vinyl-ring {
-  position: absolute; border-radius: 50%;
-  border: 1px solid rgba(var(--accent-rgb), .18);
-  animation: mr-ring-pulse 3s ease-in-out infinite;
-}
-.mr-vinyl-ring.r1 { inset: 0; }
-.mr-vinyl-ring.r2 { inset: 14px; animation-delay: 1.5s; }
-@keyframes mr-ring-pulse {
-  0%, 100% { border-color: rgba(var(--accent-rgb), .12); transform: scale(1); }
-  50% { border-color: rgba(var(--accent-rgb), .38); transform: scale(1.03); }
 }
 
 .mr-vinyl-disc {
   position: relative;
-  width: 132px; height: 132px;
+  width: 118px; height: 118px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #2A2731, #191721 55%, #121016);
   box-shadow:
-    0 18px 44px rgba(0,0,0,.5),
-    0 0 0 1px rgba(255,255,255,.06),
-    0 0 60px var(--glow-accent);
+    0 14px 36px rgba(0,0,0,.35),
+    0 0 0 1px rgba(255,255,255,.06);
   display: grid; place-items: center;
-  animation: mr-spin 9s linear infinite;
+  animation: mr-spin 14s linear infinite;
 }
 @keyframes mr-spin { to { transform: rotate(360deg); } }
 
@@ -184,66 +137,45 @@
 .mr-vinyl-grooves i:nth-child(3) { inset: 24px; }
 .mr-vinyl-grooves i:nth-child(4) { inset: 36px; }
 
-/* hub — crimson sphere */
 .mr-vinyl-hub {
-  width: 54px; height: 54px;
+  width: 48px; height: 48px;
   border-radius: 50%;
   background: radial-gradient(circle at 32% 28%, #FF9FB3, var(--accent) 55%, var(--accent-hover));
-  box-shadow: 0 0 22px var(--glow-accent), inset 0 -3px 8px rgba(0,0,0,.35);
+  box-shadow: inset 0 -3px 8px rgba(0,0,0,.35);
   display: grid; place-items: center;
   z-index: 2;
 }
 .mr-vinyl-note {
-  font-size: 22px;
+  font-size: 20px;
   color: var(--on-accent);
-  text-shadow: 0 2px 6px rgba(0,0,0,.4);
 }
 
-.mr-vinyl-tonearm {
-  position: absolute;
-  top: 6px; right: 4px;
-  width: 54px; height: 54px;
-  border-top: 3px solid rgba(255,255,255,.25);
-  border-right: 3px solid rgba(255,255,255,.25);
-  border-top-right-radius: 10px;
-  transform: rotate(18deg);
-  pointer-events: none;
-}
-
-/* title — text → crimson → gold gradient */
 .mr-hero-title {
-  font-size: 34px; font-weight: 800; letter-spacing: 6px;
-  background: linear-gradient(120deg, var(--text) 15%, var(--accent) 55%, var(--gold) 90%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-size: 30px; font-weight: 800; letter-spacing: 5px;
+  color: var(--text);
   text-align: center;
 }
 
 .mr-hero-sub {
-  font-size: 12px; font-weight: 700; letter-spacing: 2.5px;
+  font-size: 11px; font-weight: 700; letter-spacing: 2.5px;
   color: var(--text-muted);
 }
 
-/* stats pills */
 .mr-stats {
-  display: flex; gap: 10px;
-  padding: 5px;
+  display: flex; gap: 8px;
+  padding-top: 2px;
 }
 .mr-stat {
   display: flex; align-items: center; gap: 7px;
-  padding: 8px 16px;
-  border-radius: 13px;
+  padding: 8px 14px;
+  border-radius: 12px;
   background: var(--card);
   border: 1px solid var(--border);
 }
 .mr-live-dot {
-  width: 7px; height: 7px; border-radius: 50%;
+  width: 6px; height: 6px; border-radius: 50%;
   background: var(--success);
-  box-shadow: 0 0 8px rgba(var(--success-rgb), .8);
-  animation: mr-blink 1.6s ease-in-out infinite;
 }
-@keyframes mr-blink { 50% { opacity: .35; } }
 .mr-stat-label {
   font-size: 10px; font-weight: 800; letter-spacing: 1.5px;
   color: var(--text-muted);
@@ -254,10 +186,65 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* create button — app gradient */
+.mr-resume-wrap { display: flex; }
+
+.mr-resume-card {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%;
+  padding: 14px 14px 14px 16px;
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid rgba(var(--accent-rgb), .35);
+}
+
+.mr-resume-info {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.mr-resume-title {
+  font-size: 14px; font-weight: 800;
+  color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mr-resume-meta {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 700;
+  color: var(--text-muted);
+}
+.mr-resume-code {
+  color: var(--accent);
+  letter-spacing: 1.5px;
+  font-weight: 800;
+}
+.mr-resume-sep { opacity: .4; }
+.mr-resume-host {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  color: var(--gold);
+  font-size: 8px; font-weight: 800; letter-spacing: 1px;
+}
+.mr-resume-now {
+  font-size: 11px; font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mr-resume-btn {
+  flex-shrink: 0;
+  padding: 12px 22px;
+  border: none; border-radius: 12px;
+  background: var(--gradient);
+  color: var(--on-accent);
+  font-family: Manrope, sans-serif;
+  font-size: 13px; font-weight: 800; letter-spacing: 1.5px;
+  cursor: pointer;
+}
+.mr-resume-btn:active { transform: scale(.96); }
+
 .mr-create-btn {
   display: flex; align-items: center; justify-content: center; gap: 8px;
-  width: 100%; padding: 17px;
+  width: 100%; padding: 16px;
   border: none; border-radius: var(--radius);
   background: var(--gradient);
   color: var(--on-accent);
@@ -265,14 +252,12 @@
   font-size: 15px; font-weight: 800; letter-spacing: 2.5px;
   cursor: pointer;
   transition: transform .12s ease;
-  box-shadow: 0 10px 30px var(--glow-accent), inset 0 1px 0 rgba(255,255,255,.18);
-  text-shadow: 0 1px 2px rgba(0,0,0,.25);
+  box-shadow: 0 8px 24px rgba(0,0,0,.18);
 }
 .mr-create-btn:active { transform: scale(.98); }
 .mr-create-btn.busy { opacity: .7; pointer-events: none; }
 .mr-create-btn svg { width: 18px; height: 18px; }
 
-/* join card */
 .mr-join-card {
   padding: 8px;
   border-radius: var(--radius);
@@ -286,9 +271,10 @@
 
 .mr-join-input {
   flex: 1;
+  min-width: 0;
   padding: 14px 16px;
   border: 1px solid var(--border-strong);
-  border-radius: 13px;
+  border-radius: 12px;
   background: var(--input-bg);
   color: var(--text);
   font-size: 18px; font-weight: 800; letter-spacing: 4px;
@@ -303,9 +289,9 @@
 }
 
 .mr-join-btn {
-  padding: 14px 26px;
+  padding: 14px 24px;
   border: 1px solid rgba(var(--accent-rgb), .35);
-  border-radius: 13px;
+  border-radius: 12px;
   background: var(--accent-soft);
   color: var(--accent);
   font-family: Manrope, sans-serif;
@@ -315,7 +301,6 @@
 .mr-join-btn:active { transform: scale(.97); }
 .mr-join-btn.busy { opacity: .7; pointer-events: none; }
 
-/* guide */
 .mr-guide {
   display: flex; flex-direction: column; gap: 9px;
   padding: 16px;
@@ -354,8 +339,6 @@
   border-top: 1px solid var(--border);
 }
 
-/* ---------- name dialog (lobby create) ---------- */
-
 .mr-name-overlay {
   position: fixed; inset: 0;
   z-index: 130;
@@ -366,44 +349,27 @@
 }
 
 .mr-name-card {
-  width: 100%; max-width: 330px;
-  display: flex; flex-direction: column; gap: 12px;
-  padding: 26px 24px;
-  border-radius: 22px;
+  width: 100%; max-width: 320px;
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 24px 20px;
+  border-radius: 20px;
   background: var(--elevated);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
-  animation: mr-card-in .3s cubic-bezier(.2,.9,.3,1);
-  text-align: center;
+  animation: mr-card-in .25s ease-out;
 }
-
-.mr-name-glow {
-  width: 54px; height: 54px;
-  margin: 0 auto;
-  display: grid; place-items: center;
-  border-radius: 16px;
-  background: var(--accent-soft);
-  border: 1px solid rgba(var(--accent-rgb), .3);
-  color: var(--accent);
-}
-.mr-name-glow svg { width: 24px; height: 24px; }
 
 .mr-name-title {
-  font-size: 17px; font-weight: 800;
+  font-size: 16px; font-weight: 800;
   color: var(--text);
-}
-
-.mr-name-sub {
-  font-size: 12px; font-weight: 600;
-  color: var(--text-muted);
-  margin-top: -6px;
+  text-align: center;
 }
 
 .mr-name-input {
   width: 100%;
   padding: 13px 16px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: 12px;
   background: var(--input-bg);
   color: var(--text);
   font-size: 15px; font-weight: 700;
@@ -416,14 +382,42 @@
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.mr-name-btns {
+.mr-name-btns, .mr-dialog-btns {
   display: flex; gap: 8px;
   margin-top: 4px;
 }
 
-/* ============================================================
-   ROOM — Media Screen
-   ============================================================ */
+.mr-name-btn, .mr-dialog-btn {
+  flex: 1;
+  padding: 13px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--chip-bg);
+  color: var(--text);
+  font-family: Manrope, sans-serif;
+  font-size: 13px; font-weight: 800; letter-spacing: 1.5px;
+  cursor: pointer;
+  transition: transform .12s ease;
+}
+.mr-name-btn:active, .mr-dialog-btn:active { transform: scale(.97); }
+
+.mr-name-btn-primary, .mr-dialog-btn-primary {
+  border: none;
+  background: var(--gradient);
+  color: var(--on-accent);
+}
+
+.mr-dialog-btn-danger {
+  border: 1px solid rgba(var(--danger-rgb), .4);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.mr-dialog-btn-cancel {
+  border: 1px solid var(--border-strong);
+  background: var(--chip-bg);
+  color: var(--text);
+}
 
 .mr-stage {
   flex: 1;
@@ -479,17 +473,13 @@
 .mr-fs-btn:active { transform: scale(.92); }
 .mr-fs-btn svg { width: 16px; height: 16px; }
 
-/* ============================================================
-   ROOM — Song Info + Controls
-   ============================================================ */
-
 .mr-songinfo {
   flex-shrink: 0;
   display: flex; flex-direction: column; gap: 6px;
 }
 
 .mr-song-title {
-  font-size: 15px; font-weight: 800;
+  font-size: 16px; font-weight: 800;
   color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   text-align: center;
@@ -540,14 +530,13 @@
 .mr-ctrl:active { transform: scale(.92); }
 .mr-ctrl svg { width: 22px; height: 22px; }
 
-/* pause — main CTA, app gradient */
 .mr-ctrl-pause {
   width: 64px; height: 64px;
   border-radius: 20px;
   background: var(--gradient);
   border: none;
   color: var(--on-accent);
-  box-shadow: 0 8px 24px var(--glow-accent);
+  box-shadow: 0 6px 18px rgba(0,0,0,.18);
 }
 .mr-ctrl-pause svg { width: 26px; height: 26px; }
 
@@ -555,10 +544,6 @@
   color: var(--danger);
   border-color: rgba(var(--danger-rgb), .3);
 }
-
-/* ============================================================
-   ROOM — QUEUE (vertical numbered list, clearly visible)
-   ============================================================ */
 
 .mr-queue-wrap {
   flex: 1;
@@ -612,7 +597,7 @@
   flex-shrink: 0;
   width: 26px; height: 26px;
   display: flex; align-items: center; justify-content: center;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--accent-soft);
   border: 1px solid rgba(var(--accent-rgb), .25);
   font-size: 12px; font-weight: 800;
@@ -643,7 +628,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* empty state — saaf saaf visible */
 .mr-queue-empty {
   flex: 1;
   min-height: 64px;
@@ -666,15 +650,10 @@
   opacity: .75;
 }
 
-/* ============================================================
-   ROOM — CHAT: RIGHT-SIDE DRAWER
-   ============================================================ */
-
 .mr-chat-panel {
   position: fixed;
   top: 0; right: 0; bottom: 0;
   width: min(82%, 350px);
-  height: 100dvh;
   z-index: 120;
   display: flex; flex-direction: column;
   background: var(--bg);
@@ -717,7 +696,7 @@
   overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 8px;
   padding: 10px 12px;
-  min-height: 0;   /* flex scroll fix */
+  min-height: 0;
 }
 
 .mr-msg {
@@ -747,7 +726,6 @@
   word-break: break-word;
 }
 
-/* Lumine — bot announcements */
 .mr-lumine {
   display: flex; flex-direction: column; gap: 4px;
   align-self: stretch;
@@ -779,10 +757,7 @@
 .mr-l-skip .mr-lumine-badge { color: var(--gold); border-color: var(--gold-border); background: var(--gold-soft); }
 .mr-l-pause .mr-lumine-badge { color: var(--gold); border-color: var(--gold-border); background: var(--gold-soft); }
 .mr-l-end .mr-lumine-badge { color: var(--danger); border-color: rgba(var(--danger-rgb), .3); background: var(--danger-soft); }
-.mr-l-searching .mr-lumine-line {
-  opacity: .8;
-  font-style: italic;
-}
+.mr-l-searching .mr-lumine-line { opacity: .8; font-style: italic; }
 .mr-l-system { opacity: .85; }
 
 .mr-composer {
@@ -799,7 +774,7 @@
   border-radius: 22px;
   background: var(--input-bg);
   color: var(--text);
-  font-size: 16px; /* iOS auto-zoom prevent */
+  font-size: 16px;
   font-family: Manrope, sans-serif;
   outline: none;
 }
@@ -815,12 +790,10 @@
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 6px 18px var(--glow-accent);
 }
 .mr-chat-send:active { transform: scale(.92); }
 .mr-chat-send svg { width: 19px; height: 19px; }
 
-/* chat box ke END me arrow — close bar */
 .mr-chat-endbar {
   flex-shrink: 0;
   height: 46px;
@@ -836,8 +809,6 @@
 .mr-chat-endbar:active { transform: scale(.98); }
 .mr-chat-endbar svg { width: 16px; height: 16px; transform: rotate(180deg); }
 
-/* ---------- chat FAB ---------- */
-
 .mr-chat-fab {
   position: fixed;
   right: 16px; bottom: calc(20px + env(safe-area-inset-bottom, 0px));
@@ -848,7 +819,7 @@
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   z-index: 110;
-  box-shadow: 0 10px 28px var(--glow-accent);
+  box-shadow: 0 8px 22px rgba(0,0,0,.22);
 }
 .mr-chat-fab:active { transform: scale(.92); }
 .mr-chat-fab svg { width: 22px; height: 22px; }
@@ -864,14 +835,6 @@
   font-size: 10px; font-weight: 800;
 }
 
-/* ============================================================
-   FULLSCREEN VIDEO VIEW — body-level overlay (reference jaisa)
-   - Close button top-left + "tap anywhere" = wapas room
-   - tg fullscreen (header hide) button press pe hota hai
-   - Overlay document.body pe = TRUE viewport — 520px column
-     se bahar. Portrait: video width bhar. Rotate: POORI screen.
-   ============================================================ */
-
 .mr-fs-overlay {
   position: fixed; inset: 0;
   z-index: 200;
@@ -884,7 +847,6 @@
   to { opacity: 1; }
 }
 
-/* back/close button — top-left, hamesha visible */
 .mr-fs-close {
   position: absolute;
   top: calc(14px + env(safe-area-inset-top, 0px));
@@ -898,12 +860,10 @@
   color: #fff;
   cursor: pointer;
   z-index: 6;
-  box-shadow: 0 4px 14px rgba(0,0,0,.45);
 }
 .mr-fs-close:active { transform: scale(.9); }
 .mr-fs-close svg { width: 20px; height: 20px; }
 
-/* song title — close button ke bagal me */
 .mr-fs-title {
   position: absolute;
   top: calc(14px + env(safe-area-inset-top, 0px));
@@ -917,7 +877,6 @@
   pointer-events: none;
 }
 
-/* media area — pura viewport */
 .mr-fs-media {
   flex: 1;
   min-height: 0;
@@ -926,9 +885,6 @@
   place-items: center;
 }
 
-/* video — poori media area bhar de.
-   Portrait: width bhar (upar-neeche black bars me title/hint).
-   Landscape rotate: poori screen bhar jati hai. */
 .mr-fs-media .mr-video {
   display: block;
   position: absolute;
@@ -938,15 +894,12 @@
   background: #000;
 }
 
-/* audio-mode: badi thumbnail */
 .mr-fs-thumb {
   max-width: min(88%, 460px);
   max-height: 60%;
   border-radius: 20px;
-  box-shadow: 0 24px 70px rgba(0,0,0,.7);
 }
 
-/* hint — bottom me */
 .mr-fs-hint {
   position: absolute;
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
@@ -958,8 +911,6 @@
   pointer-events: none;
 }
 
-/* compact landscape — inline room view (root ab body-level hai
-   to TRUE viewport pe apply hota hai, 520px column me nahi) */
 @media (orientation: landscape) and (max-height: 500px) {
   .mr-room-page .mr-header,
   .mr-room-page .mr-queue-wrap { display: none; }
@@ -978,52 +929,6 @@
   .mr-chat-fab { width: 44px; height: 44px; bottom: 12px; right: 12px; }
 }
 
-/* ============================================================
-   OVERLAYS
-   ============================================================ */
-
-.mr-unlock-overlay {
-  position: fixed; inset: 0;
-  z-index: 130;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--overlay);
-  backdrop-filter: blur(8px);
-  padding: 24px;
-}
-
-.mr-unlock-card {
-  width: 100%; max-width: 300px;
-  display: flex; flex-direction: column;
-  align-items: center; gap: 12px;
-  padding: 30px 24px;
-  border-radius: 24px;
-  background: var(--elevated);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
-  animation: mr-card-in .35s cubic-bezier(.2,.9,.3,1);
-}
-
-.mr-unlock-icon {
-  color: var(--accent);
-}
-.mr-unlock-icon svg { width: 44px; height: 44px; animation: mr-pulse 2s infinite; }
-
-@keyframes mr-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.08); }
-}
-
-.mr-unlock-title {
-  font-size: 20px; font-weight: 800; letter-spacing: 1px;
-  color: var(--text);
-}
-
-.mr-unlock-sub {
-  font-size: 12px; font-weight: 600;
-  color: var(--text-muted);
-  text-align: center;
-}
-
 .mr-exit-overlay {
   position: fixed; inset: 0;
   z-index: 130;
@@ -1035,17 +940,17 @@
 
 .mr-exit-card {
   width: 100%; max-width: 300px;
-  display: flex; flex-direction: column; gap: 12px;
-  padding: 24px 20px;
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 22px 18px;
   border-radius: 20px;
   background: var(--elevated);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
-  animation: mr-card-in .3s ease-out;
+  animation: mr-card-in .25s ease-out;
 }
 
 .mr-exit-title {
-  font-size: 17px; font-weight: 800;
+  font-size: 16px; font-weight: 800;
   color: var(--text);
   text-align: center;
 }
@@ -1056,18 +961,10 @@
   text-align: center;
 }
 
-.mr-exit-btns {
-  display: flex; gap: 8px;
-}
-
 @keyframes mr-card-in {
-  0% { transform: translateY(24px) scale(.95); opacity: 0; }
-  100% { transform: translateY(0) scale(1); opacity: 1; }
+  0% { transform: translateY(14px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
 }
-
-/* ============================================================
-   MINI PLAYER BUBBLE — floating (audio, room se bahar)
-   ============================================================ */
 
 .mr-bubble {
   position: fixed;
@@ -1090,11 +987,10 @@
   overflow: hidden;
   background: var(--surface-2);
   border: 2px solid rgba(var(--accent-rgb), .55);
-  box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 18px var(--glow-accent);
+  box-shadow: 0 6px 18px rgba(0,0,0,.35);
   cursor: pointer;
 }
 
-/* blurred thumbnail background */
 .mr-bub-thumb {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
@@ -1110,15 +1006,12 @@
   color: #fff;
   text-shadow: 0 2px 8px rgba(0,0,0,.8);
   pointer-events: none;
-  animation: mr-bub-pulse 2.4s ease-in-out infinite;
 }
-@keyframes mr-bub-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
 
-/* expanded panel — bubble ke side me */
 .mr-bub-panel {
   position: absolute;
   top: 50%; transform: translateY(-50%);
-  right: calc(100% + 12px);           /* default: bubble ke LEFT me */
+  right: calc(100% + 12px);
   display: none;
   align-items: center; gap: 8px;
   padding: 7px 10px;
@@ -1139,7 +1032,6 @@
   background: var(--gradient);
   color: var(--on-accent);
   cursor: pointer;
-  box-shadow: 0 4px 12px var(--glow-accent);
 }
 .mr-bub-btn:active { transform: scale(.9); }
 .mr-bub-btn svg { width: 17px; height: 17px; }
@@ -1163,22 +1055,3 @@
 }
 .mr-bub-room:active { transform: scale(.9); }
 .mr-bub-room svg { width: 15px; height: 15px; }
-
-/* ============================================================
-   LIGHT THEME — NOTE:
-   Poora [data-theme="light"] section DELETE ho gaya!
-   Sab colors ab app ke tokens (var(--accent), var(--bg) etc.)
-   use karte hain jo dono themes me automatically sahi values
-   dete hain. Vinyl disc jaan-boojh kar dark rakha hai —
-   real vinyl record jaisa, ivory theme pe premium contrast
-   deta hai. Agar light me vinyl bhi halka chahiye ho to
-   niche wali block un-comment karo:
-   ============================================================ */
-
-/*
-[data-theme="light"] .mr-vinyl-disc {
-  background: radial-gradient(circle at 35% 30%, #E8DFC9, #D9CDB0 55%, #CFC2A0);
-}
-[data-theme="light"] .mr-vinyl-grooves i { border-color: rgba(90,70,45,.12); }
-[data-theme="light"] .mr-vinyl-tonearm { border-color: rgba(90,70,45,.3); }
-*/
