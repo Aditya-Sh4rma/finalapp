@@ -15,24 +15,7 @@ IDLE_TTL = settings.MUSIC_ROOM_IDLE_TTL
 CHAT_MAX = 200
 LUMINE_ID = 0
 LUMINE_NAME = "Lumine Music"
-
-# ============================================================
-# P3 FIX 🔴 — SOFT LEAVE / GRACE PERIOD
-# ============================================================
-# PEHLE: reload karne par pagehide → sendBeacon leave → member
-# INSTANTLY remove → agar last member host tha to pura room
-# DESTROY → "room apne aap band ho jata hai" (P3).
-#
-# AB: beacon soft=1 ke saath aata hai (mini-player.js fix) →
-# member ko GRACE state me daalo (turant remove NAHI) — 45s ki
-# reconnect window. Reload karke wapas aa gaya → WS/room-state
-# request par grace TURANT revoke ho jata hai → user continue.
-# Wapas nahi aaya → sweeper 45s baad asli leave process karega.
-#
-# Net result: reload pe room ZINDA rehta hai, aur wapas aane par
-# memberlist me bhi gap nahi dikhna. Sirf sachi band hone par hi
-# room close hota hai.
-GRACE_TTL = 45.0          # seconds — soft-leave grace window
+GRACE_TTL = 45.0
 
 ROOMS: dict[str, dict] = {}
 CONNS: dict[str, dict[int, set]] = {}
@@ -45,9 +28,6 @@ class RoomError(ApiError):
 
 
 def _spawn(coro) -> asyncio.Task:
-    """Background task — fire & forget, exceptions log hongi.
-    FIX: get_event_loop().create_task() deprecated hai —
-    asyncio.create_task() sahi hai (loop running hai hi)."""
     task = asyncio.create_task(coro)
     _bg_tasks.add(task)
     task.add_done_callback(_bg_tasks.discard)
@@ -80,10 +60,15 @@ def _new_room(rid: str, host: dict, name: str | None) -> dict:
         "created_at": utcnow(),
         "last_activity": utcnow(),
         "_gen": 0,
-        # FIX: commands.py ka FIFO flag yahan initialize — .get() se
-        # bhi chalega, par explicit clean hai
         "_pending_play": False,
     }
+
+
+def find_room_of(user_id: int) -> dict | None:
+    for r in ROOMS.values():
+        if user_id in r["members"] or r["host_id"] == user_id:
+            return r
+    return None
 
 
 def get(room_id: str) -> dict:
@@ -146,14 +131,8 @@ async def leave(room: dict, user_id: int) -> bool:
 
 
 async def soft_leave(room: dict, user_id: int) -> bool:
-    """P3: pagehide/reload se aaya leave — member turant remove
-    NAHI. Grace mark lagao; 45s me wapas aa gaya to revoke.
-    Return: True agar room instantly destroy hua (last member)."""
     if user_id not in room["members"]:
         return False
-    # Agar user WS par abhi bhi connected hai (beacon fire hua par
-    # connection zinda — misfire/background-switch case), grace ki
-    # bhi zaroorat nahi — kuch mat karo.
     socks = CONNS.get(room["id"], {}).get(user_id)
     if socks:
         return False
@@ -165,8 +144,6 @@ async def soft_leave(room: dict, user_id: int) -> bool:
 
 
 async def _leave(room: dict, user_id: int, soft: bool = False) -> bool:
-    """Asli remove. leave() = instant (explicit LEAVE button).
-    soft grace-expire sweeper se yahi call hota hai."""
     if user_id not in room["members"]:
         return False
     m = room["members"][user_id]
@@ -202,11 +179,8 @@ async def chat_message(room: dict, user: dict, text: str) -> dict | None:
     room["chat"].append(msg)
     room["last_activity"] = utcnow()
 
-    # chat event aur state broadcast alag — "t" overwrite bug fix
     broadcast_event(room, {"t": "chat", "msg": msg})
 
-    # commands BACKGROUND me — POST turant return (timeout→
-    # resend→duplicate bug fix)
     if text.startswith("/"):
         _spawn(commands.handle(room, user, text))
 
@@ -214,7 +188,6 @@ async def chat_message(room: dict, user: dict, text: str) -> dict | None:
 
 
 def run_action(room: dict, user: dict, action: str, query: str = "") -> None:
-    """Room screen ke BUTTONS (skip/pause/end). Background execution."""
     from backend.app.music import commands
     _spawn(commands.handle_action(room, user, action, query))
 
@@ -234,9 +207,6 @@ def lumine_msg(room: dict, mtype: str, text: str, data: dict | None = None):
 
 
 def broadcast(room: dict) -> None:
-    """Pure state broadcast — sirf t:state jaata hai.
-    FIX (Race C helper): grace-marked members serialize me HI
-    dikhenge normal (frontend ko internal flag nahi dikhta)."""
     for uid, socks in list(CONNS.get(room["id"], {}).items()):
         if not socks or uid not in room["members"]:
             continue
@@ -245,19 +215,22 @@ def broadcast(room: dict) -> None:
             try:
                 q.put_nowait(payload)
             except asyncio.QueueFull:
-                # FIX: drop + disconnect signal — pehle silent drop
-                # se stale client forever jam jata tha. Ab queue full
-                # = client slow/dead → hata do → reconnect hoga.
                 logger.warning("queue full uid=%s room=%s — dropping client",
                                uid, room["id"])
-                q.put_nowait({"t": "error", "code": "STALE",
-                              "detail": "Reconnecting"})
+                try:
+                    q.get_nowait()
+                except Exception:
+                    pass
+                try:
+                    q.put_nowait({"t": "error", "code": "STALE",
+                                  "detail": "Reconnecting"})
+                except Exception:
+                    pass
             except Exception:
                 pass
 
 
 def broadcast_event(room: dict, event: dict) -> None:
-    """Sirf event (chat etc.) broadcast — state ko chhua nahi jaata."""
     for uid, socks in list(CONNS.get(room["id"], {}).items()):
         if not socks or uid not in room["members"]:
             continue
@@ -269,8 +242,6 @@ def broadcast_event(room: dict, event: dict) -> None:
 
 
 def _revoke_grace(room: dict, user_id: int) -> None:
-    """User wapas aa gaya (WS register / state request / chat) —
-    soft-leave mark hata do. Chupke se, koi message nahi."""
     m = room["members"].get(user_id)
     if m is not None:
         m.pop("leaving_at", None)
@@ -280,13 +251,12 @@ async def register_ws(room_id: str, user_id: int) -> tuple[dict, asyncio.Queue]:
     room = get(room_id)
     if user_id not in room["members"]:
         raise RoomError(403, "NOT_IN_ROOM", "You are not in this room")
-    # P3 FIX: wapas aaya — grace revoke, instant continue
     _revoke_grace(room, user_id)
     q: asyncio.Queue = asyncio.Queue(maxsize=64)
     CONNS.setdefault(room_id, {}).setdefault(user_id, set()).add(q)
     room["members"][user_id]["connected"] = True
     room["members"][user_id]["last_seen"] = utcnow()
-    room["last_activity"] = utcnow()   # FIX: join bhi activity hai
+    room["last_activity"] = utcnow()
     return room, q
 
 
@@ -300,9 +270,6 @@ def unregister_ws(room_id: str, user_id: int, q) -> None:
     if not socks:
         room["members"][user_id]["connected"] = False
         room["members"][user_id]["last_seen"] = utcnow()
-        # FIX: disconnect broadcast ab sirf tab jab koi ACTIVE song
-        # ho — Race C trigger point tha (transition gap me
-        # current=None broadcast). Player pe depend karke skip.
         broadcast(room)
 
 
@@ -311,12 +278,6 @@ def touch_seen(room_id: str, user_id: int) -> None:
     if room and user_id in room["members"]:
         room["members"][user_id]["last_seen"] = utcnow()
         room["members"][user_id]["connected"] = True
-        # FIX 🔴: ping bhi ROOM activity hai — pehle sirf member ka
-        # last_seen update hota tha. Passive listeners (sirf sun rahe,
-        # koi chat nahi) lambi song/pause ke dauran sweeper se room
-        # DESTROY ho jate the ("room randomly closes"). Ab halka
-        # update: room activity ko bhi touch karo (har 60s — sweeper
-        # 60s me ek baar check karta hai, bas utna kaafi hai).
         now = utcnow()
         if (now - room["last_activity"]).total_seconds() > 60:
             room["last_activity"] = now
@@ -325,11 +286,8 @@ def touch_seen(room_id: str, user_id: int) -> None:
 def serialize(room: dict, viewer_id: int) -> dict:
     from backend.app.music import player
 
-    now = utcnow()
     members_out = []
     for uid, m in room["members"].items():
-        # grace-marked member normal hi dikhega (45s window) —
-        # memberlist me flicker nahi
         members_out.append({
             "id": uid,
             "name": m["name"],
@@ -399,17 +357,15 @@ async def _sweep_loop():
             for room in list(ROOMS.values()):
                 rid = room["id"]
 
-                # ---------- P3: soft-leave grace expire ----------
                 expired = [
                     uid for uid, m in room["members"].items()
                     if m.get("leaving_at")
                     and (now - m["leaving_at"]).total_seconds() > GRACE_TTL
                 ]
                 for uid in expired:
-                    # reconnect nahi hua — asli leave process karo
                     await _leave(room, uid, soft=True)
 
-                if rooms_closed := (ROOMS.get(rid) is None):
+                if ROOMS.get(rid) is None:
                     continue
 
                 if not room["members"]:
@@ -436,12 +392,8 @@ def destroy(room_id: str) -> None:
         room["members"].clear()
         room["queue"].clear()
         room["chat"].clear()
-        # FIX: player ka internal state bhi clean (watcher +
-        # preload locks leak fix)
         from backend.app.music import player
         player.cleanup_room(room_id)
-    # connected clients ko notify — warna frozen screen pe atke
-    # rehte the.
     if conns:
         for uid, socks in conns.items():
             for q in list(socks):
