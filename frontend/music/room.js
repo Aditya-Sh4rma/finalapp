@@ -4,7 +4,7 @@ import { el, toast } from '../js/ui.js';
 import { navigate, onCleanup } from '../js/router.js';
 import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
-         switchToNext, isNextPreloaded, resumeLocal, onAudioError, getAudioDebug,
+         switchToNext, isNextPreloaded, resumeLocal, onAudioError,
          syncServerTime, pauseLocal, nowMs, isPlaying, isUnlocked } from './audio.js';
 import { miniPlayer } from './miniPlayer.js';
 
@@ -39,8 +39,6 @@ export async function render(container, params) {
 
   initAudio();
 
-  /* ★ PATCH 3 (naya): audio stream error ko VISIBLE karo —
-     silence ab kabhi silent nahi rahega */
   onAudioError(() => {
     if (viewGen === gen) toast('Song failed to load — try /skip', 'error');
   });
@@ -73,7 +71,6 @@ export async function render(container, params) {
   let tornDown = false;
   let lastPausedState = null;
 
-  /* ================= HEADER ================= */
   const roomNameEl = el('span', { class: 'mr-roomname', text: 'Music Room' });
   const codeVal = el('span', { class: 'mr-code-val', text: '—' });
   const listenersEl = el('span', { class: 'mr-online-num', text: '0' });
@@ -99,7 +96,6 @@ export async function render(container, params) {
       el('div', { class: 'mr-online-dot' }),
       listenersEl));
 
-  /* ================= MEDIA SCREEN ================= */
   const thumbEl = el('img', { class: 'mr-thumb', alt: '', loading: 'lazy',
     referrerpolicy: 'no-referrer' });
   const videoEl = el('video', { class: 'mr-video', playsinline: true, preload: 'auto' });
@@ -211,7 +207,6 @@ export async function render(container, params) {
     }
   }
 
-  /* ================= SONG INFO + PROGRESS ================= */
   const songTitle = el('div', { class: 'mr-song-title', text: 'Nothing playing' });
   const pTime = el('span', { class: 'mr-p-time', text: '0:00' });
   const pDur = el('span', { class: 'mr-p-dur', text: '0:00' });
@@ -228,7 +223,6 @@ export async function render(container, params) {
     requestAnimationFrame(() => { pBarFill.style.transition = ''; });
   }
 
-  /* ================= CONTROLS ================= */
   const skipB = el('button', {
     class: 'mr-ctrl', 'aria-label': 'Skip',
     onclick: () => sendAction('skip'),
@@ -257,7 +251,6 @@ export async function render(container, params) {
 
   const controls = el('div', { class: 'mr-controls' }, skipB, pauseB, endB);
 
-  /* ================= QUEUE ================= */
   const queueCount = el('span', { class: 'mr-queue-count', text: 'Empty' });
   const queueEl = el('div', { class: 'mr-queue' });
   const queueWrap = el('div', { class: 'mr-queue-wrap' },
@@ -266,7 +259,6 @@ export async function render(container, params) {
       queueCount),
     queueEl);
 
-  /* ================= CHAT ================= */
   const chatList = el('div', { class: 'mr-chat-list' });
   const chatInput = el('input', {
     class: 'mr-chat-input', type: 'text',
@@ -311,13 +303,11 @@ export async function render(container, params) {
     }
   }
 
-  /* ================= ASSEMBLE ================= */
   const stage = el('div', { class: 'mr-stage' },
     screen, songInfo, controls, queueWrap);
 
   root.append(header, stage, chatFAB, chatPanel);
 
-  /* ================= DATA ================= */
   async function tryRejoin(e) {
     const msg = String((e && e.message) || '').toLowerCase();
     const ecode = String((e && (e.code || e.status)) || '');
@@ -357,8 +347,6 @@ export async function render(container, params) {
       if (roomState.code) localStorage.setItem('mr_room_code_' + roomId, roomState.code);
     } catch (_) {}
 
-    /* ★ PATCH (order): unlock flag PEHLE set — REST state par hi
-       play attempt ho jaye (gate ab hata bhi diya hai neeche) */
     if (isUnlocked() || isPlaying()) audioUnlocked = true;
 
     applyState(roomState);
@@ -377,15 +365,10 @@ export async function render(container, params) {
           el('span', { class: 'mr-roomname', text: 'ROOM CLOSED' }))),
       el('div', { class: 'mr-centered' },
         el('p', { class: 'muted', text: (e && e.message) || 'Room closed' }),
-        el('button', { class: 'btn btn-primary mt-16',
+        el('button', { class: 'mr-dialog-btn mr-dialog-btn-primary',
           onclick: () => navigate('/music') }, 'BACK TO LOBBY')));
   }
 
-  /* ============ ★ PATCH 2: ANY-TAP UNLOCK v2 — OPTIMISTIC DIRECT PLAY ============
-   * TAP ke gesture-context me SEEDHA play attempt — unlock chale ya
-   * na chale. play() gesture ke andar hamesha allowed hota hai.
-   * Pehle: unlockAudio() fail → playSong kabhi try hi nahi hota
-   * tha → "sab dikhta hai par bajta nahi" silent loop. */
   const anyTapUnlock = () => {
     if (viewGen !== gen) return;
     if (lastState && lastState.current && !lastState.current.paused) {
@@ -397,13 +380,12 @@ export async function render(container, params) {
     }
     if (!audioUnlocked) {
       audioUnlocked = true;
-      unlockAudio();   /* background bless — fail ho to koi fark nahi */
+      unlockAudio();
     }
   };
   document.addEventListener('pointerdown', anyTapUnlock, true);
   onCleanup(() => document.removeEventListener('pointerdown', anyTapUnlock, true));
 
-  /* ================= STATE ================= */
   function applyState(room) {
     lastState = room;
     stateAt = Date.now();
@@ -463,14 +445,6 @@ export async function render(container, params) {
       refreshFsMedia();
     }
 
-    /* ★ PATCH 1 (THE FIX): unlock-gate HATA DIYA.
-       PEHLE: if (audioUnlocked && !cur.paused) — unlock fail hone
-       par ensurePlayback KABHI call hi nahi hota tha = tumhara
-       "sab chal raha par bajta nahi" (u=0, net=0 toast).
-       AB: song aate hi play attempt. Autoplay block ho to audio.js
-       ka built-in pointerdown-retry self-heal karta hai + anyTap
-       v2 gesture me seedha chala deta hai. Unlock ab optimization
-       hai — blocker kabhi nahi. */
     if (!cur.paused) ensurePlayback(cur);
   }
 
@@ -550,7 +524,6 @@ export async function render(container, params) {
   }, 5000);
   onCleanup(() => clearInterval(videoSyncIv));
 
-  /* ================= QUEUE RENDER ================= */
   function renderQueue(q) {
     queueEl.innerHTML = '';
     queueCount.textContent = q.length
@@ -574,7 +547,6 @@ export async function render(container, params) {
     });
   }
 
-  /* ================= CHAT ================= */
   function renderMsg(m) {
     if (m.lumine) return renderLumine(m);
     const mine = m.uid === myId;
@@ -616,7 +588,6 @@ export async function render(container, params) {
     chatInitialized = true;
   }
 
-  /* ================= WS ================= */
   function wsUrl() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     let auth;
@@ -696,7 +667,6 @@ export async function render(container, params) {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
-  /* ================= ACTIONS ================= */
   async function sendChat() {
     const text = chatInput.value.trim();
     if (!text || sendingChat) return;
@@ -758,9 +728,9 @@ export async function render(container, params) {
       el('div', { class: 'mr-exit-card' },
         el('div', { class: 'mr-exit-title', text: 'Leave Music Room?' }),
         el('div', { class: 'mr-exit-sub', text: 'Your listening party continues without you.' }),
-        el('div', { class: 'mr-exit-btns' },
+        el('div', { class: 'mr-dialog-btns' },
           el('button', {
-            class: 'btn btn-primary',
+            class: 'mr-dialog-btn mr-dialog-btn-danger',
             onclick: async () => {
               closeExitDialog();
               try { await api.post(`/music/rooms/${roomId}/leave`); } catch (_) {}
@@ -769,7 +739,7 @@ export async function render(container, params) {
             },
           }, 'LEAVE'),
           el('button', {
-            class: 'btn btn-ghost',
+            class: 'mr-dialog-btn mr-dialog-btn-cancel',
             onclick: closeExitDialog,
           }, 'CANCEL'))));
 
@@ -814,9 +784,7 @@ export async function render(container, params) {
       miniPlayer.dismiss();
       miniPlayer.clearBeacon();
     } else if (miniPlayer.revive()) {
-      /* quick-back: hidden bubble session revive — music continue */
     } else if (miniPlayer.isAlive()) {
-      /* kisi aur room ka bubble — continue */
     } else if (canContinue && isPlaying()) {
       miniPlayer.start(roomId, cur);
     } else {
@@ -831,22 +799,10 @@ export async function render(container, params) {
 
   onCleanup(() => doTeardown());
 
-  /* ================= EVENTS ================= */
   chatSend.addEventListener('click', sendChat);
   chatInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); sendChat(); }
   });
 
-  /* ================= INIT ================= */
   await loadInitial();
-
-  /* TEMP DEBUG — 6s baad toast. Result mujhe bhejo. Baad mein hata dena. */
-  setTimeout(() => {
-    if (viewGen !== gen) return;
-    try {
-      const d = getAudioDebug();
-      const c = d.current || {};
-      toast(`u=${d.unlocked ? 1 : 0} paused=${c.paused ? 1 : 0} ready=${c.readyState} net=${c.networkState} err=${c.error ? c.error.code : 0} vol=${c.volume} mute=${c.muted ? 1 : 0}`);
-    } catch (_) {}
-  }, 6000);
 }
