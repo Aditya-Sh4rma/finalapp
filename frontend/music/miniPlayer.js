@@ -3,17 +3,15 @@ import { el } from '../js/ui.js';
 import { navigate } from '../js/router.js';
 import { haptic, isTelegram, initData } from '../js/tg.js';
 import { playSong, stopAudio, pauseLocal, resumeLocal, isPlaying,
-         syncServerTime } from './audio.js';
+         getCurrentPosition, syncServerTime } from './audio.js';
 
-const SIZE = 56;
-const FLING_SPEED = 1.2;   /* px/ms — isse tej swipe = fling = leave */
-const IDLE_MS = 2000;
-const POS_KEY = 'mr_bubble_pos';
-const PONG_TIMEOUT = 90000;   /* FIX: zombie WS — 90s tak koi message
-                                 nahi aaya to connection dead maan kar
-                                 band karo → onclose → reconnect/polling
-                                 (pehle half-dead WS pe bubble hamesha
-                                 stale song pe freeze ho jata tha) */
+const SIZE = 60;
+const FLING_SPEED = 1.2;
+const IDLE_MS = 6000;
+const POS_KEY = 'mr_bubble_pos2';
+const PONG_TIMEOUT = 90000;
+const RING_R = 31;
+const RING_C = 2 * Math.PI * RING_R;
 
 const P_PAUSE = '<path d="M7 5v14M17 5v14"/>';
 const P_PLAY  = '<path d="M8 5v14l11-7z"/>';
@@ -25,32 +23,40 @@ function ic(paths) {
   return s;
 }
 
-let session = null;        /* { roomId, cur, key, localPaused } */
-let hidden = false;        /* FIX: room page ne takeover kiya — session
-                             zinda hai (audio chal raha) par bubble
-                             chhupa hai. Pehle session hi maar dete the
-                             → room se turant back = music MURDER */
-let nullStreak = 0;        /* FIX: Race C blip protection — ek state
-                             mein current=null (transition gap) aane
-                             par session mat maaro, 2 consecutive
-                             nulls par hi maaro */
+let session = null;
+let hidden = false;
+let nullStreak = 0;
 let bubbleEl = null, discEl = null, thumbEl = null, noteEl = null,
-    panelEl = null, playBtn = null, titleEl = null, roomBtn = null;
+    panelEl = null, playBtn = null, titleEl = null, roomBtn = null,
+    ringProgEl = null;
 let pos = { x: 0, y: 0 };
 let expanded = false;
 let idleTimer = null;
+let progTimer = null;
 
 let ws = null, pingTimer = null, reconnectTimer = null, pollTimer = null;
-let lastWsMsg = 0;         /* FIX: zombie detection ke liye last message time */
+let lastWsMsg = 0;
 let beaconRoomId = null;
 let beaconBound = false, routeBound = false, resizeBound = false;
-
-/* ---------- position ---------- */
 
 function clampPos(p) {
   const maxX = Math.max(8, window.innerWidth - SIZE - 8);
   const maxY = Math.max(8, window.innerHeight - SIZE - 8);
   return { x: Math.min(Math.max(8, p.x), maxX), y: Math.min(Math.max(8, p.y), maxY) };
+}
+
+function defaultPos() {
+  let lift = 74;
+  try {
+    const raw = getComputedStyle(document.documentElement)
+      .getPropertyValue('--tabbar-h');
+    const n = parseFloat(raw);
+    if (isFinite(n) && n > 0) lift = n + 14;
+  } catch (_) {}
+  return clampPos({
+    x: window.innerWidth - SIZE - 14,
+    y: window.innerHeight - SIZE - lift,
+  });
 }
 
 function loadPos() {
@@ -65,21 +71,64 @@ function savePos(p) { try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } 
 
 function setTransform(p) { if (bubbleEl) bubbleEl.style.transform = `translate(${p.x}px, ${p.y}px)`; }
 
-/* ---------- DOM ---------- */
+function makeRing() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 68 68');
+  svg.classList.add('mr-bub-ring');
+  const mk = (cls) => {
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('cx', '34');
+    c.setAttribute('cy', '34');
+    c.setAttribute('r', String(RING_R));
+    c.setAttribute('fill', 'none');
+    c.setAttribute('stroke-width', '2.5');
+    c.setAttribute('stroke-linecap', 'round');
+    c.classList.add(cls);
+    svg.append(c);
+    return c;
+  };
+  mk('track');
+  const prog = mk('prog');
+  prog.style.strokeDasharray = String(RING_C);
+  prog.style.strokeDashoffset = String(RING_C);
+  return { svg, prog };
+}
+
+function ensureProgTimer() {
+  if (progTimer) clearInterval(progTimer);
+  progTimer = setInterval(() => {
+    if (!ringProgEl || !session || !session.cur) return;
+    const dur = session.cur.duration || 0;
+    if (!dur) return;
+    const t = getCurrentPosition();
+    if (!isFinite(t)) return;
+    const p = Math.min(1, Math.max(0, t / dur));
+    ringProgEl.style.strokeDashoffset = String(RING_C * (1 - p));
+  }, 500);
+}
+
+function stopProgTimer() {
+  if (progTimer) { clearInterval(progTimer); progTimer = null; }
+}
 
 function buildBubble() {
   if (bubbleEl) return;
 
   thumbEl = el('img', { class: 'mr-bub-thumb', alt: '', referrerpolicy: 'no-referrer' });
   noteEl = el('span', { class: 'mr-bub-note', text: '♪' });
-  discEl = el('div', { class: 'mr-bub-disc' }, thumbEl, noteEl);
+  discEl = el('div', { class: 'mr-bub-disc' }, thumbEl,
+    el('div', { class: 'mr-bub-shade' }), noteEl);
 
   playBtn = el('button', { class: 'mr-bub-btn', 'aria-label': 'Pause' });
   titleEl = el('span', { class: 'mr-bub-title' });
   roomBtn = el('button', { class: 'mr-bub-room', 'aria-label': 'Open room' }, ic(P_ROOM));
   panelEl = el('div', { class: 'mr-bub-panel' }, playBtn, titleEl, roomBtn);
 
-  bubbleEl = el('div', { class: 'mr-bubble' }, discEl, panelEl);
+  const ring = makeRing();
+  ringProgEl = ring.prog;
+
+  bubbleEl = el('div', { class: 'mr-bubble' }, ring.svg, discEl, panelEl);
 
   playBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePause(); });
   roomBtn.addEventListener('click', (e) => {
@@ -98,9 +147,12 @@ function buildBubble() {
   }
 
   document.body.append(bubbleEl);
+  ensureProgTimer();
 }
 
 function removeBubbleDom() {
+  stopProgTimer();
+  ringProgEl = null;
   document.removeEventListener('pointerdown', onOutside, true);
   if (bubbleEl) {
     bubbleEl.remove();
@@ -115,13 +167,11 @@ function onOutside(e) {
   collapse();
 }
 
-/* ---------- pointer: tap / drag / fling ---------- */
-
 let pStart = null, pBase = null, pMoved = 0, downT = 0;
 
 function bindPointer() {
   bubbleEl.addEventListener('pointerdown', (e) => {
-    if (panelEl.contains(e.target)) return;   /* buttons — drag nahi */
+    if (panelEl.contains(e.target)) return;
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
     try { bubbleEl.setPointerCapture(e.pointerId); } catch (_) {}
@@ -151,14 +201,11 @@ function bindPointer() {
     pStart = null; pBase = null;
     bubbleEl.classList.remove('grab');
 
-    /* FLING — tej swipe = room leave */
     if (speed > FLING_SPEED && dist > 60) {
       flingOut(dx / (dist || 1), dy / (dist || 1));
       return;
     }
-    /* TAP — expand/collapse */
     if (pMoved < 10) { toggleExpand(); return; }
-    /* DRAG — clamp + save */
     pos = clampPos(pos);
     setTransform(pos);
     savePos(pos);
@@ -188,8 +235,6 @@ function flingOut(dirX, dirY) {
     leaveRoom();
   }, 260);
 }
-
-/* ---------- expand / pause ---------- */
 
 function toggleExpand() {
   haptic('light');
@@ -221,16 +266,12 @@ function updatePlayIcon() {
 function togglePause() {
   if (!session || !session.cur) return;
   haptic('light');
-  /* FIX: agar ROOM hi paused hai to local play mat karo — pehle
-     3s baad poll wapas pauseLocal kar deta tha (on/off fight) */
   if (session.cur.paused) { scheduleIdle(); return; }
   if (isPlaying()) { pauseLocal(); session.localPaused = true; }
   else { resumeLocal(session.cur); session.localPaused = false; }
   setTimeout(updatePlayIcon, 80);
   scheduleIdle();
 }
-
-/* ---------- WS (live state) ---------- */
 
 function wsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -264,10 +305,6 @@ function connect() {
     if (pingTimer) clearInterval(pingTimer);
     pingTimer = setInterval(() => {
       if (!ws || ws.readyState !== 1) return;
-      /* FIX: ZOMBIE CHECK — agar 90s se koi message nahi aya
-         (backgrounded WebView pe onclose fire nahi hota) to
-         connection khud band karo → reconnect/polling fallback
-         chalu. Pehle bubble stale song pe freeze ho jata tha. */
       if (Date.now() - lastWsMsg > PONG_TIMEOUT) {
         try { ws.close(); } catch (_) {}
         return;
@@ -277,7 +314,7 @@ function connect() {
   };
   ws.onmessage = (ev) => {
     if (!session) return;
-    lastWsMsg = Date.now();          /* FIX: zombie timer reset */
+    lastWsMsg = Date.now();
     let d; try { d = JSON.parse(ev.data); } catch (_) { return; }
     if (d.t === 'error' && d.code === 'ROOM_CLOSED') { endSession(true); return; }
     if (d.t === 'state') applyState(d);
@@ -315,16 +352,10 @@ function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = 
 function applyState(room) {
   if (!session) return;
 
-  /* FIX: server time sync — pehle bubble mode mein serverOffset
-     hamesha 0/stale rehta tha → phone clock off = galat position */
   if (room && room.server_time) syncServerTime(room.server_time);
 
   const cur = room && room.current;
 
-  /* FIX: Race C protection — transition gap mein (backend download
-     ke dauran) ek ad-hoc state current:null bhej sakta hai (join/
-     leave broadcast). Ek null par session mat maaro — do
-     CONSECUTIVE nulls par hi. Pehle "music randomly band" hota tha. */
   if (!cur || (cur.mode || 'audio') !== 'audio') {
     nullStreak++;
     if (nullStreak >= 2) { nullStreak = 0; endSession(true); }
@@ -337,12 +368,9 @@ function applyState(room) {
   if (session.key !== key) {
     session.key = key;
     session.localPaused = false;
-    playSong(cur);   /* audio.js FIX: same-URL par ab re-fetch nahi */
+    playSong(cur);
   } else if (cur.paused) {
     pauseLocal();
-    /* FIX: localPaused RESET NAHI hota — user ka apna pause intent
-       preserve hota hai. Pehle: host pause→resume karta to user ka
-       locally-paused music khud bajne lagta tha. */
   } else if (!session.localPaused) {
     resumeLocal(cur);
   }
@@ -352,8 +380,6 @@ function applyState(room) {
   if (titleEl) titleEl.textContent = cur.title || '';
   updatePlayIcon();
 }
-
-/* ---------- lifecycle ---------- */
 
 function endSession(stopMusic) {
   closeWs();
@@ -366,8 +392,7 @@ function endSession(stopMusic) {
   removeBubbleDom();
   if (stopMusic) {
     stopAudio();
-    clearBeacon();     /* FIX: ROOM_CLOSED ke baad stale beacon fire
-                          nahi hoga app band hone par */
+    clearBeacon();
   }
 }
 
@@ -382,7 +407,7 @@ async function leaveRoom() {
 
 function start(roomId, song) {
   if (!song || (song.mode || 'audio') !== 'audio') return false;
-  endSession(false);   /* purana session — audio continue */
+  endSession(false);
   session = {
     roomId,
     cur: song,
@@ -395,7 +420,7 @@ function start(roomId, song) {
   ensureBeacon();
   ensureRouteWatch();
   buildBubble();
-  pos = loadPos() || clampPos({ x: window.innerWidth - SIZE - 20, y: window.innerHeight - 170 });
+  pos = loadPos() || defaultPos();
   setTransform(pos); savePos(pos);
   bubbleEl.classList.remove('idle', 'open');
   if (song.thumbnail) thumbEl.src = song.thumbnail;
@@ -406,16 +431,8 @@ function start(roomId, song) {
   return true;
 }
 
-/* ============ ROOM TAKEOVER — HIDE (pehle session MURDER tha) ============
- * room page khula → bubble chhupao, WS band karo, LEKIN session + AUDIO
- * zinda rakho. room.js teardown par revive() se turant wapas — music
- * kabhi nahi marega (quick-back fix: pehle loadInitial adhoora hone par
- * back = handoff null = stopAudio = music DEATH) */
 function dismiss(roomId) {
   if (!session) return;
-  /* FIX: agar user DOOSRE room mein ghusa hai (purane bubble se alag)
-     to purana session poori tarah khatam + music stop — warna do
-     rooms ka audio overlap karta */
   if (roomId && session.roomId !== roomId) {
     endSession(true);
     return;
@@ -429,13 +446,11 @@ function dismiss(roomId) {
   removeBubbleDom();
 }
 
-/* room page se wapas → hidden session zinda hai? turant bubble
- * rebuild + WS reconnect. Music whole time chalta raha — no restart. */
 function revive() {
   if (!session || !hidden) return false;
   hidden = false;
   buildBubble();
-  pos = loadPos() || clampPos({ x: window.innerWidth - SIZE - 20, y: window.innerHeight - 170 });
+  pos = loadPos() || defaultPos();
   setTransform(pos);
   bubbleEl.classList.remove('idle', 'open');
   if (session.cur && session.cur.thumbnail) thumbEl.src = session.cur.thumbnail;
@@ -446,7 +461,6 @@ function revive() {
   return true;
 }
 
-/* room.js teardown isse puchega — audio continue possible hai? */
 function isAlive() {
   return !!(session && (hidden || bubbleEl));
 }
@@ -458,12 +472,6 @@ function currentRoom() {
 function setBeacon(roomId) { beaconRoomId = roomId; ensureBeacon(); }
 function clearBeacon() { beaconRoomId = null; }
 
-/* miniapp band/reload → soft-leave beacon
- * FIX (P3): URL mein soft=1 flag — backend ise GRACE-LEAVE ki tarah
- * treat karega (member turant remove nahi hota, ~45s reconnect window
- * milti hai). Pehle reload pe bhi instant leave hota tha → last
- * member host hua to pura room DESTROY → "room apne aap band ho jata
- * hai" (P3). Ab reload karke wapas aao → rejoin → sab kuch intact. */
 function ensureBeacon() {
   if (beaconBound) return;
   beaconBound = true;
