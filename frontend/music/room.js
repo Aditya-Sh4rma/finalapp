@@ -27,6 +27,13 @@ const P_SEND = '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>';
 
 const tsOf = (m) => (m && m.ts ? (new Date(m.ts).getTime() || 0) : 0);
 
+function hashHue(s) {
+  let h = 0;
+  const str = String(s ?? '');
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+  return Math.abs(h) % 360;
+}
+
 export async function render(container, params) {
   viewGen++;
   const gen = viewGen;
@@ -55,6 +62,7 @@ export async function render(container, params) {
 
   let currentMediaKey = null;
   let playKey = null;
+  let lastSongKey = null;
 
   let lastChatTs = 0;
   let chatInitialized = false;
@@ -70,6 +78,9 @@ export async function render(container, params) {
   let exitOverlay = null;
   let tornDown = false;
   let lastPausedState = null;
+
+  let pendingMedia = false;
+  let videoBuffering = false;
 
   const roomNameEl = el('span', { class: 'mr-roomname', text: 'Music Room' });
   const codeVal = el('span', { class: 'mr-code-val', text: '—' });
@@ -99,12 +110,33 @@ export async function render(container, params) {
   const thumbEl = el('img', { class: 'mr-thumb', alt: '', loading: 'lazy',
     referrerpolicy: 'no-referrer' });
   const videoEl = el('video', { class: 'mr-video', playsinline: true, preload: 'auto' });
+  const spinEl = el('div', { class: 'mr-spinner' }, el('i'));
 
   const fsBtn = el('button', { class: 'mr-fs-btn', 'aria-label': 'Fullscreen',
     onclick: () => { haptic('light'); openFullscreenView(); },
   }, svgIcon(P_FS));
 
-  const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, fsBtn);
+  const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, spinEl, fsBtn);
+
+  function updateSpin() {
+    spinEl.classList.toggle('show', pendingMedia || videoBuffering);
+  }
+
+  function setPending(v) {
+    if (pendingMedia === v) return;
+    pendingMedia = v;
+    updateSpin();
+  }
+
+  function setVBuf(v) {
+    if (videoBuffering === v) return;
+    videoBuffering = v;
+    updateSpin();
+  }
+
+  videoEl.addEventListener('waiting', () => setVBuf(true));
+  videoEl.addEventListener('playing', () => setVBuf(false));
+  videoEl.addEventListener('canplay', () => setVBuf(false));
 
   function startVideo(cur) {
     if (!cur) cur = lastState && lastState.current;
@@ -119,6 +151,7 @@ export async function render(container, params) {
     };
     if (videoEl.readyState >= 1) seek();
     else videoEl.addEventListener('loadedmetadata', seek, { once: true });
+    setVBuf(true);
     videoEl.play().catch(() => {});
     screen.classList.add('video-mode');
     pauseLocal();
@@ -129,6 +162,7 @@ export async function render(container, params) {
     videoEl.removeAttribute('src');
     try { videoEl.load(); } catch (_) {}
     screen.classList.remove('video-mode');
+    setVBuf(false);
   }
 
   function pauseVideoOnly() {
@@ -214,8 +248,8 @@ export async function render(container, params) {
   const pBar = el('div', { class: 'mr-p-bar' }, pBarFill);
 
   const songInfo = el('div', { class: 'mr-songinfo' },
-    songTitle,
-    el('div', { class: 'mr-p-progress' }, pTime, pBar, pDur));
+    el('div', { class: 'mr-song-head' }, songTitle, pDur),
+    el('div', { class: 'mr-p-progress' }, pTime, pBar));
 
   function resetProgressInstant() {
     pBarFill.style.transition = 'none';
@@ -229,15 +263,20 @@ export async function render(container, params) {
   }, svgIcon(P_SKIP));
 
   const pauseB = el('button', {
-    class: 'mr-ctrl mr-ctrl-pause', 'aria-label': 'Pause',
+    class: 'mr-ctrl mr-ctrl-pause', 'aria-label': 'Play',
     onclick: () => {
-      if (actionBusy) return;
       const cur = lastState && lastState.current;
-      const willPause = cur ? !cur.paused : false;
+      if (!cur) {
+        haptic('light');
+        toast('Nothing playing — send /play in chat', 'error');
+        return;
+      }
+      if (actionBusy) return;
+      const willPause = !cur.paused;
       setPauseIcon(!willPause);
       sendAction('pause');
     },
-  }, svgIcon(P_PAUSE));
+  }, svgIcon(P_PLAY));
 
   const endB = el('button', {
     class: 'mr-ctrl mr-ctrl-end', 'aria-label': 'End',
@@ -247,6 +286,13 @@ export async function render(container, params) {
   function setPauseIcon(paused) {
     pauseB.innerHTML = '';
     pauseB.append(svgIcon(paused ? P_PLAY : P_PAUSE));
+    pauseB.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+  }
+
+  function setActionBusyVisual(v) {
+    skipB.classList.toggle('busy', v);
+    pauseB.classList.toggle('busy', v);
+    endB.classList.toggle('busy', v);
   }
 
   const controls = el('div', { class: 'mr-controls' }, skipB, pauseB, endB);
@@ -405,11 +451,18 @@ export async function render(container, params) {
       applyMedia(cur);
       pDur.textContent = formatTime(cur.duration || 0);
       setPauseIcon(!!cur.paused);
+      const newKey = cur.video_id + '|' + cur.started_at;
+      if (newKey !== lastSongKey) {
+        lastSongKey = newKey;
+        setPending(false);
+      }
     } else {
       currentMediaKey = null;
       playKey = null;
+      lastSongKey = null;
       stopAudio();
       stopVideo();
+      setPauseIcon(true);
       if (fsOverlay) closeFullscreenView();
       songTitle.textContent = 'Nothing playing';
       pTime.textContent = '0:00';
@@ -550,18 +603,35 @@ export async function render(container, params) {
   function renderMsg(m) {
     if (m.lumine) return renderLumine(m);
     const mine = m.uid === myId;
-    return el('div', { class: 'mr-msg' + (mine ? ' mine' : '') },
+    const initial = ((m.name || '?').trim().charAt(0) || '?').toUpperCase();
+    const ava = el('div', {
+      class: 'mr-ava',
+      style: `--ava-h:${hashHue(m.uid)}`,
+    }, initial);
+    const body = el('div', { class: 'mr-msg-body' },
       el('span', { class: 'mr-msg-name', text: m.name || '?' }),
       el('span', { class: 'mr-msg-text', text: m.text || '' }));
+    return el('div', { class: 'mr-msg' + (mine ? ' mine' : '') }, ava, body);
   }
 
   function renderLumine(m) {
     const cls = 'mr-lumine mr-l-' + (m.type || 'system');
-    const lines = (m.text || '').split('\n').map(line =>
-      el('div', { class: 'mr-lumine-line', text: line }));
-    return el('div', { class: cls },
+    const ava = el('div', { class: 'mr-ava mr-ava-bot' }, '♪');
+    const body = el('div', { class: 'mr-lumine-body' },
       el('span', { class: 'mr-lumine-badge', text: 'Lumine' }),
-      ...lines);
+      ...(m.text || '').split('\n').map(line =>
+        el('div', { class: 'mr-lumine-line', text: line })));
+    return el('div', { class: cls }, ava, body);
+  }
+
+  function chatTypeEffect(m) {
+    if (!m || !m.lumine) return;
+    const t = m.type;
+    if (t === 'searching' || t === 'skip') {
+      setPending(true);
+    } else if (t === 'song' || t === 'end' || t === 'system' || t === 'queue') {
+      setPending(false);
+    }
   }
 
   function appendChatMsg(m, quiet) {
@@ -569,6 +639,7 @@ export async function render(container, params) {
     const t = tsOf(m);
     if (t && t <= lastChatTs) return;
     if (t) lastChatTs = t;
+    chatTypeEffect(m);
     chatList.append(renderMsg(m));
     while (chatList.children.length > 120) chatList.firstChild.remove();
     if (quiet) return;
@@ -673,10 +744,13 @@ export async function render(container, params) {
     sendingChat = true;
     chatInput.value = '';
     haptic('light');
+    const cmd = text.split(' ')[0].toLowerCase();
+    if (cmd === '/play' || cmd === '/vplay') setPending(true);
     try {
       await api.post(`/music/rooms/${roomId}/chat`, { text },
         { timeout: 10000 });
     } catch (e) {
+      setPending(false);
       if (viewGen === gen) toast(e.message, 'error');
     } finally {
       sendingChat = false;
@@ -687,16 +761,20 @@ export async function render(container, params) {
     if (actionBusy) return;
     actionBusy = true;
     haptic('medium');
+    setActionBusyVisual(true);
+    if (action === 'skip') setPending(true);
     try {
       await api.post(`/music/rooms/${roomId}/command`, { action },
         { timeout: 8000 });
     } catch (e) {
+      setPending(false);
       if (viewGen === gen) {
         toast(e.message, 'error');
         if (lastState && lastState.current) setPauseIcon(!!lastState.current.paused);
       }
     } finally {
       actionBusy = false;
+      setActionBusyVisual(false);
     }
   }
 
@@ -778,6 +856,7 @@ export async function render(container, params) {
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     stopPolling();
     stopVideo();
+    setPending(false);
 
     if (forceStop) {
       stopAudio();
