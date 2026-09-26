@@ -32,8 +32,8 @@ export async function render(container) {
   document.addEventListener('pointerdown', unlockOnFirstTouch, true);
   onCleanup(() => document.removeEventListener('pointerdown', unlockOnFirstTouch, true));
 
-  const statRooms = el('span', { class: 'mr-stat-num', text: '0' });
-  const statVibing = el('span', { class: 'mr-stat-num', text: '0' });
+  const statRooms = el('span', { class: 'mr-live-num', text: '0' });
+  const statVibing = el('span', { class: 'mr-live-num', text: '0' });
 
   const refreshStats = () => {
     api.get('/music/rooms/stats').then(s => {
@@ -165,6 +165,7 @@ export async function render(container) {
 
     resumeWrap.append(el('div', { class: 'mr-resume-card' },
       el('div', { class: 'mr-resume-info' },
+        el('span', { class: 'mr-section-label', text: 'YOUR ROOM IS STILL LIVE' }),
         el('div', { class: 'mr-resume-title', text: room.room_name || 'Music Room' }),
         el('div', { class: 'mr-resume-meta' },
           el('span', { class: 'mr-resume-code', text: room.code }),
@@ -195,46 +196,40 @@ export async function render(container) {
         onclick: () => { haptic('light'); navigate('/lounge'); },
       }, icon('back')),
       el('div', { class: 'mr-hdr-mid' },
-        el('span', { class: 'mr-roomname', text: 'MUSIC ROOM' }))),
+        el('span', { class: 'mr-roomname', text: 'Music Room' }))),
     el('div', { class: 'mr-screen' },
       el('div', { class: 'mr-hero' },
-        el('div', { class: 'mr-vinyl' },
-          el('div', { class: 'mr-vinyl-disc' },
-            el('div', { class: 'mr-vinyl-grooves' },
-              el('i'), el('i'), el('i'), el('i')),
-            el('div', { class: 'mr-vinyl-hub' },
-              el('span', { class: 'mr-vinyl-note', text: '♪' })))),
-        el('div', { class: 'mr-hero-title', text: 'MUSIC ROOM' }),
-        el('div', { class: 'mr-hero-sub', text: 'Listen together · Perfect sync' }),
-        el('div', { class: 'mr-stats' },
-          el('div', { class: 'mr-stat' },
-            el('span', { class: 'mr-live-dot' }),
-            el('span', { class: 'mr-stat-label', text: 'ROOMS' }),
-            statRooms),
-          el('div', { class: 'mr-stat' },
-            el('span', { class: 'mr-stat-label', text: 'VIBING' }),
-            statVibing))),
+        el('span', { class: 'mr-hero-eyebrow', text: 'LISTEN TOGETHER' }),
+        el('div', { class: 'mr-hero-title', text: 'Music Room' }),
+        el('div', { class: 'mr-live-strip' },
+          el('span', { class: 'mr-live-dot' }),
+          el('span', { class: 'mr-live-label', text: 'LIVE' }),
+          statRooms,
+          el('span', { class: 'mr-live-sep', text: '·' }),
+          statVibing,
+          el('span', { class: 'mr-live-label', text: 'VIBING' }))),
       resumeWrap,
       createBtn,
-      el('div', { class: 'mr-join-card' },
+      el('div', { class: 'mr-join-section' },
+        el('span', { class: 'mr-section-label', text: 'JOIN WITH CODE' }),
         el('div', { class: 'mr-join-row' }, joinInput, joinBtn)),
       el('div', { class: 'mr-guide' },
-        el('div', { class: 'mr-guide-title', text: 'HOW IT WORKS' }),
+        el('span', { class: 'mr-section-label', text: 'COMMANDS' }),
         el('div', { class: 'mr-guide-row' },
           el('span', { class: 'mr-g-cmd', text: '/play' }),
-          el('span', { text: 'Play or queue audio' })),
+          el('span', { class: 'mr-g-desc', text: 'Play or queue audio' })),
         el('div', { class: 'mr-guide-row' },
           el('span', { class: 'mr-g-cmd', text: '/vplay' }),
-          el('span', { text: 'Play or queue video' })),
+          el('span', { class: 'mr-g-desc', text: 'Play or queue video' })),
         el('div', { class: 'mr-guide-row' },
           el('span', { class: 'mr-g-cmd', text: '/skip' }),
-          el('span', { text: 'Skip current song' })),
+          el('span', { class: 'mr-g-desc', text: 'Skip current song' })),
         el('div', { class: 'mr-guide-row' },
           el('span', { class: 'mr-g-cmd', text: '/pause' }),
-          el('span', { text: 'Pause or resume' })),
+          el('span', { class: 'mr-g-desc', text: 'Pause or resume' })),
         el('div', { class: 'mr-guide-row' },
           el('span', { class: 'mr-g-cmd', text: '/end' }),
-          el('span', { text: 'Stop all (host only)' })),
+          el('span', { class: 'mr-g-desc', text: 'Stop all (host only)' })),
         el('div', { class: 'mr-guide-note',
           text: 'Share your room code with friends and listen together' }))));
 }
