@@ -12,6 +12,10 @@ A premium, mobile-first Telegram Mini App for your existing Waifu / Character Gr
 | Harem | Your collection from `user_collection_lmaoooo`, search / rarity filters / sorting / infinite scroll |
 | Character Detail | Artwork, rarity, ID, anime, owned/locked/available counts, sell value, event badge |
 | Search | Global character search by exact ID or name (real `anime_characters_lol`) |
+| Player Search | Header search by display name, @username, or Telegram ID; opens public profiles |
+| Public Profile | Custom avatar/banner, bio, followers/following, reputation, and collection grid |
+| Social | Follow/unfollow, followers/following lists, and daily reputation |
+| Global Chat | Live public chat; tap any avatar to open that player's profile |
 | Spin | Animated reel, server-decided results using the bot's own `RARITY_WEIGHTS` |
 | Auctions | Create (with copy locking), bidding with escrow, Buy Now, countdowns, bid history, seller cancel |
 | Sell | Sell unlocked copies to the system for fixed rarity-based coin values |
@@ -85,7 +89,12 @@ pip install -r requirements.txt
 
 cp .env.example .env
 # edit .env → MONGO_URL, BOT_TOKEN (same bot that opens the Mini App)
+# optional → B2_* credentials for custom avatar/banner uploads
 ```
+
+Without `B2_*` credentials the app still runs; profile uploads stay disabled and
+Telegram/initials avatars are used. `MINIAPP_MONGO_URL` defaults to `MONGO_URL`
+with database `waifu_miniapp`.
 
 Run:
 

@@ -26,18 +26,26 @@ async def list_auctions(
     my_bids: bool = Query(False),
     sort: str = Query("ending", pattern="^(ending|newest|price_low|price_high)$"),
     rarity: int | None = Query(None, ge=1, le=6),
+    q: str | None = Query(None, max_length=80),
     page: int = Query(1),
     limit: int = Query(20),
     tg: TgUser = Depends(get_current_user),
 ):
-    page, limit = page_params(page, limit)
+    page, limit = page_params(page, limit, max_limit=60)
     if mine:
-        return await svc.list_auctions(page, limit, status="live",
-                                       mine_for=tg.id, sort="newest")
+        return await svc.list_auctions(
+            page, limit, status="all", mine_for=tg.id, sort=sort,
+            rarity=rarity, q=q, viewer_id=tg.id,
+        )
     if my_bids:
-        return await svc.list_auctions(page, limit,
-                                       bidding_for=tg.id, sort=sort)
-    return await svc.list_auctions(page, limit, status=status, sort=sort, rarity=rarity)
+        return await svc.list_auctions(
+            page, limit, bidding_for=tg.id, sort=sort,
+            rarity=rarity, q=q, viewer_id=tg.id,
+        )
+    return await svc.list_auctions(
+        page, limit, status=status, sort=sort, rarity=rarity,
+        q=q, viewer_id=tg.id,
+    )
 
 
 @router.post("")

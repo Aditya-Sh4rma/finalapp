@@ -24,7 +24,6 @@ async def lifespan(app: FastAPI):
 
     from backend.app.db import connect, close
     from backend.app.tasks.scheduler import start_scheduler
-    from backend.app.uno import rooms as uno_rooms
     from backend.app.music import rooms as music_rooms
 
     await connect()
@@ -43,18 +42,15 @@ async def lifespan(app: FastAPI):
     sticker_task = _stk.start_background_refresh()
 
     task = start_scheduler()
-    uno_sweeper = uno_rooms.start_sweeper()
     music_sweeper = music_rooms.start_sweeper()
     logger.info("%s started", settings.APP_NAME)
     yield
     task.cancel()
     sticker_task.cancel()
-    uno_sweeper.cancel()
     music_sweeper.cancel()
     with suppress(asyncio.CancelledError):
         await task
         await sticker_task
-        await uno_sweeper
         await music_sweeper
     await close()
     logger.info("shutdown complete")
@@ -74,7 +70,7 @@ from backend.app.routers import (
     spin,
     trades,
 )
-from backend.app.uno.router import router as uno_router  # noqa: E402
+from backend.app.routers import social  # noqa: E402
 from backend.app.brickstacker.router import router as brickstacker_router  # noqa: E402
 from backend.app.mines.router import router as mines_router  # noqa: E402
 from backend.app.routers.streak import router as streak_router  # noqa: E402
@@ -92,7 +88,7 @@ for router in (
     chat.router,
     notifications.router,
     leaderboard.router,
-    uno_router,
+    social.router,
     brickstacker_router,
     mines_router,
     streak_router,

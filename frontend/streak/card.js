@@ -1,8 +1,8 @@
-import { api } from '../js/api.js';
-import { store } from '../js/store.js';
-import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js';
-import { onCleanup } from '../js/router.js';
-import { haptic } from '../js/tg.js';
+import { api } from '../js/api.js?v=20261031d';
+import { store } from '../js/store.js?v=20261031d';
+import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js?v=20261031d';
+import { onCleanup } from '../js/router.js?v=20261031d';
+import { haptic } from '../js/tg.js?v=20261031d';
 
 let activeOverlay = null;
 
@@ -14,157 +14,299 @@ function svgIcon(paths, cls = '') {
 
 const P_FLAME = '<path d="M12 22c4.4 0 7-2.8 7-6.7 0-3.3-2-5.6-3.5-7.3C14 6.3 13 4.5 13 2c-3 2-4.2 4.6-4.2 6.9 0 1.2.3 2.2.7 3-1.5-.4-2.4-1.7-2.7-3C5.6 10.4 5 12.3 5 14.3 5 19.2 7.6 22 12 22z"/>';
 const P_CARD = '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 15l4-4 3 3 5-5 6 6"/>';
-const P_LOCK = '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>';
 const P_CHECK = '<path d="M20 6 9 17l-5-5"/>';
 const P_CROWN = '<path d="M3 8l4.5 3L12 4l4.5 7L21 8l-1.5 11h-15z"/><path d="M5 19h14"/>';
 const P_COIN = '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>';
+const P_CALENDAR = '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h2M14 14h2M8 18h2M14 18h2"/>';
 const P_X = '<path d="M18 6 6 18M6 6l12 12"/>';
 
-export function renderStreakCard() {
+export function renderStreakCard({ onClaim = null } = {}) {
   const card = el('button', { class: 'sk-card sk-loading', 'aria-label': 'Daily streak' });
+  let midnightTimer = null;
+
+  const refresh = () => {
+    api.get('/streak/status').then(st => {
+      if (st && card.isConnected) buildCard(card, st, refresh, onClaim);
+    }).catch(() => {});
+  };
+
+  const refreshIfVisible = () => {
+    if (document.visibilityState === 'visible') refresh();
+  };
+
+  const scheduleMidnightRefresh = () => {
+    clearTimeout(midnightTimer);
+    const now = Date.now();
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const ist = new Date(now + istOffset);
+    const nextIstMidnight = Date.UTC(
+      ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + 1, 0, 0, 2,
+    ) - istOffset;
+    midnightTimer = setTimeout(() => {
+      refresh();
+      scheduleMidnightRefresh();
+    }, Math.max(1000, nextIstMidnight - now));
+  };
 
   onCleanup(() => {
+    clearTimeout(midnightTimer);
+    document.removeEventListener('visibilitychange', refreshIfVisible);
+    window.removeEventListener('focus', refreshIfVisible);
+    document.body.classList.remove('sk-lock');
     if (activeOverlay) {
       activeOverlay.remove();
       activeOverlay = null;
     }
   });
 
-  const refresh = () => {
-    api.get('/streak/status').then(st => {
-      if (st && card.isConnected) buildCard(card, st, refresh);
-    }).catch(() => {});
-  };
   refresh();
+  scheduleMidnightRefresh();
+  document.addEventListener('visibilitychange', refreshIfVisible);
+  window.addEventListener('focus', refreshIfVisible);
   return card;
 }
 
-function buildCard(card, st, refresh) {
+function rewardFor(st, day) {
+  if (!day) return { coins: 0, waifu: false, grand: false };
+  if (day > st.max_day) {
+    return { coins: st.overflow_coins || 0, waifu: false, grand: false };
+  }
+  return (st.days || [])[day - 1] || { coins: 0, waifu: false, grand: false };
+}
+
+function rewardText(info) {
+  return `${fmt(info.coins || 0)} coins${info.waifu ? ' + character' : ''}`;
+}
+
+function unitFor(display) {
+  return display === '1' ? 'day' : 'days';
+}
+
+function buildCard(card, st, refresh, onClaim) {
+  const maxDay = st.max_day || 30;
   const claimable = !!st.can_claim;
   const day = st.current_day || 0;
-  const display = day > st.max_day ? '30+' : String(day);
-  const broken = claimable && day > 0 && st.claim_day === 1;
+  const broken = !!st.broken;
+  const previousDay = st.previous_day || 0;
+  const claimDay = st.claim_day || 1;
+  const display = day > maxDay ? '30+' : String(day);
+  const info = rewardFor(st, claimable ? claimDay : day);
+  const progress = Math.min(day, maxDay) / maxDay * 100;
 
-  card.className = 'sk-card' + (claimable ? ' ready' : '');
+  let title;
+  let titleNumber = '';
+  let sub;
+
+  if (broken) {
+    title = 'Streak reset';
+    sub = previousDay > 0
+      ? `Last streak: ${previousDay} days · start over`
+      : 'Start again at Day 1';
+  } else if (day === 0) {
+    title = 'Daily check-in';
+    sub = `Start with Day 1 · ${rewardText(info)}`;
+  } else {
+    titleNumber = display;
+    title = `${display} day streak`;
+    sub = claimable
+      ? `Day ${claimDay} · ${rewardText(info)} ready`
+      : 'Claimed today · next reward tomorrow';
+  }
+
+  card.className = 'sk-card' + (claimable ? ' ready' : '') + (broken ? ' reset' : '');
+  card.setAttribute(
+    'aria-label',
+    claimable ? `Daily streak, claim day ${claimDay}` : `Daily streak, day ${display}`,
+  );
   card.innerHTML = '';
 
-  const sub = day === 0
-    ? 'Tap to start your streak'
-    : broken ? 'Streak broken — restart at Day 1'
-    : claimable ? `Day ${st.claim_day} reward is ready`
-    : `Day ${display} claimed today`;
+  const titleNode = titleNumber
+    ? el('div', { class: 'sk-card-title' },
+        el('b', { text: titleNumber }),
+        el('span', { text: ' day streak' }))
+    : el('div', { class: 'sk-card-title', text: title });
+
+  const action = claimable
+    ? el('span', { class: 'sk-claim-pill' }, 'Claim')
+    : el('span', { class: 'sk-card-done' }, svgIcon(P_CHECK), el('span', { text: 'Done' }));
 
   card.append(
-    el('div', { class: 'sk-card-ic' + (claimable ? ' hot' : '') },
-      svgIcon(P_FLAME),
-      el('span', { class: 'sk-card-daynum', text: display })),
+    el('div', { class: 'sk-card-ic' }, svgIcon(P_FLAME)),
     el('div', { class: 'sk-card-body' },
-      el('div', { class: 'sk-card-kicker' }, 'DAILY REWARDS'),
-      el('div', { class: 'sk-card-title' }, 'STREAK'),
-      el('div', { class: 'sk-card-sub', text: sub })),
-    claimable
-      ? el('span', { class: 'sk-claim-pill' }, svgIcon(P_CHECK), 'CLAIM')
-      : el('span', { class: 'sk-card-chev', 'aria-hidden': 'true' }, '›'),
+      el('div', { class: 'sk-card-kicker', text: 'DAILY STREAK' }),
+      titleNode,
+      el('div', { class: 'sk-card-sub', text: sub }),
+      el('div', { class: 'sk-card-progress', 'aria-hidden': 'true' },
+        el('i', { style: `width:${progress.toFixed(2)}%` })),
+    ),
+    action,
   );
 
-  card.onclick = () => {
+  card.onclick = async () => {
+    if (card.dataset.busy === '1' || activeOverlay) return;
+    card.dataset.busy = '1';
     haptic('medium');
-    openCalendar(st, refresh);
+    try {
+      const fresh = await api.get('/streak/status');
+      if (!card.isConnected) return;
+      if (fresh) {
+        buildCard(card, fresh, refresh, onClaim);
+        openCalendar(fresh, refresh, onClaim);
+      } else {
+        openCalendar(st, refresh, onClaim);
+      }
+    } catch (_) {
+      if (card.isConnected) openCalendar(st, refresh, onClaim);
+    } finally {
+      card.dataset.busy = '';
+    }
   };
 }
 
-function letterTitle(text) {
-  const wrap = el('div', { class: 'sk-lt-wrap' });
-  [...text].forEach((ch, i) => {
-    wrap.append(el('span', {
-      class: 'sk-lt',
-      style: `animation-delay:${(i * 0.07).toFixed(2)}s`,
-      text: ch === ' ' ? '\u00A0' : ch,
-    }));
-  });
-  return wrap;
-}
-
-function goldStars(n) {
-  const wrap = el('div', { class: 'sk-cine-stars' });
-  for (let i = 0; i < n; i++) {
-    wrap.append(el('i', {
-      class: 'sk-star',
-      style: `left:${(i * 37) % 100}%;top:${(i * 53) % 100}%;animation-delay:${(i % 8) * 0.35}s;animation-duration:${2.4 + (i % 3) * 0.7}s`,
-    }));
-  }
-  setTimeout(() => wrap.remove(), 3500);
-  return wrap;
-}
-
-function openCalendar(st, refresh) {
+function openCalendar(st, refresh, onClaim) {
   if (activeOverlay) return;
-  const day = st.current_day || 0;
+
+  const maxDay = st.max_day || 30;
   const claimable = !!st.can_claim;
+  const day = st.current_day || 0;
+  const broken = !!st.broken;
+  const previousDay = st.previous_day || 0;
   const claimDay = st.claim_day || 1;
-  const doneCount = claimable ? claimDay - 1 : day;
-  const broken = claimable && day > 0 && claimDay === 1;
-  const display = day > st.max_day ? '30+' : String(day);
-  const claimInfo = claimDay <= st.max_day
-    ? (st.days || [])[claimDay - 1] || {}
-    : { coins: st.overflow_coins, waifu: false };
+  const display = day > maxDay ? '30+' : String(day);
+  const doneCount = claimable ? claimDay - 1 : Math.min(day, maxDay);
+  const todayCellDay = day > maxDay ? 0 : (claimable ? claimDay : (day > 0 ? day : 0));
+  const claimInfo = rewardFor(st, claimDay);
+  const todayInfo = claimable ? claimInfo : rewardFor(st, day || claimDay);
+  const todayDay = claimable ? claimDay : (day || claimDay);
+  const progress = Math.min(day, maxDay) / maxDay * 100;
+  const status = broken ? 'reset' : day === 0 ? 'new' : claimable ? 'ready' : 'claimed';
+  const statusText = { ready: 'Ready', reset: 'Reset', new: 'Start', claimed: 'Claimed' }[status];
+
+  let summarySub;
+  if (broken) {
+    summarySub = previousDay > 0
+      ? `Last streak was ${previousDay} days`
+      : 'Claim Day 1 to start again';
+  } else if (day === 0) {
+    summarySub = 'Claim Day 1 to begin your streak';
+  } else if (claimable) {
+    summarySub = `Next: Day ${claimDay} · ${rewardText(claimInfo)}`;
+  } else {
+    summarySub = 'Today is already claimed';
+  }
+
+  const progressLeft = day > maxDay
+    ? '30-day milestone complete'
+    : broken ? 'Restarting at Day 1'
+      : day === 0 ? 'Not started yet'
+        : `Day ${display} of ${maxDay}`;
+  const progressRight = claimable
+    ? (broken ? 'Day 1 reward ready' : `Day ${claimDay} next`)
+    : 'Next reward tomorrow';
+
+  const summary = el('section', { class: `sk-summary ${status}` },
+    el('div', { class: 'sk-summary-top' },
+      el('div', { class: 'sk-summary-icon' }, svgIcon(P_FLAME)),
+      el('div', { class: 'sk-summary-copy' },
+        el('span', { class: 'sk-summary-kicker', text: 'CURRENT STREAK' }),
+        el('div', { class: 'sk-summary-value' },
+          el('strong', { text: display }),
+          el('span', { text: unitFor(display) })),
+        el('div', { class: 'sk-summary-sub', text: summarySub }),
+      ),
+      el('span', { class: `sk-status ${status}`, text: statusText }),
+    ),
+    el('div', { class: 'sk-progress', 'aria-hidden': 'true' },
+      el('i', { style: `width:${progress.toFixed(2)}%` })),
+    el('div', { class: 'sk-progress-foot' },
+      el('span', { text: progressLeft }),
+      el('span', { text: progressRight }),
+    ),
+  );
+
+  const todayIcon = todayInfo.grand ? P_CROWN : todayInfo.waifu ? P_CARD : P_COIN;
+  const today = el('section', { class: 'sk-today' },
+    el('div', { class: 'sk-today-icon' + (todayInfo.waifu && !todayInfo.grand ? ' character' : '') },
+      svgIcon(todayIcon)),
+    el('div', { class: 'sk-today-copy' },
+      el('span', { class: 'sk-today-kicker', text: "TODAY'S REWARD" }),
+      el('span', { class: 'sk-today-title', text: `Day ${todayDay} · ${rewardText(todayInfo)}` })),
+    el('span', { class: `sk-status ${claimable ? 'ready' : 'claimed'}`,
+      text: claimable ? 'Ready' : 'Claimed' }),
+  );
 
   const grid = el('div', { class: 'sk-grid' });
-  for (let d = 1; d <= st.max_day; d++) {
-    const info = (st.days || [])[d - 1] || {};
-    grid.append(dayCell(d, info, d <= doneCount, claimable && d === claimDay));
+  for (let d = 1; d <= maxDay; d++) {
+    grid.append(dayCell(d, rewardFor(st, d), d <= doneCount, d === todayCellDay));
   }
 
-  const cta = el('button', {
-    class: 'sk-cta' + (claimable ? '' : ' idle'),
-    disabled: claimable ? null : '',
-    onclick: () => doClaim(inner, st, refresh),
-  });
-  paintCta(cta, claimable, day, claimDay, claimInfo, st);
+  const calendarHead = el('div', { class: 'sk-section-head' },
+    el('h3', {}, svgIcon(P_CALENDAR), 'Reward calendar'),
+    el('span', { text: `${maxDay} days` }),
+  );
 
-  const head = el('div', { class: 'sk-full-head' },
-    el('div', { class: 'sk-full-head-mid' },
-      el('span', { class: 'sk-head-kicker' }, 'DAILY REWARDS'),
-      el('span', { class: 'sk-head-title' }, '30-DAY STREAK')),
+  const legendItems = [
+    el('span', { class: 'sk-legend-item' }, el('i', { class: 'sk-dot done' }), 'Claimed'),
+  ];
+  if (todayCellDay > 0) {
+    legendItems.push(el('span', { class: 'sk-legend-item' },
+      el('i', { class: 'sk-dot today' }), 'Today'));
+  }
+  legendItems.push(el('span', { class: 'sk-legend-item' },
+    el('i', { class: 'sk-dot character' }), 'Character day'));
+  const legend = el('div', { class: 'sk-legend' }, legendItems);
+
+  const cta = el('button', {
+    class: 'sk-cta' + (claimable ? '' : ' done'),
+    disabled: claimable ? null : '',
+    onclick: () => doClaim(sheet, st, refresh, onClaim),
+  });
+  paintCta(cta, claimable, claimInfo);
+
+  const head = el('div', { class: 'sk-sheet-head' },
+    el('div', { class: 'sk-sheet-heading' },
+      el('span', { class: 'sk-head-kicker', text: 'DAILY CHECK-IN' }),
+      el('h2', { class: 'sk-head-title', text: '30-day rewards' })),
     el('button', {
       class: 'sk-close', 'aria-label': 'Close',
       onclick: () => closeOverlay(overlay, refresh),
     }, svgIcon(P_X)),
   );
 
-  const hero = el('div', { class: 'sk-hero' },
-    el('div', { class: 'sk-hero-flame' + (claimable ? ' hot' : '') },
-      svgIcon(P_FLAME),
-      el('span', { text: display })),
-    letterTitle('DAILY STREAK'),
-    el('div', { class: 'sk-hero-sub' + (broken ? ' broken' : ''),
-      text: day === 0 ? 'Your streak starts today'
-        : broken ? `Streak broken — was Day ${day}, restart at Day 1`
-        : day >= st.max_day
-          ? `Day 30+ rewards: ${fmt(st.overflow_coins)} coins daily`
-          : `Current streak: Day ${day} • Miss a day and it resets` }),
+  const body = el('div', { class: 'sk-sheet-body' },
+    summary,
+    today,
+    calendarHead,
+    grid,
+    legend,
   );
 
-  const scroll = el('div', { class: 'sk-full-scroll' }, hero, grid);
+  const footNote = claimable
+    ? 'Resets at midnight IST · Missed days restart at Day 1'
+    : 'Resets at midnight IST · Come back tomorrow for the next reward';
 
-  const inner = el('div', { class: 'sk-full-inner' },
-    head,
-    scroll,
-    el('div', { class: 'sk-full-foot' },
-      el('span', { class: 'sk-foot-note' }, 'Rewards refresh at midnight'),
-      cta));
+  const foot = el('div', { class: 'sk-sheet-foot' },
+    el('span', { class: 'sk-foot-note', text: footNote }),
+    cta,
+  );
 
-  const overlay = el('div', { class: 'sk-overlay' }, goldStars(10), inner);
+  const sheet = el('div', {
+    class: 'sk-sheet',
+    role: 'dialog',
+    'aria-modal': 'true',
+    'aria-label': 'Daily rewards',
+  }, head, body, foot);
+
+  const overlay = el('div', { class: 'sk-overlay' }, sheet);
   document.body.append(overlay);
+  document.body.classList.add('sk-lock');
   activeOverlay = overlay;
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      overlay.classList.add('show');
-    });
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeOverlay(overlay, refresh);
   });
-  setTimeout(() => {
-    if (overlay.isConnected) overlay.classList.add('show');
-  }, 500);
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => overlay.classList.add('show'));
+  });
 }
 
 function dayCell(d, info, done, today) {
@@ -172,62 +314,72 @@ function dayCell(d, info, done, today) {
     class: 'sk-cell'
       + (done ? ' done' : '')
       + (today ? ' today' : '')
-      + (info.grand ? ' grand' : '')
-      + (info.waifu && !info.grand ? ' waifuday' : '')
-      + (!done && !today ? ' lock' : ''),
+      + (info.character || info.waifu ? ' character' : '')
+      + (info.grand ? ' grand' : ''),
   });
 
-  const mark = el('span', { class: 'sk-cell-ic' });
-  if (done) mark.append(svgIcon(P_CHECK));
-  else if (info.grand) mark.append(svgIcon(P_CROWN));
-  else if (info.waifu) mark.append(svgIcon(P_CARD));
-  else mark.append(svgIcon(P_COIN));
+  const mark = done
+    ? P_CHECK
+    : info.grand ? P_CROWN
+      : info.waifu ? P_CARD
+        : P_COIN;
+
+  const amount = el('span', { class: 'sk-cell-amt', text: fmt(info.coins || 0) });
+  if (info.waifu && done) amount.append(svgIcon(P_CARD, 'sk-cell-bonus'));
 
   cell.append(
-    el('span', { class: 'sk-cell-day', text: String(d) }),
-    mark,
-    el('span', { class: 'sk-cell-amt', text: fmt(info.coins || 0) }),
+    el('div', { class: 'sk-cell-top' },
+      el('span', { class: 'sk-cell-day', text: String(d) }),
+      svgIcon(mark, 'sk-cell-ic')),
+    amount,
   );
-  if (!done && !today) cell.append(svgIcon(P_LOCK, 'sk-cell-lock'));
   return cell;
 }
 
-function paintCta(cta, claimable, day, claimDay, claimInfo, st) {
+function paintCta(cta, claimable, claimInfo) {
   cta.innerHTML = '';
   if (!claimable) {
-    cta.append(svgIcon(P_CHECK), `DAY ${day} DONE — COME BACK TOMORROW`);
+    cta.append(svgIcon(P_CHECK), 'Claimed today — come back tomorrow');
     return;
   }
   cta.append(
-    svgIcon(P_FLAME, 'hot'),
-    el('span', { text: `CLAIM DAY ${claimDay} — ${fmt(claimInfo.coins || st.overflow_coins)} COINS` }),
-    claimInfo.waifu ? svgIcon(P_CARD) : null,
+    el('span', { class: 'sk-cta-coin' }),
+    el('span', { text: `Claim ${fmt(claimInfo.coins || 0)} coins` }),
   );
+  if (claimInfo.waifu) {
+    cta.append(svgIcon(claimInfo.grand ? P_CROWN : P_CARD, 'sk-cta-bonus'));
+  }
 }
 
-async function doClaim(host, st, refresh) {
-  const cta = host.querySelector('.sk-full-foot .sk-cta:not(.busy)');
+async function doClaim(host, st, refresh, onClaim) {
+  const cta = host.querySelector('.sk-sheet-foot .sk-cta:not(.busy)');
   if (!cta || cta.classList.contains('busy')) return;
   cta.classList.add('busy');
   cta.innerHTML = '';
-  cta.append(el('span', { class: 'sk-cta-dot' }), 'CLAIMING...');
+  cta.append(el('span', { class: 'sk-cta-dot' }), 'Claiming...');
   haptic('medium');
 
   try {
     const r = await api.post('/streak/claim', {}, { timeout: 15000 });
     haptic('success');
+    if (store.me) {
+      store.me = { ...store.me, coins: r.balance, streak_count: r.day };
+      store.emit();
+    }
     store.refreshMe();
+    if (onClaim) {
+      try { onClaim(r); } catch (_) {}
+    }
     showReward(host, r, refresh);
   } catch (e) {
     toast(e.message, 'error');
-    const day = st.current_day || 0;
-    const claimable = !!st.can_claim;
+    if (e.status === 409) {
+      closeOverlay(activeOverlay, refresh);
+      return;
+    }
     const claimDay = st.claim_day || 1;
-    const info = claimDay <= st.max_day
-      ? (st.days || [])[claimDay - 1] || {}
-      : { coins: st.overflow_coins, waifu: false };
     cta.classList.remove('busy');
-    paintCta(cta, claimable, day, claimDay, info, st);
+    paintCta(cta, !!st.can_claim, rewardFor(st, claimDay));
   }
 }
 
@@ -235,76 +387,62 @@ function showReward(host, r, refresh) {
   host.classList.add('reward');
   host.innerHTML = '';
 
-  const amountEl = el('span', { class: 'sk-r-amount', text: '0' });
-  const body = el('div', { class: 'sk-r-body' },
-    el('div', { class: 'sk-r-hero' },
-      el('div', { class: 'sk-hero-flame hot' },
-        svgIcon(P_FLAME),
-        el('span', { text: String(r.day) })),
-      letterTitle(`DAY ${r.day} CLAIMED`)),
+  const amountEl = el('span', { class: 'sk-r-amount', text: '+0' });
+  const reward = el('div', { class: 'sk-reward' },
+    el('div', { class: 'sk-reward-check' }, svgIcon(P_CHECK)),
+    el('span', { class: 'sk-reward-kicker', text: `DAY ${r.day} REWARD` }),
+    el('h2', { class: 'sk-reward-title', text: 'Reward claimed' }),
     el('div', { class: 'sk-r-coins' },
       el('span', { class: 'sk-coin-lg' }),
       amountEl),
-  );
-  countUp(amountEl, r.reward.coins, 900);
-
-  if (r.waifu) {
-    body.append(charBlock(r.waifu));
-    spawnConfetti(host);
-  }
-
-  body.append(
-    el('div', { class: 'sk-r-note', text: r.waifu
-      ? 'A new character joins your harem!'
-      : 'Next reward unlocks tomorrow' }),
+    el('p', { class: 'sk-reward-note', text: `${fmt(r.reward.coins)} coins added to your balance.` }),
   );
 
-  host.append(body,
-    el('div', { class: 'sk-full-foot' },
-      el('button', {
-        class: 'sk-cta',
-        onclick: () => closeOverlay(activeOverlay, refresh),
-      }, svgIcon(P_CHECK), 'CONTINUE')));
+  countUp(amountEl, r.reward.coins, 700, '+');
+
+  if (r.waifu) reward.append(charBlock(r.waifu));
+
+  reward.append(
+    el('p', { class: 'sk-reward-next', text: 'Next reward unlocks tomorrow' }),
+    el('button', {
+      class: 'sk-cta',
+      onclick: () => closeOverlay(activeOverlay, refresh),
+    }, svgIcon(P_CHECK), 'Continue'),
+  );
+
+  host.append(reward);
 }
 
 function charBlock(w) {
+  const art = artImg(w, 'sk-r-img');
+  if (art.tagName === 'IMG') art.loading = 'eager';
   return el('div', { class: 'sk-r-waifu' },
     el('div', { class: 'sk-r-frame', style: `--rc:${w.rarity_color}` },
       w.is_new_character ? el('span', { class: 'sk-r-new' }, 'NEW') : null,
-      artImg(w, 'sk-r-img')),
-    el('div', { class: 'sk-r-wname', text: w.name || '' }),
-    el('div', { class: 'sk-r-wbadge' },
-      rarityBadge(w.rarity_name, w.rarity_emoji, w.rarity_color)),
+      art),
+    el('div', { class: 'sk-r-winfo' },
+      el('span', { class: 'sk-r-wkicker', text: 'CHARACTER ADDED' }),
+      el('div', { class: 'sk-r-wname', text: w.name || '' }),
+      el('div', { class: 'sk-r-wbadge' },
+        rarityBadge(w.rarity_name, w.rarity_emoji, w.rarity_color))),
   );
 }
 
-function countUp(node, target, dur) {
+function countUp(node, target, dur, prefix = '') {
   const start = performance.now();
   const step = (t) => {
     const p = Math.min(1, (t - start) / dur);
-    node.textContent = fmt(Math.round(target * p));
+    node.textContent = prefix + fmt(Math.round(target * p));
     if (p < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
 
-function spawnConfetti(host) {
-  const colors = ['#F1C40F', '#E74C3C', '#3498DB', '#2ECC71', '#9B59B6', '#E67E22'];
-  const wrap = el('div', { class: 'sk-confetti-wrap' });
-  for (let i = 0; i < 18; i++) {
-    wrap.append(el('i', {
-      class: 'sk-confetti',
-      style: `left:${4 + Math.random() * 92}%;background:${colors[i % colors.length]};animation-delay:${(Math.random() * .5).toFixed(2)}s;animation-duration:${(1.3 + Math.random() * .8).toFixed(2)}s`,
-    }));
-  }
-  host.append(wrap);
-  setTimeout(() => wrap.remove(), 2600);
-}
-
 function closeOverlay(overlay, refresh) {
   if (!overlay) return;
   if (activeOverlay === overlay) activeOverlay = null;
+  document.body.classList.remove('sk-lock');
   overlay.classList.remove('show');
-  setTimeout(() => overlay.remove(), 260);
+  setTimeout(() => overlay.remove(), 280);
   if (refresh) refresh();
 }

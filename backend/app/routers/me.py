@@ -1,14 +1,17 @@
 import math
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 
 from backend.app.auth import TgUser, get_current_user
 from backend.app.routers.common import page_params
-from backend.app.services import coins, users as users_service
+from backend.app.services import coins, media, profile_media, users as users_service
 from backend.app.services.harem import character_detail_for_user
-from backend.app.utils import ApiError
+from backend.app.utils import ApiError, utcnow
 
 router = APIRouter(tags=["me"])
+
+PROFILE_NAME_MAX = 32
+PROFILE_BIO_MAX = 150
 
 
 @router.post("/me/theme")
@@ -44,11 +47,88 @@ async def me(tg: TgUser = Depends(get_current_user)):
     return profile
 
 
+@router.post("/me/profile")
+async def update_profile(body: dict, tg: TgUser = Depends(get_current_user)):
+    from backend.app.db import miniapp_users
+
+    raw_name = body.get("display_name")
+    raw_bio = body.get("bio")
+    if not isinstance(raw_name, str) or not isinstance(raw_bio, str):
+        raise ApiError(400, "INVALID_PROFILE", "Display name and bio must be text")
+
+    name = " ".join(raw_name.split())
+    bio = "\n".join(line.rstrip() for line in raw_bio.replace("\r\n", "\n").replace("\r", "\n").split("\n")).strip()
+
+    if not name:
+        raise ApiError(400, "INVALID_NAME", "Display name cannot be empty")
+    if len(name) > PROFILE_NAME_MAX:
+        raise ApiError(400, "INVALID_NAME", f"Display name must be {PROFILE_NAME_MAX} characters or fewer")
+    if len(bio) > PROFILE_BIO_MAX:
+        raise ApiError(400, "INVALID_BIO", f"Bio must be {PROFILE_BIO_MAX} characters or fewer")
+
+    await users_service.ensure_user(tg)
+    await miniapp_users.update_one(
+        {"telegram_id": tg.id},
+        {"$set": {
+            "display_name": name,
+            "bio": bio,
+            "profile_updated_at": utcnow(),
+        }},
+    )
+    return await users_service.get_profile(tg)
+
+
 @router.get("/me/collection-value")
 async def collection_value(tg: TgUser = Depends(get_current_user)):
     doc = await users_service.ensure_user(tg)
     value = await users_service.compute_collection_value(doc)
     return {"value": value}
+
+
+async def _read_upload(file: UploadFile) -> bytes:
+    data = await file.read(media.MAX_UPLOAD_BYTES + 1)
+    if len(data) > media.MAX_UPLOAD_BYTES:
+        raise ApiError(413, "IMAGE_TOO_LARGE", "Image must be 8 MB or smaller")
+    if not data:
+        raise ApiError(400, "INVALID_IMAGE", "Choose an image to upload")
+    return data
+
+
+async def _replace_profile_media(tg: TgUser, kind: str, file: UploadFile) -> dict:
+    await users_service.ensure_user(tg)
+    data = await _read_upload(file)
+    await profile_media.replace_image(tg.id, kind, data)
+    return await users_service.get_profile(tg)
+
+
+@router.post("/me/avatar")
+async def upload_avatar(
+    file: UploadFile = File(...),
+    tg: TgUser = Depends(get_current_user),
+):
+    return await _replace_profile_media(tg, "avatar", file)
+
+
+@router.delete("/me/avatar")
+async def delete_avatar(tg: TgUser = Depends(get_current_user)):
+    await users_service.ensure_user(tg)
+    await profile_media.remove_image(tg.id, "avatar")
+    return await users_service.get_profile(tg)
+
+
+@router.post("/me/banner")
+async def upload_banner(
+    file: UploadFile = File(...),
+    tg: TgUser = Depends(get_current_user),
+):
+    return await _replace_profile_media(tg, "banner", file)
+
+
+@router.delete("/me/banner")
+async def delete_banner(tg: TgUser = Depends(get_current_user)):
+    await users_service.ensure_user(tg)
+    await profile_media.remove_image(tg.id, "banner")
+    return await users_service.get_profile(tg)
 
 
 @router.get("/me/transactions")
@@ -73,8 +153,9 @@ async def toggle_favorite(character_id: int, tg: TgUser = Depends(get_current_us
 @router.get("/users/search")
 async def user_search(
     q: str = Query(..., min_length=2),
+    limit: int = Query(10, ge=1, le=30),
     tg: TgUser = Depends(get_current_user),
 ):
     from backend.app.services.users import search_all_users
-    rows = await search_all_users(q, limit=10)
-    return {"items": [r for r in rows if r["id"] != tg.id]}
+    rows = await search_all_users(q, limit=limit + 1)
+    return {"items": [r for r in rows if r["id"] != tg.id][:limit]}

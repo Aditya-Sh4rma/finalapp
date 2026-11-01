@@ -1,8 +1,11 @@
 /* ===== HOME ===== */
 .hero-greeting { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
-.hero-greeting .avatar { width: 46px; height: 46px; font-size: 18px; }
-.hero-hi h1 { font-size: 19px; }
-.hero-hi p { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.hero-greeting .avatar { width: 48px; height: 48px; font-size: 18px; }
+.hero-hi h1 { font-size: 20px; letter-spacing: .2px; }
+.hero-hi p {
+  font-size: 10.5px; color: var(--muted); font-weight: 800;
+  letter-spacing: 1.8px; text-transform: uppercase;
+}
 
 .balance-card {
   margin-top: 16px;
@@ -15,9 +18,13 @@
   position: relative;
   overflow: hidden;
 }
-.balance-label { font-size: 11.5px; letter-spacing: .8px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+.balance-label { font-size: 10.5px; letter-spacing: 1.6px; color: var(--muted); font-weight: 800; text-transform: uppercase; }
 .balance-value { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
-.balance-value .amount { font-size: 32px; font-weight: 800; color: var(--gold); letter-spacing: .5px; }
+.balance-value .amount {
+  font-family: var(--font-display);
+  font-size: 34px; font-weight: 800; color: var(--gold); letter-spacing: .5px;
+  font-variant-numeric: tabular-nums;
+}
 .coin-big {
   width: 34px; height: 34px; border-radius: 50%;
   background: radial-gradient(circle at 32% 28%, #FFE9B0, #F0AE33 72%);
@@ -35,7 +42,15 @@
   transition: transform .15s ease;
 }
 .qa-item:active { transform: scale(.94); }
-.qa-item svg { width: 21px; height: 21px; color: var(--cyan); }
+.qa-item svg {
+  width: 34px; height: 34px;
+  padding: 7px;
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid rgba(var(--accent-rgb), 0.22);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
+}
 
 .spin-banner {
   margin-top: 16px;
@@ -51,8 +66,8 @@
   position: relative;
 }
 .spin-banner:active { transform: scale(.98); }
-.spin-banner .sb-title { color: #fff; font-size: 17px; font-weight: 800; }
-.spin-banner .sb-sub { color: rgba(255,255,255,.82); font-size: 12.5px; font-weight: 600; margin-top: 3px; }
+.spin-banner .sb-title { color: var(--on-accent); font-size: 17px; font-weight: 800; }
+.spin-banner .sb-sub { color: var(--on-accent); opacity: .82; font-size: 12.5px; font-weight: 600; margin-top: 3px; }
 .spin-banner .sb-cta {
   background: rgba(11,10,20,.55);
   backdrop-filter: blur(4px);

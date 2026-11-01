@@ -1,7 +1,7 @@
 /* ============================================================
    DESIGN TOKENS — Dark (default) & Light (Ivory + Crimson)
    ============================================================ */
-:root {
+:root, [data-theme="sakura"], [data-theme="dark"] {
   --bg: #0E0D12;
   --wash-a: rgba(214, 51, 89, 0.09);
   --wash-b: rgba(214, 51, 89, 0.04);
@@ -58,6 +58,14 @@
   --radius: 18px;
   --radius-sm: 12px;
 
+  /* display face for headings + big numerals (loaded in index.html) */
+  --font-display: 'Bricolage Grotesque', 'Manrope', -apple-system, sans-serif;
+
+  /* game-poster stages are always dark rooms, in every theme */
+  --stage-text: #F5F0FA;
+  --stage-sub: rgba(235, 228, 248, 0.62);
+  --stage-gold: #FFDF9E;
+
   /* rarity identity — identical in both themes */
   --r-common: #5B8DEF;
   --r-rare: #FF9E45;
@@ -67,7 +75,7 @@
   --r-seraphic: #FF9ECF;
 }
 
-[data-theme="light"] {
+[data-theme="ivory"], [data-theme="light"] {
   --bg: #F6F1E7;
   --wash-a: rgba(179, 36, 75, 0.06);
   --wash-b: rgba(179, 36, 75, 0.02);
@@ -152,12 +160,13 @@ input, textarea, select {
   width: 100%;
   transition: border-color .18s ease;
 }
-input:focus, textarea:focus { border-color: var(--accent); }
+input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+::selection { background: rgba(var(--accent-rgb), 0.32); }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 
 ::-webkit-scrollbar { width: 0; height: 0; }
 
-h1, h2, h3 { font-weight: 800; letter-spacing: 0.2px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.2px; }
 
 .muted { color: var(--muted); }
 .gold { color: var(--gold); }
@@ -168,10 +177,127 @@ h1, h2, h3 { font-weight: 800; letter-spacing: 0.2px; }
 .page {
   flex: 1;
   padding: 12px 16px calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 20px);
-  animation: pageIn .22s ease both;
+  animation: pageIn .22s ease backwards;
+}
+/* custom header pages (profile/settings/transactions): keep content clear of the status bar */
+body.no-topbar .page {
+  padding-top: calc(14px + env(safe-area-inset-top, 0px));
+}
+/* tabbar hidden (immersive game pages) — no dock offset needed */
+body.immersive-page .page {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
 }
 
 @keyframes pageIn {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+/* ============================================================
+   EXTRA THEMES — Oni Violet (dark), Soda Mint (light),
+   Kitsune Gold (dark). Frontend-only; backend still uses
+   light/dark mapping (see js/theme.js).
+   ============================================================ */
+[data-theme="oni"] {
+  --bg: #0B0B18;
+  --wash-a: rgba(139, 92, 246, 0.12);
+  --wash-b: rgba(34, 211, 238, 0.06);
+  --surface: #141428;
+  --surface-2: #1A1A32;
+  --surface-deep: #0D0D1C;
+  --elevated: #20203A;
+  --text: #EDEBFF;
+  --text-muted: #9A94C7;
+  --border: rgba(167, 139, 250, 0.14);
+  --border-strong: rgba(167, 139, 250, 0.28);
+  --input-bg: #1A1A32;
+  --accent: #8B5CF6;
+  --accent-hover: #7C4DFF;
+  --accent-rgb: 139, 92, 246;
+  --accent-b-rgb: 76, 42, 165;
+  --accent-soft: rgba(139, 92, 246, 0.14);
+  --on-accent: #FFFFFF;
+  --gradient: linear-gradient(135deg, #8B5CF6 0%, #4C2AA5 100%);
+  --glow-accent: rgba(139, 92, 246, 0.32);
+  --gold: #FFD166;
+  --gold-soft: rgba(255, 209, 102, 0.12);
+  --gold-border: rgba(255, 209, 102, 0.26);
+  --nav-bg: rgba(11, 11, 24, 0.92);
+  --bar-line: rgba(167, 139, 250, 0.12);
+  --overlay: rgba(6, 6, 16, 0.74);
+  --scrim: rgba(8, 8, 22, 0.62);
+  --skeleton-hi: rgba(167, 139, 250, 0.08);
+  --shadow: 0 10px 28px rgba(0,0,0,.45);
+  --shadow-soft: 0 6px 18px rgba(0,0,0,.28);
+}
+
+[data-theme="soda"] {
+  --bg: #EAF6F1;
+  --wash-a: rgba(13, 148, 136, 0.08);
+  --wash-b: rgba(13, 148, 136, 0.03);
+  --surface: #FDFEFB;
+  --surface-2: #E4F0E9;
+  --surface-deep: #D8E8DF;
+  --elevated: #FFFFFF;
+  --text: #17322B;
+  --text-muted: #6E8A80;
+  --border: rgba(23, 90, 78, 0.14);
+  --border-strong: rgba(23, 90, 78, 0.26);
+  --input-bg: #FFFFFF;
+  --accent: #0D9488;
+  --accent-hover: #0B7E75;
+  --accent-rgb: 13, 148, 136;
+  --accent-b-rgb: 9, 96, 89;
+  --accent-soft: rgba(13, 148, 136, 0.10);
+  --on-accent: #FFFFFF;
+  --gradient: linear-gradient(135deg, #14B8A6 0%, #0B6E64 100%);
+  --glow-accent: rgba(13, 148, 136, 0.20);
+  --gold: #B8860B;
+  --gold-soft: rgba(184, 134, 11, 0.10);
+  --gold-border: rgba(184, 134, 11, 0.28);
+  --nav-bg: rgba(240, 249, 245, 0.94);
+  --bar-line: rgba(23, 90, 78, 0.12);
+  --overlay: rgba(20, 45, 38, 0.45);
+  --scrim: rgba(18, 40, 34, 0.55);
+  --skeleton-hi: rgba(23, 90, 78, 0.06);
+  --shadow: 0 8px 22px rgba(30, 90, 78, .12);
+  --shadow-soft: 0 4px 14px rgba(30, 90, 78, .08);
+}
+
+/* light themes: deepen the palest rarity inks so badges stay legible on white */
+[data-theme="ivory"], [data-theme="light"], [data-theme="soda"] {
+  --r-legendary: #9A7208;
+  --r-mythic: #0B8A9E;
+  --r-seraphic: #C2437F;
+  --r-astral: #7C5CD6;
+}
+
+[data-theme="kitsune"] {
+  --bg: #100C08;
+  --wash-a: rgba(245, 158, 11, 0.10);
+  --wash-b: rgba(245, 158, 11, 0.04);
+  --surface: #1A140D;
+  --surface-2: #221A10;
+  --surface-deep: #120D07;
+  --elevated: #292015;
+  --text: #F7EEDF;
+  --text-muted: #A89880;
+  --border: rgba(245, 180, 80, 0.14);
+  --border-strong: rgba(245, 180, 80, 0.28);
+  --input-bg: #221A10;
+  --accent: #F59E0B;
+  --accent-hover: #D98706;
+  --accent-rgb: 245, 158, 11;
+  --accent-b-rgb: 146, 90, 8;
+  --accent-soft: rgba(245, 158, 11, 0.13);
+  --on-accent: #2A1A00;
+  --gradient: linear-gradient(135deg, #FBBF24 0%, #B45309 100%);
+  --glow-accent: rgba(245, 158, 11, 0.30);
+  --nav-bg: rgba(16, 12, 8, 0.92);
+  --bar-line: rgba(245, 180, 80, 0.12);
+  --overlay: rgba(10, 7, 4, 0.74);
+  --scrim: rgba(14, 10, 5, 0.62);
+  --skeleton-hi: rgba(245, 180, 80, 0.08);
+  --shadow: 0 10px 28px rgba(0,0,0,.45);
+  --shadow-soft: 0 6px 18px rgba(0,0,0,.28);
 }

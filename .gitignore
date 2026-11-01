@@ -1,4 +1,7 @@
 .env
+.emv
+.proxy.env
+music_cache/
 *.session
 *.session-journal
 __pycache__/

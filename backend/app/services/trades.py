@@ -138,12 +138,24 @@ async def create_trade(tg_user, partner_ref: dict, offered: list, requested: lis
                 source=reference)
 
         now = utcnow()
+        partner_ma = await miniapp_users.find_one(
+            {"telegram_id": partner["id"]}, {"display_name": 1})
+        initiator_ma = await miniapp_users.find_one(
+            {"telegram_id": tg_user.id}, {"display_name": 1})
+        initiator_name = (
+            (initiator_ma or {}).get("display_name")
+            or tg_user.first_name or tg_user.username or "Player"
+        )
+        partner_name = (
+            (partner_ma or {}).get("display_name")
+            or display_name(partner)
+        )
         doc = {
             "trade_id": seq,
             "initiator_id": tg_user.id,
-            "initiator_name": tg_user.first_name or tg_user.username or "Player",
+            "initiator_name": initiator_name,
             "partner_id": partner["id"],
-            "partner_name": display_name(partner),
+            "partner_name": partner_name,
             "offered": [{"character_id": i["character_id"], "quantity": int(i["quantity"])}
                         for i in offered],
             "requested": [{"character_id": i["character_id"], "quantity": int(i["quantity"])}

@@ -50,6 +50,8 @@ global_messages = LazyCollection("global_messages", miniapp=True)
 conversations = LazyCollection("conversations", miniapp=True)
 messages = LazyCollection("messages", miniapp=True)
 miniapp_users = LazyCollection("miniapp_users", miniapp=True)
+follows = LazyCollection("follows", miniapp=True)
+reps = LazyCollection("reps", miniapp=True)
 brickstacker_sessions = LazyCollection("brickstacker_sessions", miniapp=True)
 brickstacker_scores = LazyCollection("brickstacker_scores", miniapp=True)
 mines_sessions = LazyCollection("mines_sessions", miniapp=True)
@@ -127,6 +129,21 @@ async def ensure_indexes():
     await messages.create_index([("conversation_id", 1), ("created_at", 1)])
 
     await miniapp_users.create_index([("telegram_id", 1)], unique=True)
+
+    await follows.create_index(
+        [("follower_id", 1), ("following_id", 1)],
+        unique=True,
+        name="uniq_follow_pair",
+    )
+    await follows.create_index([("following_id", 1), ("created_at", -1)])
+    await follows.create_index([("follower_id", 1), ("created_at", -1)])
+
+    await reps.create_index(
+        [("giver_id", 1), ("receiver_id", 1)],
+        unique=True,
+        name="uniq_rep_pair",
+    )
+    await reps.create_index([("receiver_id", 1), ("created_at", -1)])
 
     await brickstacker_sessions.create_index([("token", 1)])
     await brickstacker_sessions.create_index([("created_at", 1)], expireAfterSeconds=600)

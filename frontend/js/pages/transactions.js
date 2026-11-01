@@ -1,7 +1,7 @@
-import { api } from '../api.js';
-import { store } from '../store.js';
-import { onCleanup } from '../router.js';
-import { el, icon, fmt, emptyState, coinDot, timeAgo } from '../ui.js';
+import { api } from '../api.js?v=20261031d';
+import { store } from '../store.js?v=20261031d';
+import { onCleanup } from '../router.js?v=20261031d';
+import { el, icon, fmt, emptyState, coinDot, timeAgo } from '../ui.js?v=20261031d';
 
 const FILTERS = [
   [null, 'All'],
@@ -50,8 +50,14 @@ export async function render(container) {
   });
 
   container.append(
-    el('div', { class: 'row-between mb-12' },
-      el('h2', { class: 'fs-18', text: 'Coin History' }),
+    el('div', { class: 'subpage-bar' },
+      el('button', {
+        class: 'subpage-back',
+        type: 'button',
+        'aria-label': 'Back',
+        onclick: () => history.back(),
+      }, icon('back')),
+      el('h1', { class: 'subpage-title', text: 'Coin History' }),
       el('span', { class: 'coin-pill' }, el('span', { class: 'coin-ic' }), fmt(store.coins)),
     ),
     chipsRow,

@@ -1,20 +1,21 @@
-import { api } from '../api.js';
-import { el, icon, emptyState, timeAgo } from '../ui.js';
-import { navigate } from '../router.js';
-import { store } from '../store.js';
-import { haptic } from '../tg.js';
+import { api } from '../api.js?v=20261031d';
+import { el, icon, emptyState, timeAgo } from '../ui.js?v=20261031d';
+import { navigate } from '../router.js?v=20261031d';
+import { store } from '../store.js?v=20261031d';
+import { haptic } from '../tg.js?v=20261031d';
 
+/* mid-tone palette: legible on dark AND light themes */
 const TYPE_META = {
-  auction_outbid: { ic: 'gavel', color: '#FF5C7A' },
-  auction_won: { ic: 'trophy', color: '#FFD166' },
-  auction_sold: { ic: 'coins', color: '#62E6A7' },
+  auction_outbid: { ic: 'gavel', color: '#F43F5E' },
+  auction_won: { ic: 'trophy', color: '#B8860B' },
+  auction_sold: { ic: 'coins', color: '#22A06B' },
   auction_ended: { ic: 'clock', color: '#9691AE' },
-  buy_now: { ic: 'zap', color: '#5EE7F7' },
-  trade_request: { ic: 'swap', color: '#B18CFF' },
-  trade_accepted: { ic: 'check', color: '#62E6A7' },
-  trade_declined: { ic: 'x', color: '#FF5C7A' },
+  buy_now: { ic: 'zap', color: '#0899B8' },
+  trade_request: { ic: 'swap', color: '#7C5CD6' },
+  trade_accepted: { ic: 'check', color: '#22A06B' },
+  trade_declined: { ic: 'x', color: '#F43F5E' },
   trade_cancelled: { ic: 'x', color: '#9691AE' },
-  new_message: { ic: 'chat', color: '#5EE7F7' },
+  new_message: { ic: 'chat', color: '#0899B8' },
 };
 
 function routeFor(n) {

@@ -11,6 +11,7 @@ gated by a daily HMAC token (`me.avatar_token`) derived from the bot token.
 Negative results are cached briefly; positive ones for hours — so normal
 chat polling never triggers Telegram API calls.
 """
+import glob as _glob
 import hashlib
 import hmac
 import os
@@ -92,11 +93,12 @@ async def _fetch_from_telegram(user_id: int) -> str | None:
             import asyncio as _aio
 
             dl = None
+            file_base = f"https://api.telegram.org/file/bot{token}"
             for delay in (0, 1, 2):
                 if delay:
                     await _aio.sleep(delay)
                 try:
-                    dl = await cli.get(f"{base}/{file_path}")
+                    dl = await cli.get(f"{file_base}/{file_path}")
                 except httpx.HTTPError:
                     dl = None
                 if dl is not None and dl.status_code == 200 \

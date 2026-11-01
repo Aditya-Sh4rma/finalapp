@@ -1,8 +1,8 @@
-import { api } from '../api.js';
-import { store } from '../store.js';
-import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt } from '../ui.js';
-import { haptic } from '../tg.js';
+import { api } from '../api.js?v=20261031d';
+import { store } from '../store.js?v=20261031d';
+import { navigate, onCleanup } from '../router.js?v=20261031d';
+import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt } from '../ui.js?v=20261031d';
+import { haptic } from '../tg.js?v=20261031d';
 
 export async function render(container, params, query = {}) {
   let picked = null; // selected offered char entries [{character_id, quantity, character}]
@@ -46,10 +46,11 @@ export async function render(container, params, query = {}) {
               haptic();
               partner = u;
               partnerBox.innerHTML = '';
+              const uname = u.name || u.display_name || u.first_name || u.username;
               partnerBox.append(
-                avatarEl(u.first_name || u.username),
+                avatarEl(uname, u.photo_url || null),
                 el('div', { class: 'grow' },
-                  el('b', { class: 'fs-14', text: u.first_name || u.username }),
+                  el('b', { class: 'fs-14', text: uname }),
                   el('p', { class: 'muted fs-11', text: u.username ? '@' + u.username : `ID ${u.id}` }),
                 ),
                 el('button', {
@@ -67,8 +68,8 @@ export async function render(container, params, query = {}) {
               results.innerHTML = '';
             },
           },
-            avatarEl(u.first_name || u.username, null, 28),
-            el('span', {}, `${u.first_name || ''} ${u.username ? '@' + u.username : ''}`),
+            avatarEl(u.name || u.display_name || u.first_name || u.username, u.photo_url || null, 28),
+            el('span', {}, `${u.name || u.display_name || u.first_name || ''} ${u.username ? '@' + u.username : ''}`),
           );
           results.append(row);
         });
@@ -88,10 +89,11 @@ export async function render(container, params, query = {}) {
       if (!u) return;
       partner = u;
       partnerBox.innerHTML = '';
+      const uname = u.name || u.display_name || u.first_name || u.username;
       partnerBox.append(
-        avatarEl(u.first_name || u.username),
+        avatarEl(uname, u.photo_url || null),
         el('div', { class: 'grow' },
-          el('b', { class: 'fs-14', text: u.first_name || u.username }),
+          el('b', { class: 'fs-14', text: uname }),
           el('p', { class: 'muted fs-11', text: u.username ? '@' + u.username : `ID ${u.id}` }),
         ),
         el('span', { class: 'success-text fw-800 fs-12' }, icon('check')),

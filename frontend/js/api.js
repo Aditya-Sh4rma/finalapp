@@ -1,11 +1,22 @@
-import { initData, isTelegram } from './tg.js';
-import { currentNavSignal } from './router.js';
+import { initData, isTelegram } from './tg.js?v=20261031d';
+import { currentNavSignal } from './router.js?v=20261031d';
 
 const BASE = '/api/v1';
 
 function devId() {
   const p = new URLSearchParams(location.search);
   return p.get('dev_id');
+}
+
+function authHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (isTelegram()) {
+    headers['Authorization'] = `tma ${initData()}`;
+  } else {
+    const dev = devId();
+    if (dev) headers['X-Dev-Id'] = dev;
+  }
+  return headers;
 }
 
 export class ApiError extends Error {
@@ -17,13 +28,7 @@ export class ApiError extends Error {
 }
 
 async function request(method, path, body, opts = {}) {
-  const headers = { 'Content-Type': 'application/json' };
-  if (isTelegram()) {
-    headers['Authorization'] = `tma ${initData()}`;
-  } else {
-    const dev = devId();
-    if (dev) headers['X-Dev-Id'] = dev;
-  }
+  const headers = authHeaders({ 'Content-Type': 'application/json' });
 
   let url = BASE + path;
   if (opts.query) {
@@ -88,8 +93,39 @@ async function request(method, path, body, opts = {}) {
   return data;
 }
 
+async function upload(path, file, opts = {}) {
+  const form = new FormData();
+  form.append(opts.field || 'file', file, file.name || 'upload');
+  const fetchOpts = {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  };
+  if (opts.timeout) {
+    fetchOpts.signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+      ? AbortSignal.timeout(opts.timeout)
+      : undefined;
+  }
+
+  let res;
+  try {
+    res = await fetch(BASE + path, fetchOpts);
+  } catch (e) {
+    if (e.name === 'AbortError' || e.name === 'TimeoutError') {
+      throw new ApiError(0, 'Upload timed out. Try again.');
+    }
+    throw new ApiError(0, 'Network error. Check your connection.');
+  }
+
+  let data = null;
+  try { data = await res.json(); } catch (_) { /* noop */ }
+  if (!res.ok) throw new ApiError(res.status, data?.detail, data?.code);
+  return data;
+}
+
 export const api = {
   get: (path, query) => request('GET', path, undefined, { query }),
   post: (path, body, opts) => request('POST', path, body ?? {}, opts),
   del: (path, opts) => request('DELETE', path, undefined, opts),
+  upload,
 };

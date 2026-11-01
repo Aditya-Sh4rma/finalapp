@@ -1,46 +1,58 @@
-import { el, icon, fmt } from './ui.js';
-import { store } from './store.js';
-import { navigate, startRouter, registerRoutes } from './router.js';
-import { init as tgInit, isTelegram, haptic } from './tg.js';
-import { initTheme, syncFromServer } from './theme.js';
-import { api } from './api.js';
+import { el, icon, fmt } from './ui.js?v=20261031d';
+import { store } from './store.js?v=20261031d';
+import { navigate, startRouter, registerRoutes } from './router.js?v=20261031d';
+import { init as tgInit, isTelegram, haptic, syncChrome } from './tg.js?v=20261031d';
+import { initTheme, syncFromServer } from './theme.js?v=20261031d';
+import { api } from './api.js?v=20261031d';
+import { openUserSearch } from './userDirectory.js?v=20261031d';
 
-import * as home from './pages/home.js';
-import * as lounge from './pages/lounge.js';
-import * as market from './pages/market.js';
-import * as harem from './pages/harem.js';
-import * as character from './pages/character.js';
-import * as search from './pages/search.js';
-import * as spin from './pages/spin.js';
-import * as auction from './pages/auction.js';
-import * as auctionDetail from './pages/auctionDetail.js';
-import * as createAuction from './pages/createAuction.js';
-import * as trades from './pages/trades.js';
-import * as tradeNew from './pages/tradeNew.js';
-import * as globalChat from './pages/globalChat.js';
-import * as notifications from './pages/notifications.js';
-import * as profile from './pages/profile.js';
-import * as leaderboard from './pages/leaderboard.js';
-import * as transactions from './pages/transactions.js';
-import * as settings from './pages/settings.js';
-import * as unoLobby from '../uno/lobby.js';
-import * as unoRoom from '../uno/room.js';
-import * as brickStacker from '../brickstacker/game.js';
-import * as mines from '../mines/game.js';
-import * as musicLobby from '../music/lobby.js';
-import * as musicRoom from '../music/room.js';
+import * as home from './pages/home.js?v=20261031d';
+import * as lounge from './pages/lounge.js?v=20261031d';
+import * as market from './pages/market.js?v=20261031d';
+import * as character from './pages/character.js?v=20261031d';
+import * as search from './pages/search.js?v=20261031d';
+import * as spin from './pages/spin.js?v=20261031d';
+import * as auction from './pages/auction.js?v=20261031d';
+import * as auctionDetail from './pages/auctionDetail.js?v=20261031d';
+import * as createAuction from './pages/createAuction.js?v=20261031d';
+import * as trades from './pages/trades.js?v=20261031d';
+import * as tradeNew from './pages/tradeNew.js?v=20261031d';
+import * as globalChat from './pages/globalChat.js?v=20261031d';
+import * as notifications from './pages/notifications.js?v=20261031d';
+import * as profile from './pages/profile.js?v=20261031d';
+import * as userProfile from './pages/userProfile.js?v=20261031d';
+import * as leaderboard from './pages/leaderboard.js?v=20261031d';
+import * as transactions from './pages/transactions.js?v=20261031d';
+import * as settings from './pages/settings.js?v=20261031d';
+import * as brickStacker from '../brickstacker/game.js?v=20261031d';
+import * as mines from '../mines/game.js?v=20261031d';
+import * as musicLobby from '../music/lobby.js?v=20261031d';
+import * as musicRoom from '../music/room.js?v=20261031d';
 
 function renderTopbar() {
   const bar = document.getElementById('topbar');
   bar.innerHTML = '';
+  bar.oncontextmenu = (e) => e.preventDefault();
 
-  const brand = el('a', { class: 'brand', href: '#/' },
-    el('span', { class: 'logo' }, icon('gem')),
+  const brand = el('button', {
+    class: 'brand',
+    type: 'button',
+    'aria-label': 'Waifu Realm home',
+    onclick: () => navigate('/'),
+  },
     el('div', {},
-      el('span', { text: 'Character Realm' }),
+      el('span', { text: 'Waifu Realm' }),
       el('small', { text: 'COLLECT · TRADE · WIN' }),
     ),
   );
+
+  const searchBtn = el('button', {
+    class: 'icon-btn top-search-btn',
+    type: 'button',
+    title: 'Search players',
+    'aria-label': 'Search players',
+    onclick: () => { haptic(); openUserSearch(); },
+  }, icon('search'));
 
   const coinsPill = el('button', {
     class: 'coin-pill',
@@ -60,7 +72,7 @@ function renderTopbar() {
     }));
   }
 
-  bar.append(brand, el('div', { class: 'top-actions' }, coinsPill, bellBtn));
+  bar.append(brand, el('div', { class: 'top-actions' }, searchBtn, coinsPill, bellBtn));
 }
 
 function coinIconSpan() {
@@ -70,40 +82,57 @@ function coinIconSpan() {
 function renderTabbar() {
   const bar = document.getElementById('tabbar');
   bar.innerHTML = '';
+  bar.oncontextmenu = (e) => e.preventDefault();
 
-  const mk = (key, href, ic, label) =>
-    el('a', { class: 'tab-item', 'data-key': key, href }, icon(ic), label);
+  const mk = (key, path, ic, label) =>
+    el('button', {
+      class: 'tab-item',
+      type: 'button',
+      'data-key': key,
+      onclick: () => navigate(path),
+    }, icon(ic), label);
 
   bar.append(
-    mk('/', '#/', 'home', 'Home'),
-    mk('/lounge', '#/lounge', 'sofa', 'Lounge'),
+    mk('/', '/', 'home', 'Home'),
+    mk('/lounge', '/lounge', 'sofa', 'Lounge'),
     (() => {
       const wrap = el('div', { class: 'tab-spin-wrap' });
       wrap.append(el('button', {
         class: 'tab-spin',
+        type: 'button',
+        'aria-label': 'Spin',
         onclick: () => { haptic(); navigate('/spin'); },
       }, icon('zap')));
       return wrap;
     })(),
-    mk('/market', '#/market', 'market', 'Market'),
-    mk('/profile', '#/profile', 'user', 'Profile'),
+    mk('/market', '/market', 'market', 'Market'),
+    mk('/profile', '/profile', 'user', 'Profile'),
   );
 }
 
 async function bootstrap() {
-  initTheme();
+  const initialTheme = initTheme();
   tgInit();
+  syncChrome(initialTheme);
   registerRoutes([
     { pattern: '/', page: home },
     { pattern: '/lounge', page: lounge },
     { pattern: '/market', page: market },
-    { pattern: '/harem', page: harem },
+    {
+      pattern: '/harem',
+      page: {
+        render: (container, params, query) => {
+          try {
+            history.replaceState(null, '', location.pathname + location.search + '#/market');
+          } catch (_) {}
+          return market.render(container, params, { ...query, tab: 'harem' });
+        },
+      },
+    },
     { pattern: '/char/:id', page: character },
     { pattern: '/search', page: search },
     { pattern: '/spin', page: spin },
     { pattern: '/spin/play', page: { render: spin.renderPlay } },
-    { pattern: '/uno', page: unoLobby },
-    { pattern: '/uno/room/:id', page: unoRoom },
     { pattern: '/music', page: musicLobby },
     { pattern: '/music/room/:id', page: musicRoom },
     { pattern: '/auction', page: auction },
@@ -114,9 +143,11 @@ async function bootstrap() {
     { pattern: '/chat', page: globalChat },
     { pattern: '/notifications', page: notifications },
     { pattern: '/profile', page: profile },
+    { pattern: '/user/:id', page: userProfile },
     { pattern: '/leaderboard', page: leaderboard },
     { pattern: '/transactions', page: transactions },
     { pattern: '/settings', page: settings },
+    { pattern: '/settings/theme', page: { render: settings.renderTheme } },
     { pattern: '/brickstacker', page: brickStacker },
     { pattern: '/mines', page: mines },
   ]);

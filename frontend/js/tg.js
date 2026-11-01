@@ -8,13 +8,37 @@ export function initData() {
   return tg ? (tg.initData || '') : '';
 }
 
+/* native Telegram chrome follows the app theme (dark bars on dark
+   themes, paper bars on light themes) */
+const CHROME = {
+  sakura: ['#0E0D12', '#0E0D12'],
+  dark: ['#0E0D12', '#0E0D12'],
+  oni: ['#0B0B18', '#0B0B18'],
+  kitsune: ['#100C08', '#100C08'],
+  ivory: ['#F6F1E7', '#F6F1E7'],
+  light: ['#F6F1E7', '#F6F1E7'],
+  soda: ['#EAF6F1', '#EAF6F1'],
+};
+
+export function syncChrome(themeId) {
+  if (!tg) return;
+  const [header, bg] = CHROME[themeId] || CHROME.sakura;
+  try {
+    tg.setHeaderColor(header);
+    tg.setBackgroundColor(bg);
+  } catch (_) {}
+}
+
 export function init() {
   if (!tg) return;
   try {
     tg.ready();
     tg.expand();
-    tg.setHeaderColor('#0B0A14');
-    tg.setBackgroundColor('#0B0A14');
+    let t = 'sakura';
+    try { t = localStorage.getItem('wr_theme') || 'sakura'; } catch (_) {}
+    if (t === 'dark') t = 'sakura';
+    if (t === 'light') t = 'ivory';
+    syncChrome(t);
     if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
   } catch (e) {
     console.warn('Telegram init warning', e);

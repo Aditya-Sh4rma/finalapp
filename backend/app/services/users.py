@@ -1,3 +1,4 @@
+import asyncio
 import re
 from datetime import timedelta
 
@@ -46,8 +47,15 @@ async def get_profile(tg_user) -> dict:
     out = {
         "id": tg_user.id,
         "username": tg_user.username or "",
-        "first_name": tg_user.first_name or "",
-        "photo_url": tg_user.photo_url or "",
+        "first_name": ma.get("display_name") or tg_user.first_name or "",
+        "display_name": ma.get("display_name") or "",
+        "bio": ma.get("bio") or "",
+        "photo_url": "",
+        "avatar_url": None,
+        "avatar_source": "placeholder",
+        "avatar_is_custom": False,
+        "banner_url": None,
+        "banner_is_custom": False,
         "coins": ma.get("coins", 0),
         "spin_count": ma.get("spin_count", 0),
         "theme_preference": ma.get("theme_preference", "light"),
@@ -59,7 +67,8 @@ async def get_profile(tg_user) -> dict:
         "character_count": await _bot_character_count(tg_user.id),
         "streak_count": await _daily_streak(tg_user.id),
     }
-    return out
+    from backend.app.services.profile_view import decorate_own_profile
+    return await decorate_own_profile(out, ma)
 
 
 async def _daily_streak(user_id: int) -> int:
@@ -157,29 +166,114 @@ async def find_user_by_identifier(identifier: str) -> dict | None:
     return None
 
 
+def _search_rank(card: dict, raw: str) -> tuple:
+    """Prefer exact user IDs, then exact handles/names, then prefixes."""
+    name = (card.get("name") or "").strip().lower()
+    display_name = (card.get("display_name") or "").strip().lower()
+    username = (card.get("username") or "").strip().lower()
+    term = raw.strip().lower().lstrip("@")
+    if str(card.get("id")) == raw.strip():
+        return (0, name)
+    if term and term in (name, display_name, username):
+        return (1, name)
+    if term and any(v.startswith(term) for v in (name, display_name, username)):
+        return (2, name)
+    return (3, name)
+
+
 async def search_all_users(q: str, limit: int = 10):
+    """Search Mini-App and bot players by name, username or Telegram ID.
+
+    Bot-only players are deliberately returned without a photo: their profile
+    is readable, but the Mini App does not pretend they have set one up.
+    """
     from backend.app.db import miniapp_users
-    results = []
-    seen_ids = set()
-    async for u in users.find(
-            {"$or": [
-                {"username": {"$regex": re.escape(q.lower()), "$options": "i"}},
-                {"first_name": {"$regex": re.escape(q.lower()), "$options": "i"}},
-            ]},
-            {"id": 1, "username": 1, "first_name": 1}).limit(limit):
-        if u["id"] not in seen_ids:
-            results.append(u); seen_ids.add(u["id"])
+    from backend.app.services.profile_view import profile_card_map
+
+    raw = (q or "").strip().lstrip("@")
+    if len(raw) < 2:
+        return []
+
+    term = re.escape(raw.lower())
+    found_ids: list[int] = []
+    seen_ids: set[int] = set()
+    bot_docs: dict[int, dict] = {}
+
+    # A numeric query is also a direct ID lookup, so IDs that do not appear
+    # in either name field remain searchable.
+    if raw.isdigit():
+        uid = int(raw)
+        bot_doc, mini_doc = await asyncio.gather(
+            users.find_one(
+                {"id": uid},
+                {"id": 1, "username": 1, "first_name": 1,
+                 "character_count": 1}),
+            miniapp_users.find_one(
+                {"telegram_id": uid},
+                {"telegram_id": 1}),
+        )
+        if bot_doc or mini_doc:
+            found_ids.append(uid)
+            seen_ids.add(uid)
+            if bot_doc:
+                bot_docs[uid] = bot_doc
+
+    mini_flt = {"$or": [
+        {"username": {"$regex": term, "$options": "i"}},
+        {"first_name": {"$regex": term, "$options": "i"}},
+        {"display_name": {"$regex": term, "$options": "i"}},
+    ]}
     async for u in miniapp_users.find(
-            {"$or": [
-                {"username": {"$regex": re.escape(q.lower()), "$options": "i"}},
-                {"first_name": {"$regex": re.escape(q.lower()), "$options": "i"}},
-            ]},
+            mini_flt,
             {"telegram_id": 1, "username": 1, "first_name": 1}).limit(limit):
         uid = u.get("telegram_id")
         if uid and uid not in seen_ids:
-            results.append({"id": uid, "username": u.get("username"), "first_name": u.get("first_name")})
+            found_ids.append(uid)
             seen_ids.add(uid)
-    return results[:limit]
+
+    async for u in users.find(
+            {"$or": [
+                {"username": {"$regex": term, "$options": "i"}},
+                {"first_name": {"$regex": term, "$options": "i"}},
+            ]},
+            {"id": 1, "username": 1, "first_name": 1,
+             "character_count": 1}).limit(limit):
+        uid = u.get("id")
+        if uid and uid not in seen_ids:
+            found_ids.append(uid)
+            seen_ids.add(uid)
+        if uid:
+            bot_docs[uid] = u
+
+    if not found_ids:
+        return []
+
+    registered_ids = {
+        row["telegram_id"]
+        async for row in miniapp_users.find(
+            {"telegram_id": {"$in": found_ids}},
+            {"telegram_id": 1},
+        )
+    }
+    cards = await profile_card_map(found_ids, fallback_docs=bot_docs)
+    out = []
+    for uid in found_ids:
+        card = cards.get(uid)
+        if not card:
+            continue
+        registered = uid in registered_ids
+        card["is_registered"] = registered
+        card["character_count"] = int(
+            (bot_docs.get(uid) or {}).get("character_count") or 0)
+        if not registered:
+            card["photo_url"] = None
+            card["avatar_url"] = None
+            card["avatar_source"] = "placeholder"
+            card["avatar_is_custom"] = False
+        out.append(card)
+
+    out.sort(key=lambda card: _search_rank(card, raw))
+    return out[:limit]
 
 
 async def search_users(q: str, limit: int = 10) -> list[dict]:

@@ -59,14 +59,18 @@ async def start_game(tg: TgUser = Depends(get_current_user)):
     if active:
         return StartResponse(token=active["token"], balance=await coins.get_balance(tg.id))
 
-    try:
-        balance = await coins.debit(
-            tg.id, settings.BRICK_STACKER_COST, CHARGE_TX,
-            source="brickstacker_start",
-        )
-    except ApiError:
-        raise ApiError(402, "INSUFFICIENT_COINS",
-                       f"Not enough coins (need {settings.BRICK_STACKER_COST})")
+    cost = settings.BRICK_STACKER_COST
+    if cost > 0:
+        try:
+            balance = await coins.debit(
+                tg.id, cost, CHARGE_TX,
+                source="brickstacker_start",
+            )
+        except ApiError:
+            raise ApiError(402, "INSUFFICIENT_COINS",
+                           f"Not enough coins (need {cost})")
+    else:
+        balance = await coins.get_balance(tg.id)
 
     token = uuid.uuid4().hex
     await brickstacker_sessions.insert_one({

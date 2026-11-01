@@ -15,17 +15,24 @@ async def build_harem_cards(
     sort: str = "recent",
     page: int = 1,
     limit: int = 24,
+    favorite: bool = False,
+    availability: str = "all",
 ):
     entries = await get_harem_entries(user_id)
     if not entries:
-        return {"items": [], "total": 0}
+        return {
+            "items": [],
+            "total": 0,
+            "page": page,
+            "limit": limit,
+            "has_more": False,
+            "stats": {"characters": 0, "copies": 0, "available": 0,
+                      "locked": 0, "favorites": 0},
+        }
 
     ids = [e["id"] for e in entries]
     details = {}
-    flt = {"id": {"$in": ids}}
-    if rarity:
-        flt["rarity"] = rarity
-    async for ch in characters.find(flt):
+    async for ch in characters.find({"id": {"$in": ids}}):
         details[ch["id"]] = serialize_character(ch)
 
     locked_rows = character_locks.aggregate([
@@ -45,21 +52,43 @@ async def build_harem_cards(
             continue
         owned = e.get("count", 0)
         locked = min(locked_map.get(e["id"], 0), owned)
-        if q:
-            term = q.strip().lower()
-            if term and term not in d["name"].lower() and term not in (d["anime"] or "").lower() \
-                    and term != str(d["id"]):
-                continue
-        card = {
+        cards.append({
             **d,
             "owned": owned,
             "locked": locked,
             "available": max(0, owned - locked),
             "favorited": e["id"] in favorites,
-        }
-        cards.append(card)
+        })
 
-    total = len(cards)
+    # Collection stats always describe the whole harem, not the active filters.
+    stats = {
+        "characters": len(cards),
+        "copies": sum(c["owned"] for c in cards),
+        "available": sum(c["available"] for c in cards),
+        "locked": sum(c["locked"] for c in cards),
+        "favorites": sum(1 for c in cards if c["favorited"]),
+    }
+
+    filtered = cards
+    if rarity:
+        filtered = [c for c in filtered if c["rarity"] == rarity]
+    if q:
+        term = q.strip().lower()
+        if term:
+            filtered = [
+                c for c in filtered
+                if term in c["name"].lower()
+                or term in (c["anime"] or "").lower()
+                or term == str(c["id"])
+            ]
+    if favorite:
+        filtered = [c for c in filtered if c["favorited"]]
+    if availability == "available":
+        filtered = [c for c in filtered if c["available"] > 0]
+    elif availability == "locked":
+        filtered = [c for c in filtered if c["locked"] > 0]
+
+    total = len(filtered)
     sorters = {
         "recent": lambda c: c["id"],
         "count": lambda c: (c["owned"], c["id"]),
@@ -69,10 +98,18 @@ async def build_harem_cards(
     }
     key = sorters.get(sort, sorters["recent"])
     reverse = sort != "name"
-    cards.sort(key=key, reverse=reverse)
+    filtered.sort(key=key, reverse=reverse)
 
     start = max(0, (page - 1)) * limit
-    return {"items": cards[start:start + limit], "total": total}
+    end = start + limit
+    return {
+        "items": filtered[start:end],
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "has_more": end < total,
+        "stats": stats,
+    }
 
 
 async def character_detail_for_user(user_id: int, character_id: int) -> dict | None:

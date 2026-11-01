@@ -3,7 +3,6 @@ from pydantic import BaseModel
 
 from backend.app.auth import TgUser, get_current_user
 from backend.app.config import settings
-from backend.app.db import users
 from backend.app.routers.common import page_params
 from backend.app.services import coins
 from backend.app.services.characters import get_character
@@ -24,19 +23,16 @@ async def list_harem(
     rarity: int | None = Query(None, ge=1, le=6),
     sort: str = Query("recent"),
     favorite: bool = Query(False),
+    availability: str = Query("all", pattern="^(all|available|locked)$"),
     page: int = Query(1),
     limit: int = Query(24),
     tg: TgUser = Depends(get_current_user),
 ):
     page, limit = page_params(page, limit, max_limit=60)
-    result = await build_harem_cards(tg.id, q=q, rarity=rarity, sort=sort,
-                                     page=page, limit=limit)
-    if favorite:
-        favs_doc = await users.find_one({"id": tg.id}, {"favorites": 1})
-        favs = set((favs_doc or {}).get("favorites") or [])
-        result["items"] = [c for c in result["items"] if c["id"] in favs]
-        result["total"] = len(result["items"])
-    return result
+    return await build_harem_cards(
+        tg.id, q=q, rarity=rarity, sort=sort, page=page, limit=limit,
+        favorite=favorite, availability=availability,
+    )
 
 
 @router.get("/{character_id}")

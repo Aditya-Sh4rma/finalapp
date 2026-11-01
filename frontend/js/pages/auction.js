@@ -1,8 +1,10 @@
-import { api } from '../api.js';
-import { store } from '../store.js';
-import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, emptyState, coinDot, artImg } from '../ui.js';
-import { haptic } from '../tg.js';
+import { api } from '../api.js?v=20261031d';
+import { store } from '../store.js?v=20261031d';
+import { navigate, onCleanup } from '../router.js?v=20261031d';
+import {
+  el, icon, fmt, toast, emptyState, coinDot, artImg,
+} from '../ui.js?v=20261031d';
+import { haptic } from '../tg.js?v=20261031d';
 
 const TABS = [
   ['browse', 'Browse'],
@@ -11,11 +13,31 @@ const TABS = [
 ];
 
 const SORTS = [
-  ['ending', 'Ending Soon'],
-  ['newest', 'Newly Listed'],
-  ['price_low', 'Lowest Price'],
-  ['price_high', 'Highest Price'],
+  ['ending', 'Ending'],
+  ['newest', 'Newest'],
+  ['price_low', 'Low price'],
+  ['price_high', 'High price'],
 ];
+
+const TAB_SORT = { browse: 'ending', mine: 'newest', bids: 'ending' };
+
+const RARITIES = [
+  { v: null, label: 'All', color: '#9691AE' },
+  { v: 1, label: '🔵 Common', color: '#5B8DEF' },
+  { v: 2, label: '🟠 Rare', color: '#FF9E45' },
+  { v: 3, label: '🟡 Legendary', color: '#FFD166' },
+  { v: 4, label: '💠 Mythic', color: '#5EE7F7' },
+  { v: 5, label: '🌌 Astral', color: '#B18CFF' },
+  { v: 6, label: '🪽 Seraphic', color: '#FF9ECF' },
+];
+
+const STATUS_LABEL = {
+  sold: 'Sold',
+  completed: 'Completed',
+  ended_unsold: 'Ended',
+  cancelled: 'Cancelled',
+  active: 'Live',
+};
 
 function timeLeft(endsAt) {
   const left = new Date(endsAt).getTime() - Date.now();
@@ -28,161 +50,431 @@ function timeLeft(endsAt) {
   return `${m}m`;
 }
 
-export async function render(container, params, query) {
-  let tab = query.tab === 'mine' ? 'mine'
-          : query.tab === 'bids' ? 'bids' : 'browse';
+export async function render(container, params, query = {}) {
+  container.classList.add('au-page');
 
-  /* ---- header ---- */
-  container.append(
-    el('div', { class: 'row-between mb-12' },
-      el('div', {},
-        el('h2', { class: 'fs-20 fw-800', text: 'Auction' }),
-        el('p', { class: 'muted fs-12 mt-8',
-                  text: 'Buy, sell, and compete for rare characters.' }),
-      ),
-    ),
-  );
+  const initialTab = query.tab || query.sub;
+  let tab = ['browse', 'mine', 'bids'].includes(initialTab) ? initialTab : 'browse';
+  let sort = TAB_SORT[tab] || 'ending';
+  let rarity = null;
+  let q = '';
+  let page = 1;
+  let loading = false;
+  let done = false;
+  let reqSeq = 0;
+  let cache = [];
+  let total = 0;
 
-  /* ---- tabs ---- */
-  const tabs = el('div', { class: 'pill-tabs' });
+  /* ---------- header ---------- */
+  const tabBadges = {};
+
+  /* ---------- tabs ---------- */
+  const tabs = el('div', { class: 'au-tabs', role: 'tablist' });
+  const tabBtns = {};
   TABS.forEach(([v, label]) => {
-    tabs.append(el('button', {
-      class: `pill-tab${v === tab ? ' active' : ''}`,
-      text: label,
-      onclick: (e) => {
-        haptic(); tab = v;
-        tabs.querySelectorAll('.pill-tab').forEach(t => t.classList.remove('active'));
-        e.currentTarget.classList.add('active');
-        chipsRow.style.display = tab === 'browse' ? '' : 'none';
-        load();
-      },
-    }));
+    const badge = el('span', { class: 'au-tab-count', hidden: true });
+    tabBadges[v] = badge;
+    const btn = el('button', {
+      class: 'au-tab' + (v === tab ? ' active' : ''),
+      type: 'button',
+      role: 'tab',
+      'aria-selected': String(v === tab),
+      onclick: () => switchTab(v),
+    }, el('span', { text: label }), badge);
+    tabBtns[v] = btn;
+    tabs.append(btn);
   });
-  container.append(tabs);
 
-  /* ---- sort chips (browse only) ---- */
-  let sort = 'ending';
-  const chipsRow = el('div', { class: 'chips-row' });
-  SORTS.forEach(([v, label]) => {
-    chipsRow.append(el('button', {
-      class: `chip${v === sort ? ' active' : ''}`,
-      text: label,
-      onclick: (e) => {
-        haptic(); sort = v;
-        chipsRow.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
-        e.currentTarget.classList.add('active');
-        load();
-      },
-    }));
+  /* ---------- sticky search + filters ---------- */
+  const input = el('input', {
+    type: 'text',
+    placeholder: 'Search character, anime or ID…',
+    enterkeyhint: 'search',
+    'aria-label': 'Search auctions',
   });
-  container.append(chipsRow);
-  if (tab !== 'browse') chipsRow.style.display = 'none';
+  const clearBtn = el('button', {
+    class: 'au-clear',
+    type: 'button',
+    'aria-label': 'Clear search',
+    hidden: true,
+    onclick: () => {
+      input.value = '';
+      clearBtn.hidden = true;
+      if (q) { q = ''; reload(); }
+      input.focus();
+    },
+  }, icon('x'));
 
-  /* ---- list container ---- */
-  const grid = el('div', { class: 'auc-grid' },
-    el('div', { class: 'skeleton', style: 'aspect-ratio:.82;border-radius:18px' }),
-    el('div', { class: 'skeleton', style: 'aspect-ratio:.82;border-radius:18px' }),
+  const sortSel = el('select', {
+    class: 'sort-select au-sort',
+    'aria-label': 'Sort auctions',
+  }, SORTS.map(([v, label]) => el('option', { value: v, text: label })));
+  sortSel.value = sort;
+
+  const countEl = el('span', { class: 'au-count', text: 'Loading…' });
+
+  const rarityRow = el('div', { class: 'au-rarity-row chips-row' },
+    RARITIES.map((r) => el('button', {
+      class: 'chip au-rarity' + (rarity === r.v ? ' active' : ''),
+      type: 'button',
+      'data-rarity': String(r.v),
+      text: r.label,
+      onclick: () => setRarity(r.v),
+    })),
   );
-  container.append(grid);
 
-  /* ---- FAB ---- */
-  const fab = el('button', { class: 'fab', title: 'Create Auction' }, icon('plus'));
-  fab.addEventListener('click', () => { haptic(); navigate('/create-auction'); });
-  container.append(fab);
-  onCleanup(() => fab.remove());
+  const toolbar = el('div', { class: 'au-toolbar' },
+    el('div', { class: 'search-bar au-search' }, icon('search'), input, clearBtn),
+    el('div', { class: 'au-meta' }, countEl, sortSel),
+    rarityRow,
+  );
 
-  /* ---- card builder (compact two-column collectible card) ---- */
-  function aucCard(a) {
+  /* ---------- results ---------- */
+  const results = el('div', { class: 'au-list' });
+  const sentinel = el('div', { class: 'au-sentinel' },
+    el('span', { class: 'au-spinner' }),
+    el('span', { class: 'au-sentinel-text', text: 'Scroll for more' }),
+  );
+  sentinel.hidden = true;
+
+  container.append(tabs, toolbar, results, sentinel);
+
+  /* ---------- rendering ---------- */
+  function updateStats(stats) {
+    if (!stats) return;
+    const badgeMap = {
+      browse: stats.live ?? 0,
+      mine: stats.my_listings ?? 0,
+      bids: stats.my_bids ?? 0,
+    };
+    Object.entries(badgeMap).forEach(([key, n]) => {
+      const b = tabBadges[key];
+      if (!b) return;
+      b.textContent = String(n);
+      b.hidden = !n;
+    });
+  }
+
+  function ownFlag(a, mine, leading) {
+    if (mine) return el('span', { class: 'au-flag own', text: 'Yours' });
+    if (leading) return el('span', { class: 'au-flag win', text: 'Winning' });
+    return null;
+  }
+
+  function auctionRow(a) {
     const ch = a.character || {};
     const mine = a.seller_id === store.me?.id;
     const leading = a.status === 'active' && a.current_bidder_id === store.me?.id;
+    const active = a.status === 'active';
 
-    const price = a.status === 'active'
+    const price = active
       ? (a.current_bid ?? a.starting_bid)
       : (a.sale_price ?? a.current_bid ?? a.starting_bid);
-    const priceLabel = a.status !== 'active'
-      ? a.status
-      : (a.current_bid != null ? 'Current Bid' : 'Starting Bid');
+    const priceLabel = active
+      ? (a.current_bid != null ? 'Current bid' : 'Starting bid')
+      : (a.winner_id ? 'Final price' : 'Starting bid');
 
-    const art = el('div', { class: 'ac-art' });
-    art.append(artImg(ch));
-    if (a.buy_now_price && a.status === 'active')
-      art.append(el('span', { class: 'ac-flag', style: 'position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff', text: 'Buy Now' }));
+    const time = active && a.ends_at
+      ? el('span', {
+          class: 'au-time',
+          'data-ends': a.ends_at,
+          text: timeLeft(a.ends_at) || 'Ended',
+        })
+      : el('span', {
+          class: `status-pill st-${a.status || 'ended_unsold'}`,
+          text: STATUS_LABEL[a.status] || a.status || 'Ended',
+        });
 
-    const body = el('div', { class: 'ac-body' },
-      el('div', { class: 'ac-name', text: ch.name || '#' + a.character_id }),
-      el('div', { class: 'ac-sub', text: `${ch.rarity_emoji || ''} ${ch.rarity_name || ''}`.trim() }),
-      el('div', { class: 'ac-sub', text: ch.anime || '' }),
-      mine ? el('div', { class: 'your-listing', text: 'Your listing' }) : null,
-      leading ? el('div', { class: 'your-listing success-text', text: 'Winning' }) : null,
+    const art = el('div', {
+      class: 'au-art rarity-ring',
+      style: `--rc:${ch.rarity_color || '#9691AE'}`,
+    },
+      artImg(ch, 'au-art-img'),
+      mine ? el('span', { class: 'au-own-chip', text: 'Yours' }) : null,
+    );
 
-      el('div', { class: 'ac-label', text: priceLabel }),
-      el('div', { class: 'ac-price' }, coinDot(13), fmt(price)),
-
-      el('div', { class: 'ac-foot' },
-        a.ends_at && a.status === 'active'
-          ? el('span', {}, `${timeLeft(a.ends_at) ?? ''} left`)
-          : el('span', {}, statusLabel(a.status)),
-        a.bid_count > 0 ? el('span', {}, `${a.bid_count} bid${a.bid_count !== 1 ? 's' : ''}`) : null,
+    return el('button', {
+      class: 'au-row' + (mine ? ' is-mine' : '') + (leading ? ' is-winning' : ''),
+      type: 'button',
+      onclick: () => { haptic(); navigate(`/auction/${a.id}`); },
+    },
+      art,
+      el('div', { class: 'au-body' },
+        el('div', { class: 'au-row-top' },
+          el('span', { class: 'au-name', text: ch.name || '#' + a.character_id }),
+          time,
+        ),
+        el('div', {
+          class: 'au-row-sub',
+          text: `${ch.anime || 'Unknown series'} · ${mine ? 'You' : (a.seller_name || 'Seller')}`,
+        }),
+        el('div', { class: 'au-tags' },
+          el('span', {
+            class: 'au-rarity-pill',
+            style: `--rc:${ch.rarity_color || '#9691AE'}`,
+            text: `${ch.rarity_emoji || ''} ${ch.rarity_name || ''}`.trim(),
+          }),
+          ownFlag(a, mine, leading),
+          a.buy_now_price && active
+            ? el('span', { class: 'au-flag buy', text: 'Buy Now' })
+            : null,
+          a.bid_count > 0
+            ? el('span', { class: 'au-bidcount',
+                text: `${a.bid_count} bid${a.bid_count !== 1 ? 's' : ''}` })
+            : null,
+        ),
+        el('div', { class: 'au-row-bottom' },
+          el('div', { class: 'au-pricebox' },
+            el('span', { class: 'au-price-label', text: priceLabel }),
+            el('span', { class: 'au-price' }, coinDot(12), fmt(price)),
+          ),
+          el('span', { class: 'au-cta' },
+            el('span', { text: active ? (mine ? 'Manage' : 'Bid') : 'Details' }),
+            icon('back')),
+        ),
       ),
     );
-    return el('div', { class: 'auc-card', onclick: () => { haptic(); navigate(`/auction/${a.id}`); } }, art, body);
   }
 
-  function statusPill(s) {
-    const map = { sold: 'Sold', completed: 'Completed', ended_unsold: 'Ended',
-                  cancelled: 'Cancelled', active: 'Live' };
-    return el('span', { class: `status-pill st-${s}`, text: map[s] || s });
+  function emptyForTab() {
+    if (tab === 'browse') {
+      return {
+        title: q || rarity ? 'No matching auctions' : 'No live auctions',
+        sub: q || rarity
+          ? 'Try a different search or rarity.'
+          : 'Be the first to put a character up for bidding.',
+        action: el('button', {
+          class: 'btn btn-primary mt-16',
+          onclick: () => { haptic(); navigate('/create-auction'); },
+          text: 'Create Auction',
+        }),
+      };
+    }
+    if (tab === 'mine') {
+      return {
+        title: "You haven't listed anything",
+        sub: 'Pick a character from your harem and set a starting bid.',
+        action: el('button', {
+          class: 'btn btn-primary mt-16',
+          onclick: () => { haptic(); navigate('/create-auction'); },
+          text: 'Create Auction',
+        }),
+      };
+    }
+    return {
+      title: 'No bids yet',
+      sub: 'Auctions you bid on will appear here with live status.',
+      action: el('button', {
+        class: 'btn btn-primary mt-16',
+        onclick: () => switchTab('browse'),
+        text: 'Browse Auctions',
+      }),
+    };
   }
-  function statusLabel(s) {
-    return { sold: 'Sold', completed: 'Completed', ended_unsold: 'Ended',
-             cancelled: 'Cancelled' }[s] || '';
+
+  function showEmpty() {
+    results.innerHTML = '';
+    const m = emptyForTab();
+    results.append(emptyState('gavel', m.title, m.sub, m.action));
   }
 
-  async function load() {
-    grid.innerHTML = '';
-    grid.append(
-      el('div', { class: 'skeleton', style: 'aspect-ratio:.82;border-radius:18px' }),
-      el('div', { class: 'skeleton', style: 'aspect-ratio:.82;border-radius:18px' }));
-    try {
-      const q = { limit: 30 };
-      if (tab === 'mine') q.mine = 1;
-      else if (tab === 'bids') q.my_bids = 1;
-      else { q.status = 'active'; q.sort = sort; }
-      const res = await api.get('/auctions', q);
-      grid.innerHTML = '';
-
-      if (!res.items.length) {
-        grid.style.display = 'block';
-        const msgs = {
-          browse: ['No auctions right now', 'List one of your characters to start the bidding.'],
-          mine: ["You haven't listed anything", 'Pick a character from your Harem to create an auction.'],
-          bids: ['No bids yet', 'Auctions you participate in will appear here.'],
-        };
-        grid.append(emptyState(
-          'gavel', msgs[tab][0], msgs[tab][1],
-          el('button', { class: 'btn btn-primary mt-16',
-                         onclick: () => navigate(tab === 'bids' ? '/auction' : '/create-auction'),
-                         text: tab === 'bids' ? 'Browse Auctions' : 'Create Auction' })));
-        return;
-      }
-
-      res.items.forEach((a) => grid.append(aucCard(a)));
-    } catch (e) {
-      grid.innerHTML = '';
-      grid.append(emptyState('x', 'Failed to load', e.message));
+  function showSkeleton() {
+    results.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      results.append(el('div', { class: 'au-row au-row-skel' },
+        el('div', { class: 'skeleton au-skel-art' }),
+        el('div', { class: 'au-body' },
+          el('div', { class: 'skeleton au-skel-line', style: 'width:62%' }),
+          el('div', { class: 'skeleton au-skel-line', style: 'width:42%' }),
+          el('div', { class: 'skeleton au-skel-line', style: 'width:74%' }),
+        ),
+      ));
     }
   }
 
-  await load();
+  function updateCount() {
+    const noun = tab === 'mine' ? 'listing' : (tab === 'bids' ? 'bid' : 'auction');
+    if (!total) {
+      countEl.textContent = `0 ${noun}s`;
+      return;
+    }
+    if (cache.length < total) {
+      countEl.textContent = `${fmt(cache.length)} of ${fmt(total)} ${noun}s`;
+    } else {
+      countEl.textContent = `${fmt(total)} ${noun}${total === 1 ? '' : 's'}`;
+    }
+  }
 
-  // live countdown ticker
-  const iv = setInterval(() => {
-    grid.querySelectorAll('[data-ends]').forEach((el) => {
-      const left = new Date(el.dataset.ends).getTime() - Date.now();
-      el.textContent = left <= 0 ? 'Ended' : (timeLeft(el.dataset.ends) ?? '') + ' left';
-      el.parentElement.classList.toggle('hot', left < 5 * 60000);
+  function updateSentinel() {
+    if (done || !cache.length) {
+      sentinel.hidden = true;
+      return;
+    }
+    sentinel.hidden = false;
+    sentinel.classList.toggle('loading', loading);
+    sentinel.querySelector('.au-sentinel-text').textContent =
+      loading ? 'Loading more…' : 'Scroll for more';
+  }
+
+  function syncUrl() {
+    const inMarket = !!container.closest('.market-page');
+    if (inMarket) {
+      container.dispatchEvent(new CustomEvent('auction-tab', {
+        detail: tab, bubbles: true,
+      }));
+      return;
+    }
+    const hash = '#/auction' + (tab !== 'browse' ? '?tab=' + tab : '');
+    try {
+      history.replaceState(null, '', location.pathname + location.search + hash);
+    } catch (_) {}
+  }
+
+  /* ---------- data ---------- */
+  async function load(reset = false) {
+    if (!reset && (loading || done)) return;
+    const seq = ++reqSeq;
+    const nextPage = reset ? 1 : page;
+
+    if (reset) {
+      page = 1;
+      done = false;
+      cache = [];
+      total = 0;
+      showSkeleton();
+      countEl.textContent = 'Loading…';
+      sentinel.hidden = true;
+    }
+    loading = true;
+
+    try {
+      const opts = { page: nextPage, limit: 30, sort };
+      if (tab === 'mine') opts.mine = 1;
+      else if (tab === 'bids') opts.my_bids = 1;
+      else opts.status = 'active';
+      if (q) opts.q = q;
+      if (rarity) opts.rarity = rarity;
+
+      const res = await api.get('/auctions', opts);
+      if (seq !== reqSeq) return;
+
+      if (res.stats) updateStats(res.stats);
+      const items = res.items || [];
+      total = res.total ?? 0;
+
+      if (!items.length && reset) {
+        cache = [];
+        showEmpty();
+      } else if (reset) {
+        cache = items;
+        results.innerHTML = '';
+        items.forEach((a) => results.append(auctionRow(a)));
+      } else {
+        cache.push(...items);
+        items.forEach((a) => results.append(auctionRow(a)));
+      }
+
+      page = nextPage + 1;
+      updateCount();
+      done = res.has_more !== undefined ? !res.has_more : items.length < 30;
+    } catch (e) {
+      if (seq !== reqSeq) return;
+      if (reset) {
+        cache = [];
+        total = 0;
+        showEmpty();
+        updateCount();
+      }
+      done = true;
+      toast(e.message || 'Failed to load auctions', 'error');
+    } finally {
+      if (seq === reqSeq) {
+        loading = false;
+        updateSentinel();
+      }
+    }
+  }
+
+  function reload() {
+    load(true);
+  }
+
+  function scrollToResults() {
+    if (window.scrollY < 140) return;
+    requestAnimationFrame(() => results.scrollIntoView({
+      block: 'start', behavior: 'smooth',
+    }));
+  }
+
+  function switchTab(next) {
+    if (next === tab) return;
+    haptic('light');
+    tab = next;
+    sort = TAB_SORT[tab] || 'ending';
+    sortSel.value = sort;
+    Object.entries(tabBtns).forEach(([k, btn]) => {
+      btn.classList.toggle('active', k === tab);
+      btn.setAttribute('aria-selected', String(k === tab));
+    });
+    syncUrl();
+    reload();
+    scrollToResults();
+  }
+
+  function setRarity(v) {
+    if (rarity === v) return;
+    haptic('light');
+    rarity = v;
+    rarityRow.querySelectorAll('.au-rarity').forEach((b) => {
+      b.classList.toggle('active', b.dataset.rarity === String(v));
+    });
+    reload();
+    scrollToResults();
+  }
+
+  /* ---------- events ---------- */
+  let deb = null;
+  input.addEventListener('input', () => {
+    clearBtn.hidden = !input.value;
+    clearTimeout(deb);
+    deb = setTimeout(() => {
+      const next = input.value.trim();
+      if (next === q) return;
+      q = next;
+      reload();
+    }, 280);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      input.blur();
+    }
+  });
+
+  sortSel.addEventListener('change', () => {
+    haptic('light');
+    sort = sortSel.value;
+    TAB_SORT[tab] = sort;
+    reload();
+    scrollToResults();
+  });
+
+  const io = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting) load(false);
+  }, { rootMargin: '520px' });
+  io.observe(sentinel);
+  onCleanup(() => io.disconnect());
+
+  // live countdowns
+  const ticker = setInterval(() => {
+    results.querySelectorAll('.au-time[data-ends]').forEach((node) => {
+      const left = new Date(node.dataset.ends).getTime() - Date.now();
+      node.textContent = left <= 0 ? 'Ended' : (timeLeft(node.dataset.ends) || 'Ended');
+      node.classList.toggle('hot', left > 0 && left < 5 * 60000);
+      if (left <= 0) node.classList.add('ended');
     });
   }, 30000);
-  onCleanup(() => clearInterval(iv));
+  onCleanup(() => clearInterval(ticker));
+
+  await load(true);
 }

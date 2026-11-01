@@ -5,24 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Waifu Realm</title>
 <script>try{var t=localStorage.getItem('wr_theme');
-if(t!=='light'&&t!=='dark'){var cs=window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.colorScheme;t=cs==='light'?'light':'dark';}
-document.documentElement.dataset.theme=t||'dark';}catch(e){document.documentElement.dataset.theme='dark';}
+if(t==='dark')t='sakura';else if(t==='light')t='ivory';
+if(['sakura','ivory','oni','soda','kitsune'].indexOf(t)<0){var cs=window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.colorScheme;t=cs==='light'?'ivory':'sakura';}
+document.documentElement.dataset.theme=t||'sakura';}catch(e){document.documentElement.dataset.theme='sakura';}
 </script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/base.css">
-<link rel="stylesheet" href="/css/components.css">
-<link rel="stylesheet" href="/css/pages.css">
-<link rel="stylesheet" href="/css/pages2.css">
-<link rel="stylesheet" href="/css/pages3.css">
-<link rel="stylesheet" href="/uno/uno.css">
-<link rel="stylesheet" href="/brickstacker/brickstacker.css">
-<link rel="stylesheet" href="/mines/mines.css">
-<link rel="stylesheet" href="/streak/streak.css">
-<link rel="stylesheet" href="/css/hub.css">
-<link rel="stylesheet" href="/music/music.css">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Baloo+2:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css?v=20261031d">
+<link rel="stylesheet" href="/css/components.css?v=20261031d">
+<link rel="stylesheet" href="/css/pages.css?v=20261031d">
+<link rel="stylesheet" href="/css/pages2.css?v=20261031d">
+<link rel="stylesheet" href="/css/pages3.css?v=20261031d">
+<link rel="stylesheet" href="/brickstacker/brickstacker.css?v=20261031d">
+<link rel="stylesheet" href="/mines/mines.css?v=20261031d">
+<link rel="stylesheet" href="/streak/streak.css?v=20261031d">
+<link rel="stylesheet" href="/mafia/mafia.css?v=20261031d">
+<link rel="stylesheet" href="/css/hub.css?v=20261031d">
+<link rel="stylesheet" href="/css/depth.css?v=20261031d">
+<link rel="stylesheet" href="/music/music.css?v=20261031d">
 </head>
 <body>
 <div id="app">
@@ -33,6 +35,6 @@ document.documentElement.dataset.theme=t||'dark';}catch(e){document.documentElem
 <div id="overlay-root"></div>
 <div id="toast-root"></div>
 
-<script type="module" src="/js/main.js?v=20260902a"></script>
+<script type="module" src="/js/main.js?v=20261031d"></script>
 </body>
 </html>

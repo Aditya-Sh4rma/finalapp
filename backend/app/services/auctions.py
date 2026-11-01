@@ -1,5 +1,6 @@
 import logging
 import math
+import re
 from datetime import timedelta
 
 from bson import ObjectId
@@ -33,11 +34,15 @@ class AuctionError(ApiError):
     pass
 
 
-def serialize_auction(doc: dict, seller_doc: dict | None = None) -> dict:
+def serialize_auction(doc: dict, seller_doc: dict | None = None,
+                      seller_card: dict | None = None) -> dict:
+    card = seller_card or {}
     return {
         "id": str(doc["_id"]),
         "seller_id": doc.get("seller_id"),
-        "seller_name": (seller_doc or {}).get("first_name") or (seller_doc or {}).get("username") or doc.get("seller_name") or "Seller",
+        "seller_name": card.get("name") or (seller_doc or {}).get("first_name") or (seller_doc or {}).get("username") or doc.get("seller_name") or "Seller",
+        "seller_photo_url": card.get("photo_url"),
+        "seller_avatar_source": card.get("avatar_source"),
         "character_id": doc.get("character_id"),
         "starting_bid": doc.get("starting_bid"),
         "current_bid": doc.get("current_bid"),
@@ -54,6 +59,7 @@ def serialize_auction(doc: dict, seller_doc: dict | None = None) -> dict:
 
 async def _with_character(auction_docs, viewer_id=None):
     from backend.app.db import characters
+    from backend.app.services.characters import serialize_character
 
     char_ids = list({d["character_id"] for d in auction_docs})
     seller_ids = list({d["seller_id"] for d in auction_docs})
@@ -64,10 +70,17 @@ async def _with_character(auction_docs, viewer_id=None):
             {"id": {"$in": seller_ids}}, {"id": 1, "first_name": 1, "username": 1}
         )
     }
+    from backend.app.services.profile_view import profile_card_map
+
+    seller_cards = await profile_card_map(seller_ids, fallback_docs=sellers)
     out = []
     for d in auction_docs:
-        item = serialize_auction(d, sellers.get(d["seller_id"]))
-        item["character"] = await get_character(d["character_id"])
+        item = serialize_auction(
+            d,
+            sellers.get(d["seller_id"]),
+            seller_cards.get(d["seller_id"]),
+        )
+        item["character"] = serialize_character(chars.get(d["character_id"]))
         out.append(item)
     return out
 
@@ -141,8 +154,61 @@ async def get_auction(auction_id: ObjectId) -> dict | None:
     return items[0]
 
 
+async def _character_ids_for_filters(q: str | None, rarity: int | None):
+    """Resolve name/anime/id searches and rarity to character ids BEFORE
+    auction pagination, so totals and pages stay accurate for big searches."""
+    if not q and not rarity:
+        return None
+    from backend.app.db import characters
+
+    flt = {}
+    if rarity:
+        flt["rarity"] = rarity
+    if q:
+        term = q.strip()
+        if re.fullmatch(r"#?\d+", term):
+            flt["id"] = int(term.lstrip("#"))
+        elif term:
+            rx = {"$regex": re.escape(term), "$options": "i"}
+            flt["$or"] = [{"name": rx}, {"anime": rx}]
+    if not flt:
+        return None
+    ids = [
+        c["id"] async for c in characters.find(flt, {"id": 1}).limit(20000)
+    ]
+    return ids
+
+
+async def _auction_stats(viewer_id: int | None):
+    now = utcnow()
+    soon = now + timedelta(hours=6)
+    live = await auctions.count_documents(
+        {"status": ACTIVE, "ends_at": {"$gt": now}})
+    ending = await auctions.count_documents(
+        {"status": ACTIVE, "ends_at": {"$gt": now, "$lte": soon}})
+    mine_live = 0
+    my_bids = 0
+    if viewer_id is not None:
+        mine_live = await auctions.count_documents(
+            {"seller_id": viewer_id, "status": ACTIVE})
+        bid_ids = await auction_bids.distinct(
+            "auction_id", {"bidder_id": viewer_id})
+        if bid_ids:
+            my_bids = await auctions.count_documents({
+                "_id": {"$in": bid_ids},
+                "status": {"$in": [ACTIVE, SOLD, COMPLETED]},
+            })
+    return {
+        "live": live,
+        "ending_soon": ending,
+        "my_listings": mine_live,
+        "my_bids": my_bids,
+    }
+
+
 async def list_auctions(page=1, limit=20, status="active", mine_for=None,
-                        bidding_for=None, sort="ending", rarity=None):
+                        bidding_for=None, sort="ending", rarity=None,
+                        q=None, viewer_id=None):
     flt = {}
     if mine_for is not None:
         flt["seller_id"] = mine_for
@@ -158,31 +224,51 @@ async def list_auctions(page=1, limit=20, status="active", mine_for=None,
     else:
         flt["status"] = status
 
-    sorters = {
-        "ending": [("status", 1), ("ends_at", 1)],
-        "newest": [("created_at", -1)],
-        "price_low": [("current_bid", 1), ("starting_bid", 1)],
-        "price_high": [("current_bid", -1), ("starting_bid", -1)],
-    }
-    total = await auctions.count_documents(flt)
-    cursor = (
-        auctions.find(flt)
-        .sort(sorters.get(sort, sorters["ending"]))
-        .skip(max(0, page - 1) * limit)
-        .limit(limit)
-    )
-    docs = [d async for d in cursor]
-    if rarity and docs:
-        from backend.app.db import characters as chars_col
+    char_ids = await _character_ids_for_filters(q, rarity)
+    if char_ids is not None:
+        if not char_ids:
+            return {
+                "items": [], "total": 0, "page": page, "limit": limit,
+                "has_more": False, "stats": await _auction_stats(viewer_id),
+            }
+        flt["character_id"] = {"$in": char_ids}
 
-        ids = list({d["character_id"] for d in docs})
-        ok_ids = {
-            c["id"]
-            async for c in chars_col.find({"id": {"$in": ids}, "rarity": rarity}, {"id": 1})
+    total = await auctions.count_documents(flt)
+    skip = max(0, page - 1) * limit
+    if sort in ("price_low", "price_high"):
+        direction = 1 if sort == "price_low" else -1
+        pipeline = [
+            {"$match": flt},
+            {"$addFields": {"_sort_price": {
+                "$ifNull": ["$current_bid", "$starting_bid"]}}},
+            {"$sort": {"_sort_price": direction, "ends_at": 1}},
+            {"$skip": skip},
+            {"$limit": limit},
+        ]
+        cursor = auctions.aggregate(pipeline)
+        docs = [d async for d in cursor]
+    else:
+        sorters = {
+            "ending": [("status", 1), ("ends_at", 1)],
+            "newest": [("created_at", -1)],
         }
-        docs = [d for d in docs if d["character_id"] in ok_ids]
+        cursor = (
+            auctions.find(flt)
+            .sort(sorters.get(sort, sorters["ending"]))
+            .skip(skip)
+            .limit(limit)
+        )
+        docs = [d async for d in cursor]
+
     items = await _with_character(docs)
-    return {"items": items, "total": total}
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "has_more": skip + len(items) < total,
+        "stats": await _auction_stats(viewer_id),
+    }
 
 
 async def place_bid(tg_user, auction_id: str, amount: int):
@@ -381,12 +467,18 @@ async def bid_history(auction_id: str, limit: int = 15):
     except Exception:
         return []
     cursor = auction_bids.find({"auction_id": aid}).sort("created_at", -1).limit(limit)
+    rows = [b async for b in cursor]
+    from backend.app.services.profile_view import profile_card_map
+
+    cards = await profile_card_map([b["bidder_id"] for b in rows])
     out = []
-    async for b in cursor:
+    for b in rows:
+        card = cards.get(b["bidder_id"]) or {}
         out.append({
             "id": str(b["_id"]),
             "bidder_id": b["bidder_id"],
-            "bidder_name": b.get("bidder_name", "Anonymous"),
+            "bidder_name": card.get("name") or b.get("bidder_name", "Anonymous"),
+            "bidder_photo_url": card.get("photo_url"),
             "amount": b["amount"],
             "created_at": iso(b.get("created_at")),
         })

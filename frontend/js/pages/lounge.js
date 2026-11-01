@@ -1,8 +1,8 @@
-import { store } from '../store.js';
-import { el, icon } from '../ui.js';
-import { haptic } from '../tg.js';
-import { navigate } from '../router.js';
-import * as globalChat from './globalChat.js';
+import { store } from '../store.js?v=20261031d';
+import { el, icon } from '../ui.js?v=20261031d';
+import { haptic } from '../tg.js?v=20261031d';
+import { navigate } from '../router.js?v=20261031d';
+import * as globalChat from './globalChat.js?v=20261031d';
 
 export async function render(container) {
   container.classList.add('lg-page');

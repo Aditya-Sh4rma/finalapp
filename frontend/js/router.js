@@ -1,4 +1,4 @@
-import { el, icon } from './ui.js';
+import { el, icon } from './ui.js?v=20261031d';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -61,7 +61,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261031d').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
@@ -120,34 +120,40 @@ function setActiveTab(path) {
   document.querySelectorAll('.tab-item').forEach((t) => t.classList.remove('active'));
   let key = '/';
   if (path.startsWith('/lounge') || path.startsWith('/chat') || path.startsWith('/music')) key = '/lounge';
-  else if (path.startsWith('/spin') || path.startsWith('/uno') || path.startsWith('/brickstacker') || path.startsWith('/mines')) key = '/spin';
+  else if (path.startsWith('/spin') || path.startsWith('/brickstacker') || path.startsWith('/mines')) key = '/spin';
   else if (path.startsWith('/market') || path.startsWith('/harem') || path.startsWith('/char') || path.startsWith('/auction') || path.startsWith('/trades')) key = '/market';
-  else if (path.startsWith('/profile')) key = '/profile';
+  else if (path.startsWith('/profile') || path.startsWith('/settings') || path.startsWith('/transactions') || path.startsWith('/user/')) key = '/profile';
   else if (path === '/') key = '/';
   const tab = document.querySelector(`.tab-item[data-key="${key}"]`);
   if (tab) tab.classList.add('active');
 }
 
 /* ============================================================
-   CHROME CONTROL (Problem A fix):
-   - /music/* (lobby + room)  -> TOPBAR hamesha hidden
-     (bot ka "Character Realm" header music pages pe nahi)
-   - /music/room/*            -> TABBAR bhi hidden
-     (Home/Lounge/Games/Market/Profile icons room me nahi)
+   CHROME CONTROL:
+   - /music/*                 -> TOPBAR hidden
+   - /music/room/*            -> TABBAR bhi hidden (immersive)
+   - /profile + /settings/*   -> custom headers, TOPBAR hidden
+   - /transactions            -> custom header, TOPBAR hidden
    - baaki pages              -> sab wapas visible
    ============================================================ */
 
 function setChrome(path) {
   const inMusic = path.startsWith('/music');
   const inRoom = path.startsWith('/music/room/');
+  const inProfile = path === '/profile';
+  const inPublicProfile = path.startsWith('/user/');
+  const inSettings = path.startsWith('/settings');
+  const inTransactions = path === '/transactions';
+  const hideTopbar = inMusic || inProfile || inPublicProfile || inSettings || inTransactions;
 
   document.body.classList.toggle('immersive-page', inRoom);
+  document.body.classList.toggle('no-topbar', inProfile || inPublicProfile || inSettings || inTransactions);
 
   const tabbar = document.getElementById('tabbar');
   if (tabbar) tabbar.style.display = inRoom ? 'none' : '';
 
   const topbar = document.getElementById('topbar');
-  if (topbar) topbar.style.display = inMusic ? 'none' : '';
+  if (topbar) topbar.style.display = hideTopbar ? 'none' : '';
 }
 
 export function startRouter() {

@@ -56,25 +56,36 @@ async def streak_status(tg: TgUser = Depends(get_current_user)):
         {"telegram_id": tg.id},
         {"streak_day": 1, "streak_last_date": 1},
     )
-    current = (doc or {}).get("streak_day", 0)
+    stored_day = int((doc or {}).get("streak_day", 0) or 0)
     last = (doc or {}).get("streak_last_date")
     today = _ist_date()
     yesterday = _ist_date(-1)
 
+    broken = False
+    previous_day = 0
+
     if last == today:
+        current = stored_day
         can_claim = False
-        claim_day = current
+        claim_day = max(1, stored_day)
     elif last == yesterday:
+        current = stored_day
         can_claim = True
-        claim_day = current + 1
+        claim_day = stored_day + 1
     else:
+        current = 0
         can_claim = True
         claim_day = 1
+        if stored_day > 0:
+            broken = True
+            previous_day = stored_day
 
     return {
         "current_day": current,
         "can_claim": can_claim,
         "claim_day": claim_day,
+        "broken": broken,
+        "previous_day": previous_day,
         "overflow_coins": OVERFLOW_REWARD,
         "max_day": MAX_DAY,
         "days": _calendar(),
@@ -104,6 +115,16 @@ async def streak_claim(tg: TgUser = Depends(get_current_user)):
             {"$set": {"streak_last_date": today, "streak_day": 1}},
             return_document=ReturnDocument.AFTER,
         )
+        if not doc:
+            # A concurrent claim may have won the race, or the user document
+            # is missing. Never credit coins without a persisted claim row.
+            existing = await miniapp_users.find_one(
+                {"telegram_id": tg.id, "streak_last_date": today})
+            if existing:
+                raise ApiError(409, "ALREADY_CLAIMED",
+                               "Today's streak reward is already claimed")
+            raise ApiError(409, "CLAIM_FAILED",
+                           "Could not complete today's claim. Please try again.")
         day = 1
 
     reward = _reward_for(day)

@@ -1,8 +1,10 @@
-import { api } from './api.js';
+import { api } from './api.js?v=20261031d';
 
 export const store = {
   me: null,
   listeners: [],
+  _inflight: null,
+  lastRefresh: 0,
 
   onChange(fn) {
     this.listeners.push(fn);
@@ -13,16 +15,20 @@ export const store = {
   },
 
   async refreshMe() {
-    const __t0 = performance.now();
-    try {
-      this.me = await api.get('/me');
-      console.log(`[refreshMe] resolved in ${(performance.now()-__t0).toFixed(0)}ms`);
-      this.emit();
-      return this.me;
-    } catch (e) {
-      console.warn(`[refreshMe] FAILED after ${(performance.timeOrigin&&0)||((performance.now()-__t0).toFixed(0))}ms`, e?.status);
-      return null;
-    }
+    if (this._inflight) return this._inflight;
+    this._inflight = (async () => {
+      try {
+        this.me = await api.get('/me');
+        this.lastRefresh = Date.now();
+        this.emit();
+        return this.me;
+      } catch (_) {
+        return null;
+      } finally {
+        this._inflight = null;
+      }
+    })();
+    return this._inflight;
   },
 
   get coins() {

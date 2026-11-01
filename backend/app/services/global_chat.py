@@ -125,6 +125,16 @@ async def send_global(me, text: str | None = None, *,
          "$set": {"miniapp_photo_url": me.photo_url or None}},
         upsert=True,
     )
+    from backend.app.services.profile_view import profile_card
+
+    ma = await miniapp_users.find_one({"telegram_id": me.id})
+    card = await profile_card(ma or {
+        "telegram_id": me.id,
+        "first_name": me.first_name,
+        "username": me.username,
+    })
+    doc["name"] = card["name"]
+    doc["photo_url"] = card["photo_url"]
     doc["_id"] = res.inserted_id
     return serialize_message(doc)
 
@@ -156,6 +166,23 @@ async def list_global(after_iso: str | None = None,
     rows = [serialize_message(d) async for d in cursor]
     if not before_iso:
         rows.reverse()
+    if rows:
+        from backend.app.services.profile_view import profile_card_map
+
+        fallback = {}
+        for row in rows:
+            fallback.setdefault(row["user_id"], {
+                "telegram_id": row["user_id"],
+                "first_name": row.get("name"),
+                "username": row.get("username"),
+            })
+        cards = await profile_card_map(
+            [r["user_id"] for r in rows], fallback_docs=fallback)
+        for row in rows:
+            card = cards.get(row["user_id"])
+            if card:
+                row["name"] = card["name"]
+                row["photo_url"] = card["photo_url"]
     return rows
 
 

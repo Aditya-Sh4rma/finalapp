@@ -1327,7 +1327,7 @@
   display: flex; align-items: center; gap: 13px;
   width: 100%; text-align: left;
   margin-top: 12px; padding: 15px;
-  border-radius: 22px; color: var(--text);
+  border-radius: 22px; color: var(--stage-text);
   border: none; cursor: pointer;
   background:
     linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,0) 46%),
@@ -1405,7 +1405,7 @@
 }
 .mf-entry-kicker {
   font-size: 9px; font-weight: 800; letter-spacing: 2.6px;
-  color: #8E44AD;
+  color: #C07CE8;
   text-shadow: 0 0 10px rgba(142,68,173,.6);
 }
 .mf-entry-title {
@@ -1442,5 +1442,5 @@
 }
 .mf-entry-chev {
   flex-shrink: 0; align-self: center;
-  font-size: 26px; font-weight: 700; color: var(--gold);
+  font-size: 26px; font-weight: 700; color: var(--stage-gold);
 }

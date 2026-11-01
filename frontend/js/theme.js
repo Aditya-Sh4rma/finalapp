@@ -1,34 +1,70 @@
 const KEY = 'wr_theme';
 
+/* 5 human-picked themes. sakura/ivory map to the server's
+   dark/light values; oni/soda/kitsune are frontend-only. */
+export const THEMES = [
+  { id: 'sakura', name: 'Rose Dark', server: 'dark' },
+  { id: 'ivory', name: 'Pearl White', server: 'light' },
+  { id: 'oni', name: 'Violet Night', server: null },
+  { id: 'soda', name: 'Mint Light', server: null },
+  { id: 'kitsune', name: 'Golden Dark', server: null },
+];
+
+const IDS = new Set(THEMES.map((t) => t.id));
+
+function migrate(v) {
+  if (v === 'dark') return 'sakura';
+  if (v === 'light') return 'ivory';
+  return IDS.has(v) ? v : null;
+}
+
 export function initTheme() {
   let t = null;
   try { t = localStorage.getItem(KEY); } catch (_) {}
-  if (t !== 'light' && t !== 'dark') {
+  t = migrate(t);
+  if (!t) {
     const cs = window.Telegram?.WebApp?.colorScheme;
-    t = cs === 'light' ? 'light' : 'dark';   // system / Telegram preference
+    t = cs === 'light' ? 'ivory' : 'sakura';   // system / Telegram preference
   }
   apply(t);
   return t;
 }
 
 export function apply(t) {
-  document.documentElement.dataset.theme = t;
+  const id = migrate(t) || 'sakura';
+  document.documentElement.dataset.theme = id;
 }
 
 export function setTheme(t) {
-  if (t !== 'light' && t !== 'dark') return;
-  try { localStorage.setItem(KEY, t); } catch (_) {}
-  apply(t);                                   // manual choice overrides system
+  const id = migrate(t);
+  if (!id) return null;
+  try { localStorage.setItem(KEY, id); } catch (_) {}
+  apply(id);                                   // manual choice overrides system
+  return id;
 }
 
 export function getTheme() {
-  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  return migrate(document.documentElement.dataset.theme) || 'sakura';
 }
 
-/** Sync from server-side preference after /me loads */
+/** Theme record for an id (defaults to sakura). */
+export function themeById(id) {
+  return THEMES.find((t) => t.id === id) || THEMES[0];
+}
+
+/** Server value (dark/light) for ids that sync; null = local-only. */
+export function serverValue(id) {
+  return themeById(id).server;
+}
+
+/** Sync from server-side preference after /me loads.
+    Never overrides an explicit local pick of a frontend-only theme. */
 export function syncFromServer(prefs) {
-  if (prefs && (prefs === 'light' || prefs === 'dark')) {
-    apply(prefs);
-    try { localStorage.setItem(KEY, prefs); } catch (_) {}
-  }
+  if (prefs !== 'light' && prefs !== 'dark') return;
+  let local = null;
+  try { local = localStorage.getItem(KEY); } catch (_) {}
+  if (local && migrate(local) && !['light', 'dark'].includes(local)) return;
+  const id = prefs === 'light' ? 'ivory' : 'sakura';
+  apply(id);
+  try { localStorage.setItem(KEY, id); } catch (_) {}
 }

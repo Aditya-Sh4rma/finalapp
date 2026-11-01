@@ -1,11 +1,11 @@
-import { api } from '../api.js';
-import { store } from '../store.js';
-import { navigate, onCleanup } from '../router.js';
+import { api } from '../api.js?v=20261031d';
+import { store } from '../store.js?v=20261031d';
+import { navigate, onCleanup } from '../router.js?v=20261031d';
 import {
   el, icon, fmt, toast, confirmDialog, rarityBadge,
   cdTimer, coinDot, avatarEl, artImg,
-} from '../ui.js';
-import { haptic } from '../tg.js';
+} from '../ui.js?v=20261031d';
+import { haptic } from '../tg.js?v=20261031d';
 
 export async function render(container, params) {
   const aid = params.id;
@@ -105,7 +105,7 @@ export async function render(container, params) {
               : null),
         ),
         el('div', { class: 'col', style: 'align-items:flex-end;gap:4px' },
-          avatarEl(a.seller_name, null, 40),
+          avatarEl(a.seller_name, a.seller_photo_url || null, 40),
           el('span', { class: 'muted fs-11',
             text: isSeller ? 'You' : `by ${a.seller_name}` }),
         ),
@@ -129,7 +129,7 @@ export async function render(container, params) {
       card.append(el('p', { class: 'text-muted fs-13', text: 'No bids yet.' }));
     else hist.forEach((bd, i) => {
       card.append(el('div', { class: 'bh-row' },
-        avatarEl(bd.bidder_name),
+        avatarEl(bd.bidder_name, bd.bidder_photo_url || null),
         el('span', { class: i === 0 ? 'bh-top grow' : 'grow',
                      text: bd.bidder_name + (i === 0 ? ' · top bid' : '') }),
         el('span', { class: i === 0 ? 'price-tag' : 'fw-700 muted',

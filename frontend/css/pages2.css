@@ -12,6 +12,8 @@
     radial-gradient(46% 30% at 88% 30%, rgba(23, 210, 189, .11), transparent 72%);
 }
 .jp-machine {
+  display: flex; flex-direction: column;
+  min-height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top, 0px) - var(--tabbar-h) - 64px - env(safe-area-inset-bottom, 0px));
   background:
     radial-gradient(64% 38% at 50% 26%, rgba(136, 54, 226, .27), transparent 74%),
     radial-gradient(50% 28% at 8% 40%, rgba(236, 38, 118, .13), transparent 74%),
@@ -30,14 +32,14 @@
 .spk-back svg { width: 15px; height: 15px; }
 .spk-back:active { transform: scale(.94); }
 .spk-head-title { flex: 1; display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
-.spk-kicker { font-size: 11px; font-weight: 800; letter-spacing: 2.4px; color: #FFDF9E; text-shadow: 0 0 12px rgba(245,185,62,.55); }
+.spk-kicker { font-size: 11px; font-weight: 800; letter-spacing: 2.4px; color: var(--gold); text-shadow: 0 0 12px rgba(245,185,62,.55); }
 .spk-name { font-size: 16px; font-weight: 800; color: var(--text); }
 .spk-balance {
   display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
   padding: 6px 11px; border-radius: 999px;
   background: var(--card); border: 1px solid var(--stroke-strong);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 0 12px rgba(245,185,62,.14);
-  font-size: 12.5px; font-weight: 800; color: #FFDF9E;
+  font-size: 12.5px; font-weight: 800; color: var(--gold);
 }
 
 /* ---------- floating sparkle dust ---------- */
@@ -65,7 +67,7 @@
   width: 100%; text-align: left;
   margin-top: 14px; padding: 15px 15px 15px 17px;
   border-radius: 22px;
-  color: var(--text);
+  color: var(--stage-text);
   background:
     linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0) 46%),
     linear-gradient(160deg, #38296E 0%, #251747 52%, #341850 100%);
@@ -160,28 +162,391 @@
 .jp-post-chev {
   flex-shrink: 0; align-self: center;
   font-size: 26px; font-weight: 700; line-height: 1;
-  color: var(--gold);
+  color: var(--stage-gold);
   text-shadow: 0 0 12px rgba(245,185,62,.5);
 }
 
 /* ============================================================
-   DEDICATED SPIN PAGE — title
+   GAME LAUNCHERS — separate premium cards, ready for more games
    ============================================================ */
-.jp-title-wrap { text-align: center; margin: 12px 0 2px; position: relative; z-index: 2; }
+.game-stack {
+  position: relative; z-index: 2;
+  display: flex; flex-direction: column; gap: 10px;
+  margin-top: 14px;
+}
+
+button.game-card {
+  --gc-accent: #D9A7FF;
+  --gc-accent-soft: rgba(167,104,255,.18);
+  --gc-glow: rgba(140,77,255,.20);
+  --gc-bg-a: #352163;
+  --gc-bg-b: #180D2F;
+  position: relative;
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 96px;
+  margin: 0; padding: 10px 12px 10px 10px;
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--gc-accent) 30%, rgba(255,255,255,.06));
+  color: var(--stage-text);
+  text-align: left; cursor: pointer;
+  background:
+    radial-gradient(85% 130% at 4% 50%, var(--gc-accent-soft), transparent 58%),
+    radial-gradient(60% 100% at 100% 0%, rgba(255,255,255,.055), transparent 62%),
+    linear-gradient(155deg, var(--gc-bg-a) 0%, var(--gc-bg-b) 74%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.11),
+    0 12px 26px rgba(0,0,0,.38),
+    0 0 24px var(--gc-glow);
+  overflow: hidden;
+  animation: none;
+  transform: none;
+  transition: transform .14s ease, box-shadow .2s ease, border-color .2s ease;
+}
+button.game-card::before {
+  content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; z-index: 3;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gc-accent) 76%, #fff), transparent);
+  opacity: .75; pointer-events: none;
+}
+button.game-card::after {
+  content: ""; position: absolute; inset: 0; z-index: 0;
+  background: repeating-linear-gradient(115deg,
+    rgba(255,255,255,.045) 0 1px,
+    transparent 1px 10px);
+  opacity: .18; pointer-events: none;
+}
+button.game-card > * { position: relative; z-index: 1; }
+button.game-card:active {
+  transform: scale(.982);
+  border-color: color-mix(in srgb, var(--gc-accent) 52%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.14),
+    0 7px 16px rgba(0,0,0,.42),
+    0 0 30px var(--gc-glow);
+}
+
+/* per-game identity */
+.game-card.jp-post {
+  --gc-accent: #DDAEFF;
+  --gc-accent-soft: rgba(156,86,255,.22);
+  --gc-glow: rgba(146,74,255,.24);
+  --gc-bg-a: #38206B;
+  --gc-bg-b: #180D2F;
+}
+.game-card.bs-entry {
+  --gc-accent: #7BD2FF;
+  --gc-accent-soft: rgba(43,140,220,.20);
+  --gc-glow: rgba(43,140,220,.22);
+  --gc-bg-a: #172A4A;
+  --gc-bg-b: #0A1526;
+}
+.game-card.mn-entry {
+  --gc-accent: #6BF2BC;
+  --gc-accent-soft: rgba(30,175,116,.18);
+  --gc-glow: rgba(26,170,112,.20);
+  --gc-bg-a: #103227;
+  --gc-bg-b: #071913;
+}
+
+/* art tiles */
+.game-card .jp-post-art,
+.game-card .bs-entry-art,
+.game-card .mn-entry-art {
+  position: relative;
+  flex: 0 0 76px; width: 76px; height: 76px;
+  display: grid; place-items: center;
+  border-radius: 19px;
+  border: 1px solid color-mix(in srgb, var(--gc-accent) 34%, rgba(255,255,255,.08));
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.16),
+    inset 0 0 20px rgba(0,0,0,.26),
+    0 7px 16px rgba(0,0,0,.32);
+  overflow: hidden;
+}
+.game-card .jp-post-art {
+  background:
+    radial-gradient(circle at 50% 46%, rgba(255,214,120,.20), transparent 62%),
+    linear-gradient(158deg, rgba(132,74,230,.78), rgba(30,15,58,.96));
+}
+.game-card .bs-entry-art {
+  background:
+    radial-gradient(circle at 50% 30%, rgba(241,196,15,.20), transparent 60%),
+    linear-gradient(158deg, #1B3557, #081326);
+}
+.game-card .bs-entry-art::before {
+  content: ""; position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px);
+  background-size: 11px 11px;
+  opacity: .7; pointer-events: none;
+}
+.game-card .mn-entry-art {
+  background:
+    radial-gradient(circle at 50% 40%, rgba(64,245,174,.24), transparent 64%),
+    linear-gradient(158deg, #123A2B, #06160F);
+}
+.game-card .jp-post-art::after,
+.game-card .bs-entry-art::after,
+.game-card .mn-entry-art::after {
+  content: ""; position: absolute; left: 13%; right: 13%; bottom: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gc-accent), transparent);
+  opacity: .4; pointer-events: none;
+}
+
+/* artwork fit */
+.game-card .jp-mini-wheel { width: 56px; height: 56px; animation-duration: 18s; }
+.game-card .jp-mini-hub { width: 14px; height: 14px; }
+.game-card .jp-post-star.s1 { top: 7px; right: 8px; }
+.game-card .jp-post-star.s2 { bottom: 7px; left: 8px; }
+.game-card .bs-brick-stack { padding-bottom: 8px; gap: 2px; }
+.game-card .bs-mini-brick { height: 10px; }
+.game-card .bs-mini-brick.b1 { width: 48px; }
+.game-card .bs-mini-brick.b2 { width: 44px; }
+.game-card .bs-mini-brick.b3 { width: 40px; }
+.game-card .bs-mini-brick.b4 { width: 36px; }
+.game-card .bs-falling-brick { top: 9px; width: 30px; height: 8px; }
+.game-card .bs-holder-line { height: 11px; }
+.game-card .mn-entry-grid { gap: 3px; transform: rotate(-4deg) scale(.98); }
+.game-card .mn-entry-cell { width: 20px; height: 20px; border-radius: 5px; font-size: 9px; }
+
+/* copy */
+.game-card .jp-post-body,
+.game-card .bs-entry-body,
+.game-card .mn-entry-body {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 2.5px;
+}
+.game-card .jp-post-kicker,
+.game-card .bs-entry-kicker,
+.game-card .mn-entry-kicker {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 8px; font-weight: 800; line-height: 1;
+  letter-spacing: 2px; text-transform: uppercase;
+}
+.game-card .jp-post-kicker::before,
+.game-card .bs-entry-kicker::before,
+.game-card .mn-entry-kicker::before {
+  content: ""; width: 4px; height: 4px; flex: 0 0 4px;
+  background: currentColor; transform: rotate(45deg);
+  box-shadow: 0 0 7px currentColor;
+}
+.game-card .jp-post-kicker { color: #FFDE9E; text-shadow: 0 0 10px rgba(255,196,86,.30); }
+.game-card .bs-entry-kicker { color: #8CD8FF; text-shadow: 0 0 10px rgba(52,152,219,.32); }
+.game-card .mn-entry-kicker { color: #8CFFCF; text-shadow: 0 0 10px rgba(46,204,113,.32); }
+.game-card .jp-post-title,
+.game-card .bs-entry-title,
+.game-card .mn-entry-title {
+  font-size: clamp(14.5px, 4.7vw, 19px);
+  line-height: 1.06; font-weight: 800;
+  letter-spacing: clamp(1.2px, .48vw, 2.1px);
+  white-space: nowrap;
+}
+.game-card .jp-post-title { filter: drop-shadow(0 2px 8px rgba(154,107,255,.34)); }
+.game-card .bs-entry-title { filter: drop-shadow(0 2px 8px rgba(241,196,15,.24)); }
+.game-card .mn-entry-title { filter: drop-shadow(0 2px 8px rgba(46,204,113,.24)); }
+.game-card .jp-post-sub,
+.game-card .bs-entry-sub,
+.game-card .mn-entry-sub {
+  font-size: clamp(9px, 2.5vw, 10.5px);
+  line-height: 1.3; font-weight: 700; letter-spacing: .3px;
+  color: rgba(235,228,248,.62);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.game-card .jp-post-cost {
+  width: fit-content; margin-top: 3px; padding: 3px 8px 3px 6px;
+  gap: 4px; font-size: 8.5px; letter-spacing: .4px;
+  color: #FFE9AE; border-radius: 999px;
+  background: rgba(255,214,120,.08);
+  border: 1px solid rgba(255,214,120,.28);
+  box-shadow: none;
+}
+.game-card .jp-post-cost .sp-coin { width: 9px; height: 9px; }
+.game-card .bs-entry-meta,
+.game-card .mn-entry-meta {
+  width: fit-content; margin-top: 3px; padding: 3px 8px;
+  gap: 4px; font-size: 8.5px; line-height: 1; font-weight: 800; letter-spacing: .4px;
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--gc-accent) 78%, #fff);
+  background: color-mix(in srgb, var(--gc-accent) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gc-accent) 24%, transparent);
+}
+.game-card .bs-entry-meta:empty,
+.game-card .mn-entry-meta:empty { display: none; }
+.game-card .bs-entry-meta .bs-coin-dot { width: 8px; height: 8px; }
+.game-card .mn-entry-coin { width: 8px; height: 8px; }
+
+/* play affordance */
+.game-card .jp-post-chev,
+.game-card .bs-entry-chev,
+.game-card .mn-entry-chev {
+  flex: 0 0 34px; width: 34px; height: 34px; align-self: center;
+  display: grid; place-items: center;
+  border-radius: 50%; font-size: 0; line-height: 1;
+  color: var(--gc-accent);
+  text-shadow: none;
+  border: 1px solid color-mix(in srgb, var(--gc-accent) 42%, transparent);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--gc-accent) 20%, transparent),
+    rgba(255,255,255,.02));
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.16),
+    0 0 14px color-mix(in srgb, var(--gc-accent) 18%, transparent);
+}
+.game-card .jp-post-chev::after,
+.game-card .bs-entry-chev::after,
+.game-card .mn-entry-chev::after {
+  content: ""; width: 0; height: 0;
+  border-left: 8px solid currentColor;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  margin-left: 2px;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--gc-accent) 55%, transparent));
+}
+
+@media (max-width: 350px) {
+  .game-stack { gap: 8px; margin-top: 12px; }
+  button.game-card {
+    min-height: 84px; padding: 8px 10px 8px 8px;
+    gap: 10px; border-radius: 21px;
+  }
+  .game-card .jp-post-art,
+  .game-card .bs-entry-art,
+  .game-card .mn-entry-art {
+    flex-basis: 66px; width: 66px; height: 66px; border-radius: 17px;
+  }
+  .game-card .jp-mini-wheel { width: 49px; height: 49px; }
+  .game-card .jp-mini-hub { width: 13px; height: 13px; }
+  .game-card .bs-brick-stack { padding-bottom: 7px; gap: 1.5px; }
+  .game-card .bs-mini-brick { height: 8px; }
+  .game-card .bs-mini-brick.b1 { width: 42px; }
+  .game-card .bs-mini-brick.b2 { width: 38px; }
+  .game-card .bs-mini-brick.b3 { width: 35px; }
+  .game-card .bs-mini-brick.b4 { width: 32px; }
+  .game-card .bs-falling-brick { top: 7px; width: 26px; height: 7px; }
+  .game-card .bs-holder-line { height: 9px; }
+  .game-card .mn-entry-grid { gap: 2px; }
+  .game-card .mn-entry-cell { width: 18px; height: 18px; border-radius: 4px; font-size: 8px; }
+  .game-card .jp-post-chev,
+  .game-card .bs-entry-chev,
+  .game-card .mn-entry-chev { flex-basis: 30px; width: 30px; height: 30px; }
+  .game-card .jp-post-chev::after,
+  .game-card .bs-entry-chev::after,
+  .game-card .mn-entry-chev::after {
+    border-left-width: 7px; border-top-width: 4.5px; border-bottom-width: 4.5px;
+  }
+}
+
+/* ============================================================
+   DEDICATED SPIN PAGE — header + title
+   ============================================================ */
+.jp-play-head { margin-bottom: 0; }
+.jp-balance {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+  height: 32px; padding: 0 10px;
+  color: var(--gold); font-size: 12px; font-weight: 800; letter-spacing: .2px;
+  border: 1px solid var(--gold-border); border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,0) 55%),
+    var(--gold-soft);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14);
+}
+.jp-balance .ic svg { width: 13px; height: 13px; }
+.jp-balance b { font-size: 12.5px; line-height: 1; font-weight: 800; }
+.jp-balance-label { font-size: 7.5px; line-height: 1; letter-spacing: 1.1px; opacity: .72; }
+
+.jp-hero { position: relative; z-index: 2; margin-top: 14px; text-align: center; }
+.jp-hero-kicker {
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  color: var(--gold); font-size: 8.5px; font-weight: 800;
+  letter-spacing: 2.5px; line-height: 1;
+  text-transform: uppercase;
+}
+.jp-hero-spark {
+  width: 4.5px; height: 4.5px; flex-shrink: 0;
+  background: currentColor; transform: rotate(45deg);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--gold) 65%, transparent);
+}
 .jp-title {
-  font-size: 27px; line-height: 1; font-weight: 800; letter-spacing: 8px;
-  background: linear-gradient(92deg, #8FF2FF 6%, #BCA4FF 52%, #FF7ED4 94%);
+  margin-top: 5px;
+  font-family: var(--font-display);
+  font-size: 30px; line-height: 1; font-weight: 800; letter-spacing: 4.2px;
+  background: linear-gradient(92deg, #8FF2FF 4%, #BCA4FF 52%, #FF7ED4 96%);
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 3px 16px rgba(146,124,255,.55));
+  filter: drop-shadow(0 2px 12px rgba(146,124,255,.42));
+}
+[data-theme="ivory"] .jp-title,
+[data-theme="light"] .jp-title,
+[data-theme="soda"] .jp-title {
+  background: linear-gradient(92deg, #1E6688 0%, #6740B4 54%, #AE205D 100%);
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 2px 8px rgba(103,64,180,.16));
 }
 .jp-tagline {
   margin-top: 7px;
-  font-size: 11.5px; font-weight: 700; letter-spacing: 3.4px;
-  color: #DCCFF5;
+  font-size: 9px; font-weight: 800; letter-spacing: 2.7px;
+  color: var(--muted);
 }
-.jp-tagline::before, .jp-tagline::after {
-  content: "✦"; font-size: 8px; vertical-align: 2px; color: var(--gold);
-  margin: 0 8px; opacity: .9;
+
+/* ============================================================
+   SPIN CABINET — quiet frame around the untouched wheel
+   ============================================================ */
+.jp-console {
+  position: relative; z-index: 2;
+  margin-top: 16px; padding: 11px 10px 9px;
+  border: 1px solid rgba(255,218,130,.34);
+  border-radius: 28px;
+  background:
+    radial-gradient(82% 55% at 50% 18%, rgba(150,82,255,.30), transparent 72%),
+    radial-gradient(48% 36% at 8% 82%, rgba(236,38,118,.12), transparent 76%),
+    linear-gradient(160deg, #352169 0%, #21133F 56%, #2C1547 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.14),
+    inset 0 0 0 1px rgba(192,82,224,.16),
+    0 18px 40px rgba(20,8,38,.26),
+    0 0 34px rgba(168,74,216,.15);
+}
+.jp-console::before {
+  content: ""; position: absolute; left: 12%; right: 12%; top: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(112,246,222,.58), rgba(255,214,120,.64), rgba(255,124,201,.58), transparent);
+  pointer-events: none;
+}
+.jp-console-rail {
+  position: relative; z-index: 3;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 2px 8px 0;
+}
+.jp-console-label {
+  display: inline-flex; align-items: center; gap: 7px;
+  color: #FFE4A6; font-size: 9px; font-weight: 800;
+  letter-spacing: 2.1px; line-height: 1; text-transform: uppercase;
+  text-shadow: 0 0 10px rgba(255,196,86,.26);
+}
+.jp-console-spark {
+  font-style: normal; font-size: 9px; line-height: 1;
+  color: #FFD166; text-shadow: 0 0 8px rgba(255,209,102,.72);
+}
+.jp-console-count {
+  flex-shrink: 0; padding: 3px 9px;
+  color: rgba(255,235,184,.92); font-size: 8px; font-weight: 800;
+  letter-spacing: 1.3px; line-height: 1.3; text-transform: uppercase;
+  border: 1px solid rgba(255,214,120,.28); border-radius: 999px;
+  background: rgba(255,214,120,.07);
+}
+.jp-console-foot {
+  position: relative; z-index: 3;
+  display: flex; align-items: center; justify-content: center; gap: 11px;
+  margin: 30px 8px 0; padding-top: 10px;
+  color: rgba(243,235,255,.55); font-size: 8px; font-weight: 800;
+  letter-spacing: 1.4px; line-height: 1;
+  border-top: 1px solid rgba(255,255,255,.07);
+}
+.jp-console-prize { display: inline-flex; align-items: center; gap: 5px; }
+.jp-console-prize .ic svg { width: 11px; height: 11px; color: #FFE4A6; }
+.jp-console-prize .sp-coin { box-shadow: inset 0 -1px 2px rgba(120,60,0,.36), 0 0 5px rgba(245,185,62,.24); }
+.jp-console-sep {
+  width: 3px; height: 3px; flex-shrink: 0; border-radius: 50%;
+  background: rgba(255,214,120,.55);
+  box-shadow: 0 0 5px rgba(255,214,120,.34);
 }
 
 /* ============================================================
@@ -190,10 +555,7 @@
 .jp-wheel-zone {
   position: relative;
   display: flex; flex-direction: column; align-items: center;
-  /* natural middle placement: breathes below the title without sinking
-     toward the tab bar; adapts down on short screens */
-  margin-top: 10vh;
-  margin-top: clamp(18px, calc((100dvh - 640px) * .5), 84px);
+  margin: 2px 0 0;
 }
 .jp-wheel-stage { position: relative; width: 272px; height: 272px; }
 
@@ -322,7 +684,14 @@
   box-shadow: 0 0 10px rgba(169,255,243,1);
 }
 
-.spk-status { min-height: 16px; margin: 72px 0 0; margin-top: clamp(56px, 9vh, 96px); font-size: 12px; text-align: center; color: var(--muted); }
+.spk-status {
+  position: relative; z-index: 2;
+  min-height: 18px; margin: 10px 2px 0;
+  font-size: 11.5px; font-weight: 600; line-height: 1.45;
+  text-align: center; color: var(--muted);
+}
+.jp-machine .spk-status { margin-top: auto; padding-top: 14px; }
+.jp-machine .jp-cta { margin-top: 8px; }
 
 /* fit smaller phones without clipping rings or pointer */
 @media (max-width: 379px) {
@@ -334,45 +703,117 @@
   .jp-wheel-zone { margin-bottom: -52px; }
 }
 
+/* keep the wheel, helper line and action together on shorter screens */
+@media (max-height: 700px) {
+  .jp-hero { margin-top: 4px; }
+  .jp-title { font-size: 28px; }
+  .jp-tagline { margin-top: 4px; }
+  .jp-console { margin-top: 6px; padding-top: 7px; padding-bottom: 5px; }
+  .jp-machine .spk-status { min-height: 14px; padding-top: 2px; }
+  .jp-machine .jp-cta { margin-top: 4px; min-height: 54px; padding-top: 6px; padding-bottom: 6px; }
+}
+@media (max-height: 660px) {
+  .jp-tagline { display: none; }
+  .jp-machine .spk-status { padding-top: 0; }
+  .jp-console { padding-bottom: 4px; }
+  .game-stack { gap: 9px; margin-top: 10px; }
+}
+@media (max-height: 600px) {
+  .jp-tagline { display: none; }
+  .jp-wheel-stage { transform: scale(.70); }
+  .jp-wheel-zone { margin-bottom: -82px; }
+  .jp-console-foot { display: none; }
+  .jp-console { padding-top: 7px; padding-bottom: 6px; }
+  .game-stack { gap: 8px; margin-top: 8px; }
+  button.game-card {
+    min-height: 76px; padding: 7px 9px 7px 8px;
+    gap: 9px; border-radius: 21px;
+  }
+  .game-card .jp-post-art,
+  .game-card .bs-entry-art,
+  .game-card .mn-entry-art {
+    flex-basis: 60px; width: 60px; height: 60px; border-radius: 15px;
+  }
+  .game-card .jp-mini-wheel { width: 45px; height: 45px; }
+  .game-card .jp-mini-hub { width: 12px; height: 12px; }
+  .game-card .bs-brick-stack { padding-bottom: 6px; gap: 1px; }
+  .game-card .bs-mini-brick { height: 7px; }
+  .game-card .bs-mini-brick.b1 { width: 34px; }
+  .game-card .bs-mini-brick.b2 { width: 31px; }
+  .game-card .bs-mini-brick.b3 { width: 28px; }
+  .game-card .bs-mini-brick.b4 { width: 25px; }
+  .game-card .bs-falling-brick { top: 6px; width: 22px; height: 6px; }
+  .game-card .bs-holder-line { height: 8px; }
+  .game-card .mn-entry-grid { gap: 2px; }
+  .game-card .mn-entry-cell { width: 16px; height: 16px; border-radius: 4px; font-size: 8px; }
+  .game-card .jp-post-chev,
+  .game-card .bs-entry-chev,
+  .game-card .mn-entry-chev { flex-basis: 28px; width: 28px; height: 28px; }
+  .game-card .jp-post-chev::after,
+  .game-card .bs-entry-chev::after,
+  .game-card .mn-entry-chev::after {
+    border-left-width: 6.5px; border-top-width: 4px; border-bottom-width: 4px;
+  }
+}
+
 /* ============================================================
    PRIMARY CTA — single spin button
    ============================================================ */
 .jp-cta {
   position: relative; z-index: 2;
-  width: 100%; margin-top: 22px; margin-top: clamp(20px, 3.5vh, 34px); padding: 13px 14px 12px;
-  border-radius: 21px;
-  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  width: 100%; margin-top: 12px; padding: 10px 12px 10px 10px;
+  border-radius: 20px;
+  display: flex; align-items: center; gap: 11px;
+  text-align: left;
   background:
-    linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 44%),
+    linear-gradient(180deg, rgba(255,255,255,.20), rgba(255,255,255,0) 44%),
     linear-gradient(135deg, #9350FF 0%, #6A30F5 42%, #C42A85 100%);
-  border: 1.5px solid rgba(255,214,120,.78);
+  border: 1.5px solid rgba(255,214,120,.72);
   box-shadow:
-    0 14px 32px rgba(106, 48, 245, .46),
-    0 0 26px rgba(196, 42, 133, .32),
-    inset 0 1px 0 rgba(255,255,255,.34);
+    0 14px 30px rgba(106, 48, 245, .38),
+    0 0 24px rgba(196, 42, 133, .25),
+    inset 0 1px 0 rgba(255,255,255,.32);
   transition: transform .12s ease, opacity .16s ease, box-shadow .2s ease;
 }
 .jp-cta::after {
   content: ""; position: absolute; left: 12%; right: 12%; top: 0; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255,233,184,.75), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255,233,184,.78), transparent);
 }
 .jp-cta:active {
   transform: translateY(1px) scale(.985);
-  box-shadow: 0 8px 20px rgba(90, 43, 217, .38), inset 0 1px 0 rgba(255,255,255,.2);
+  box-shadow: 0 8px 20px rgba(90, 43, 217, .32), inset 0 1px 0 rgba(255,255,255,.2);
 }
 .jp-cta[disabled] { opacity: .45; filter: saturate(.55); box-shadow: none; }
 .jp-cta.loading { pointer-events: none; animation: ctaPulse 1.1s ease-in-out infinite; }
 @keyframes ctaPulse { 0%,100% { opacity: .72; } 50% { opacity: 1; } }
+.jp-cta-ic {
+  width: 40px; height: 40px; flex-shrink: 0;
+  display: grid; place-items: center;
+  border-radius: 13px;
+  color: #FFE9B8;
+  background: rgba(33, 14, 67, .32);
+  border: 1px solid rgba(255,226,161,.34);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14);
+}
+.jp-cta-ic .ic svg { width: 19px; height: 19px; }
+.jp-cta-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .jp-cta-main {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 16.5px; font-weight: 800; letter-spacing: 3px; color: #fff;
-  text-shadow: 0 1px 4px rgba(36, 10, 70, .6), 0 0 16px rgba(255,255,255,.38);
+  display: flex; align-items: center; gap: 7px;
+  font-size: 14px; line-height: 1.2; font-weight: 800; letter-spacing: 1.5px; color: #fff;
+  text-shadow: 0 1px 4px rgba(36, 10, 70, .6);
 }
-.jp-cta-main svg { width: 17px; height: 17px; color: #FFE9B8; }
+.jp-cta-sub {
+  font-size: 9px; line-height: 1.3; font-weight: 700; letter-spacing: .55px;
+  color: rgba(255,255,255,.72);
+}
 .jp-cta-cost {
-  display: flex; align-items: center; gap: 5px;
-  font-size: 11px; font-weight: 800; letter-spacing: 1.6px; color: #FFEBB0;
+  display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+  padding: 6px 9px; border-radius: 999px;
+  color: #FFEBB0; font-size: 10.5px; font-weight: 800; letter-spacing: .4px;
+  border: 1px solid rgba(255,226,161,.25);
+  background: rgba(33, 14, 67, .26);
 }
+.jp-cta-cost .sp-coin { box-shadow: inset 0 -1px 2px rgba(120,60,0,.36), 0 0 6px rgba(245,185,62,.28); }
 
 /* ============================================================
    REWARD REVEAL
@@ -462,7 +903,7 @@
 .new-badge {
   display: inline-block;
   background: var(--gradient);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 11px; font-weight: 800;
   padding: 4px 12px; border-radius: 999px;
   margin-bottom: 10px;
@@ -517,7 +958,7 @@
   width: 54px; height: 54px;
   border-radius: 18px;
   background: var(--gradient);
-  color: #fff;
+  color: var(--on-accent);
   display: grid; place-items: center;
   box-shadow: 0 10px 28px rgba(var(--accent-b-rgb), .45);
   z-index: 40;

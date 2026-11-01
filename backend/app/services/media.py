@@ -1,0 +1,190 @@
+"""Private Backblaze B2 storage for Mini App profile media.
+
+Only object keys and image metadata ever reach MongoDB. Every response URL is a
+short-lived presigned GET URL generated on demand; the bucket stays private.
+"""
+import asyncio
+import io
+import logging
+import uuid
+from functools import lru_cache
+
+from backend.app.config import settings
+from backend.app.utils import ApiError
+
+logger = logging.getLogger(__name__)
+
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+MAX_PIXELS = 20_000_000
+MIN_SIDE = 32
+MAX_SIDE = 6000
+
+AVATAR_SIZE = (640, 640)
+BANNER_SIZE = (1600, 800)
+
+_ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+_ALLOWED_KINDS = {"avatar", "banner"}
+
+
+def is_configured() -> bool:
+    return bool(
+        settings.B2_KEY_ID
+        and settings.B2_APPLICATION_KEY
+        and settings.B2_ENDPOINT_URL
+        and settings.B2_REGION
+        and settings.B2_BUCKET_NAME
+    )
+
+
+@lru_cache(maxsize=1)
+def _client():
+    if not is_configured():
+        raise ApiError(503, "MEDIA_UNAVAILABLE", "Image storage is not configured")
+    try:
+        import boto3
+        from botocore.config import Config
+    except ImportError:
+        raise ApiError(503, "MEDIA_UNAVAILABLE", "Image storage is not available")
+
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.B2_ENDPOINT_URL,
+        region_name=settings.B2_REGION,
+        aws_access_key_id=settings.B2_KEY_ID,
+        aws_secret_access_key=settings.B2_APPLICATION_KEY,
+        config=Config(
+            signature_version="s3v4",
+            retries={"max_attempts": 2, "mode": "standard"},
+            connect_timeout=8,
+            read_timeout=20,
+        ),
+    )
+
+
+def _object_key(user_id: int, kind: str) -> str:
+    if kind not in _ALLOWED_KINDS:
+        raise ValueError("invalid media kind")
+    return f"profiles/{int(user_id)}/{kind}/{uuid.uuid4().hex}.webp"
+
+
+def _process_image(data: bytes, kind: str) -> tuple[bytes, int, int]:
+    if not data:
+        raise ApiError(400, "INVALID_IMAGE", "Choose an image to upload")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise ApiError(413, "IMAGE_TOO_LARGE", "Image must be 8 MB or smaller")
+
+    try:
+        from PIL import Image, ImageOps, UnidentifiedImageError
+    except ImportError:
+        raise ApiError(503, "MEDIA_UNAVAILABLE", "Image processing is not available")
+
+    try:
+        with Image.open(io.BytesIO(data)) as probe:
+            fmt = (probe.format or "").upper()
+            width, height = probe.size
+            if fmt not in _ALLOWED_FORMATS:
+                raise ApiError(400, "INVALID_IMAGE", "Upload a JPEG, PNG, or WebP image")
+            if (width < MIN_SIDE or height < MIN_SIDE
+                    or width > MAX_SIDE or height > MAX_SIDE
+                    or width * height > MAX_PIXELS):
+                raise ApiError(
+                    400,
+                    "INVALID_IMAGE_DIMENSIONS",
+                    "Image dimensions are not supported",
+                )
+            probe.verify()
+
+        img = Image.open(io.BytesIO(data))
+        img.load()
+        if getattr(img, "n_frames", 1) > 1:
+            img.seek(0)
+        img = ImageOps.exif_transpose(img)
+
+        target = AVATAR_SIZE if kind == "avatar" else BANNER_SIZE
+        centering = (0.5, 0.4) if kind == "avatar" else (0.5, 0.5)
+        img = ImageOps.fit(
+            img,
+            target,
+            method=Image.Resampling.LANCZOS,
+            centering=centering,
+        )
+
+        if img.mode in ("RGBA", "LA") or (
+                img.mode == "P" and "transparency" in img.info):
+            alpha = img.convert("RGBA").getchannel("A")
+            base = Image.new("RGB", img.size, (255, 255, 255))
+            base.paste(img.convert("RGBA"), mask=alpha)
+            img = base
+        else:
+            img = img.convert("RGB")
+
+        out = io.BytesIO()
+        img.save(out, "WEBP", quality=84 if kind == "avatar" else 82, method=6)
+        return out.getvalue(), img.width, img.height
+    except ApiError:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError,
+            Image.DecompressionBombError):
+        raise ApiError(400, "INVALID_IMAGE", "Upload a valid JPEG, PNG, or WebP image")
+
+
+def _upload_sync(key: str, payload: bytes) -> None:
+    _client().put_object(
+        Bucket=settings.B2_BUCKET_NAME,
+        Key=key,
+        Body=payload,
+        ContentType="image/webp",
+        CacheControl="private, max-age=3600",
+    )
+
+
+async def upload_image(user_id: int, kind: str, data: bytes) -> dict:
+    payload, width, height = _process_image(data, kind)
+    key = _object_key(user_id, kind)
+    try:
+        await asyncio.to_thread(_upload_sync, key, payload)
+    except ApiError:
+        raise
+    except Exception as exc:
+        logger.warning("B2 upload failed (%s)", type(exc).__name__)
+        raise ApiError(502, "MEDIA_UPLOAD_FAILED", "Could not store the image. Try again.")
+
+    return {
+        "key": key,
+        "width": width,
+        "height": height,
+        "bytes": len(payload),
+        "content_type": "image/webp",
+    }
+
+
+def presigned_get_url(key: str | None) -> str | None:
+    if not key or not is_configured():
+        return None
+    try:
+        return _client().generate_presigned_url(
+            "get_object",
+            Params={"Bucket": settings.B2_BUCKET_NAME, "Key": key},
+            ExpiresIn=max(60, settings.B2_PRESIGN_TTL),
+        )
+    except Exception as exc:
+        logger.warning("B2 presign failed (%s)", type(exc).__name__)
+        return None
+
+
+def _delete_sync(key: str) -> None:
+    _client().delete_object(Bucket=settings.B2_BUCKET_NAME, Key=key)
+
+
+async def delete_image(key: str | None) -> bool:
+    if not key:
+        return True
+    if not is_configured():
+        logger.warning("B2 delete skipped: storage is not configured")
+        return False
+    try:
+        await asyncio.to_thread(_delete_sync, key)
+        return True
+    except Exception as exc:
+        logger.warning("B2 delete failed (%s)", type(exc).__name__)
+        return False

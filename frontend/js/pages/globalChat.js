@@ -1,8 +1,8 @@
-import { api } from '../api.js';
-import { store } from '../store.js';
-import { onCleanup } from '../router.js';
-import { el, icon, fmtTime, toast } from '../ui.js';
-import { haptic } from '../tg.js';
+import { api } from '../api.js?v=20261031d';
+import { store } from '../store.js?v=20261031d';
+import { onCleanup, navigate } from '../router.js?v=20261031d';
+import { el, icon, fmtTime, toast } from '../ui.js?v=20261031d';
+import { haptic } from '../tg.js?v=20261031d';
 
 let CHAT_MAX = 2000;
 const GROUP_WINDOW_MS = 180000;
@@ -70,14 +70,27 @@ export async function render(container) {
 
   function makeAvatar(m, grouped) {
     if (grouped) return el('span', { class: 'gavatar spacer' });
+    let face;
     if (m.photo_url) {
       const img = document.createElement('img');
       img.className = 'gavatar'; img.src = m.photo_url;
       img.loading = 'lazy'; img.referrerpolicy = 'no-referrer';
       img.addEventListener('error', () => img.replaceWith(makeInitials(m)));
-      return img;
+      face = img;
+    } else {
+      face = makeInitials(m);
     }
-    return makeInitials(m);
+    return el('button', {
+      class: 'gavatar-btn',
+      type: 'button',
+      title: `${displayName(m)}'s profile`,
+      'aria-label': `Open ${displayName(m)}'s profile`,
+      onclick: (e) => {
+        e.stopPropagation();
+        haptic();
+        navigate(`/user/${m.user_id}`);
+      },
+    }, face);
   }
 
   function makeInitials(m) {

@@ -1,9 +1,14 @@
-import { api } from '../api.js';
-import { store } from '../store.js';
-import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js';
-import { haptic } from '../tg.js';
-import { renderStreakCard } from '../../streak/card.js';
+import { api } from '../api.js?v=20261031d';
+import { store } from '../store.js?v=20261031d';
+import { navigate, onCleanup } from '../router.js?v=20261031d';
+import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js?v=20261031d';
+import { haptic } from '../tg.js?v=20261031d';
+import { renderStreakCard } from '../../streak/card.js?v=20261031d';
+
+function characterLabel(n) {
+  const count = Number(n) || 0;
+  return `${fmt(count)} ${count === 1 ? 'character' : 'characters'}`;
+}
 
 function greeting() {
   let h;
@@ -72,13 +77,16 @@ export async function render(container) {
   );
 
   /* Balance card */
+  const balanceAmount = el('span', { class: 'amount' }, fmt(me.coins));
+  const streakCount = el('span', {}, `${me.streak_count || 0} day streak`);
+  const characterCount = el('span', {}, characterLabel(me.character_count));
   const balance = el('div', { class: 'balance-card' },
     el('div', { class: 'row-between' },
       el('div', {},
         el('div', { class: 'balance-label', text: 'Coin Balance' }),
         el('div', { class: 'balance-value' },
           el('span', { class: 'coin-big' }),
-          el('span', { class: 'amount' }, fmt(me.coins)),
+          balanceAmount,
         ),
       ),
       el('button', {
@@ -87,8 +95,8 @@ export async function render(container) {
       }, '+ Earn more'),
     ),
     el('div', { class: 'row mt-12', style: 'gap:16px;font-size:12px;color:var(--muted);font-weight:700' },
-      el('span', {}, `${fmt(me.character_count)} characters`),
-      el('span', {}, `${me.streak_count || 0} day streak`),
+      characterCount,
+      streakCount,
     ),
   );
   container.append(balance);
@@ -104,7 +112,16 @@ export async function render(container) {
   );
 
   /* Daily streak card (with claim) */
-  container.append(renderStreakCard());
+  container.append(renderStreakCard({
+    onClaim: (r) => {
+      if (typeof r?.balance === 'number') balanceAmount.textContent = fmt(r.balance);
+      if (typeof r?.day === 'number') streakCount.textContent = `${r.day} day streak`;
+      if (r?.waifu) {
+        me.character_count = (Number(me.character_count) || 0) + 1;
+        characterCount.textContent = characterLabel(me.character_count);
+      }
+    },
+  }));
 
   /* Active event strip (derived from characters having events) */
   try {

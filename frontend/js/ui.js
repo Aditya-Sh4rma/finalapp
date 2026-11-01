@@ -29,17 +29,23 @@ const I = {
   heart: '<path d="M12 21C7 16.6 3 13.3 3 9.3 3 6.4 5.2 4 8 4c1.6 0 3 .8 4 2 1-1.2 2.4-2 4-2 2.8 0 5 2.4 5 5.3 0 4-4 7.3-9 11.7z"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   back: '<path d="M15 18l-6-6 6-6"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
   send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06A2 2 0 1 1 7.08 4.2l.06.06a1.7 1.7 0 0 0 1.87.34h.08a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.09a1.7 1.7 0 0 0 1.86-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   trophy: '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4"/><path d="M17 6h3a2 2 0 0 1-2 4"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h6M14 18h6"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="12" cy="18" r="2"/>',
   tag: '<path d="M12 2H2v10l9.3 9.3a2 2 0 0 0 2.8 0l7.2-7.2a2 2 0 0 0 0-2.8z"/><circle cx="7" cy="7" r="1.2"/>',
   swap: '<path d="M17 3l4 4-4 4"/><path d="M21 7H8"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h13"/>',
   gift: '<rect x="3" y="8" width="18" height="4"/><path d="M12 8v13"/><path d="M19 12v9H5v-9"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L7 20"/>',
+  camera: '<path d="M14.5 5 13 3h-2L9.5 5H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><circle cx="12" cy="12.5" r="3.5"/>',
+  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>',
   coins: '<circle cx="9" cy="9" r="6"/><path d="M14.5 5.3A6 6 0 1 1 8.3 14.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>',
@@ -165,6 +171,7 @@ export function artImg(c, className = '', style = '') {
     class: className,
     src: sources[0],
     loading: 'lazy',
+    decoding: 'async',
     alt: c?.name || '',
     referrerpolicy: 'no-referrer',
     style,
@@ -211,6 +218,7 @@ export function buildCharArt(c, { aspect = null } = {}) {
   const img = el('img', {
     src: sources[0] || '',
     loading: 'lazy',
+    decoding: 'async',
     alt: c.name || '',
     referrerpolicy: 'no-referrer',
   });
@@ -254,14 +262,47 @@ export function toast(message, type = '') {
   }, 2600);
 }
 
-export function openSheet(contentEl, { onClose = null, closable = true } = {}) {
+export function openSheet(contentEl, {
+  onClose = null,
+  closable = true,
+  sheetClass = '',
+  snap = false,
+  peekRatio = 0.58,
+  fullRatio = 0.92,
+} = {}) {
   const overlayRoot = document.getElementById('overlay-root');
   if (!overlayRoot) return null;
-  const overlay = el('div', { class: 'overlay' });
-  const sheet = el('div', { class: 'sheet' },
-    closable ? el('div', { class: 'grabber' }) : null,
+  const overlay = el('div', {
+    class: 'overlay',
+    role: 'dialog',
+    'aria-modal': 'true',
+  });
+  const grip = closable
+    ? el('div', {
+        class: 'sheet-grip',
+        role: 'button',
+        'aria-label': 'Drag to resize or dismiss',
+      }, el('span', { class: 'grabber' }))
+    : null;
+
+  let snapState = null;
+  if (snap && closable) {
+    const vh = window.visualViewport?.height || window.innerHeight
+      || document.documentElement.clientHeight;
+    const full = Math.round(Math.min(vh * fullRatio, vh - 28));
+    const peek = Math.round(Math.min(full - 60, Math.max(280, vh * peekRatio)));
+    snapState = { peek, full, expanded: false };
+  }
+
+  const sheet = el('div', { class: 'sheet' + (sheetClass ? ' ' + sheetClass : '') },
+    grip,
     contentEl,
   );
+  if (snapState) {
+    sheet.classList.add('sheet-snap');
+    sheet.style.height = `${snapState.peek}px`;
+    sheet.style.maxHeight = `${snapState.full}px`;
+  }
   overlay.append(sheet);
 
   let closed = false;
@@ -269,20 +310,126 @@ export function openSheet(contentEl, { onClose = null, closable = true } = {}) {
     if (closed) return;
     closed = true;
     liveSheets.delete(overlay);
-    overlay.style.opacity = '0';
-    overlay.style.transition = 'opacity .18s ease';
+    document.removeEventListener('keydown', onKey);
+    sheet.style.animation = 'none';
+    overlay.style.animation = 'none';
+    sheet.classList.add('sheet-closing');
+    overlay.style.transition = 'opacity .24s ease';
+    overlay.style.pointerEvents = 'none';
+    void sheet.offsetHeight;
+    requestAnimationFrame(() => {
+      overlay.style.opacity = '0';
+      sheet.style.transform = 'translateY(100%)';
+    });
     setTimeout(() => {
       overlay.remove();
       onClose && onClose();
-    }, 170);
+    }, 320);
   };
+  const onKey = (e) => {
+    if (closable && e.key === 'Escape') close();
+  };
+  document.addEventListener('keydown', onKey);
 
   if (closable) {
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) close();
     });
   }
+
+  /* Drag the grip up/down. Normal sheets slide away; snap sheets toggle
+     between a comfortable peek height and near-full height. */
+  let drag = null;
+  const startDrag = (e) => {
+    if (closed || !closable) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    drag = {
+      id: e.pointerId,
+      startY: e.clientY,
+      startH: sheet.getBoundingClientRect().height,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      vy: 0,
+      moved: false,
+    };
+    sheet.classList.add('dragging');
+    sheet.style.animation = 'none';
+    try { grip.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
+    e.preventDefault();
+  };
+
+  const moveDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastT);
+    drag.vy = (e.clientY - drag.lastY) / dt;
+    drag.lastY = e.clientY;
+    drag.lastT = now;
+    const dy = e.clientY - drag.startY;
+    if (Math.abs(dy) > 3) drag.moved = true;
+
+    if (snapState) {
+      const minH = 230;
+      const next = Math.max(minH, Math.min(snapState.full, drag.startH - dy));
+      sheet.style.height = `${next}px`;
+    } else {
+      const offset = Math.max(0, dy);
+      sheet.style.transform = `translateY(${offset}px)`;
+      const h = sheet.getBoundingClientRect().height || 500;
+      overlay.style.opacity = String(Math.max(0.28, 1 - offset / h));
+    }
+    e.preventDefault();
+  };
+
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dy = e.clientY - drag.startY;
+    const vy = drag.vy;
+    const moved = drag.moved;
+    drag = null;
+    sheet.classList.remove('dragging');
+
+    if (snapState) {
+      const h = sheet.getBoundingClientRect().height;
+      const { peek, full } = snapState;
+      const fastDown = vy > 0.9 && dy > 18;
+      if (h < peek * 0.8 || (fastDown && h < peek * 0.95)) {
+        close(true);
+        return;
+      }
+      let target;
+      if (!moved) target = snapState.expanded ? peek : full;
+      else if (fastDown) target = peek;
+      else if (vy < -0.45) target = full;
+      else target = h > (peek + full) / 2 ? full : peek;
+      snapState.expanded = target === full;
+      sheet.style.height = `${target}px`;
+      overlay.style.opacity = '';
+    } else if (dy > 96 || (vy > 0.75 && dy > 24)) {
+      close(true);
+      return;
+    } else {
+      sheet.style.transform = '';
+      overlay.style.opacity = '';
+    }
+    e.preventDefault();
+  };
+
+  if (closable) {
+    grip.addEventListener('pointerdown', startDrag);
+    grip.addEventListener('pointermove', moveDrag);
+    grip.addEventListener('pointerup', endDrag);
+    grip.addEventListener('pointercancel', endDrag);
+  }
+
   overlay.close = close;
+  overlay.refreshSnap = () => {
+    if (!snapState || closed) return;
+    const natural = sheet.scrollHeight;
+    const nextPeek = Math.max(280, Math.min(snapState.peek, natural));
+    snapState.peek = Math.min(nextPeek, snapState.full - 40);
+    if (!snapState.expanded) sheet.style.height = `${snapState.peek}px`;
+  };
   liveSheets.add(overlay);
   overlayRoot.append(overlay);
   return overlay;
@@ -317,13 +464,28 @@ export function coinDot(size = 16) {
 }
 
 export function avatarEl(name, url = null, size = 38) {
-  if (url) return el('img', { class: 'avatar', src: url, style: `width:${size}px;height:${size}px` });
-  const ch = (name || '?').trim()[0] || '?';
-  return el('span', {
-    class: 'avatar',
-    style: `width:${size}px;height:${size}px;font-size:${Math.round(size * .42)}px`,
-    text: ch.toUpperCase(),
-  });
+  const initials = () => {
+    const ch = (name || '?').trim()[0] || '?';
+    return el('span', {
+      class: 'avatar',
+      style: `width:${size}px;height:${size}px;font-size:${Math.round(size * .42)}px`,
+      text: ch.toUpperCase(),
+    });
+  };
+  if (url) {
+    const img = el('img', {
+      class: 'avatar',
+      src: url,
+      alt: '',
+      loading: 'lazy',
+      decoding: 'async',
+      referrerpolicy: 'no-referrer',
+      style: `width:${size}px;height:${size}px`,
+    });
+    img.addEventListener('error', () => img.replaceWith(initials()));
+    return img;
+  }
+  return initials();
 }
 
 const liveTimers = new Set();

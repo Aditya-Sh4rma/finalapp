@@ -206,7 +206,7 @@ async def _download_from_api(base_url: str, api_key: str,
     # truncated/corrupt media serve hota tha. Ab .part + rename.
     tmp_path = path + ".part"
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trust_env=True) as session:
             async with session.get(
                 url, params=params,
                 timeout=aiohttp.ClientTimeout(total=DL_TIMEOUT),

@@ -1,17 +1,21 @@
-import { api } from '../js/api.js';
-import { el } from '../js/ui.js';
-import { navigate } from '../js/router.js';
-import { haptic } from '../js/tg.js';
+import { api } from '../js/api.js?v=20261031d';
+import { el } from '../js/ui.js?v=20261031d';
+import { navigate } from '../js/router.js?v=20261031d';
+import { haptic } from '../js/tg.js?v=20261031d';
 
 export function renderEntry() {
   const metaEl = el('div', { class: 'bs-entry-meta' });
 
   api.get('/brickstacker/config').then(cfg => {
     if (!metaEl.isConnected || !cfg) return;
-    metaEl.append(
-      el('span', { class: 'bs-coin-dot' }),
-      el('span', { text: String(cfg.cost) }),
-    );
+    if (cfg.cost > 0) {
+      metaEl.append(
+        el('span', { class: 'bs-coin-dot' }),
+        el('span', { text: String(cfg.cost) }),
+      );
+    } else {
+      metaEl.append(el('span', { text: 'FREE PLAY' }));
+    }
     if (cfg.best_height > 0) {
       metaEl.append(
         el('span', { text: '•' }),
@@ -29,7 +33,7 @@ export function renderEntry() {
   }
 
   return el('button', {
-    class: 'bs-entry',
+    class: 'bs-entry game-card',
     'aria-label': 'Open Brick Stacker',
     onclick: () => {
       haptic('medium');
@@ -48,7 +52,7 @@ export function renderEntry() {
       ),
     ),
     el('div', { class: 'bs-entry-body' },
-      el('div', { class: 'bs-entry-kicker' }, 'ARCADE'),
+      el('div', { class: 'bs-entry-kicker' }, 'STACK & SCORE'),
       el('div', { class: 'bs-entry-title', text: 'BRICK STACKER' }),
       el('div', { class: 'bs-entry-sub' }, 'Stack high • Earn coins'),
       metaEl,

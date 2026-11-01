@@ -1,8 +1,8 @@
-import { api } from '../api.js';
-import { store } from '../store.js';
-import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, toast, confirmDialog, openSheet, rarityBadge, artImg } from '../ui.js';
-import { haptic } from '../tg.js';
+import { api } from '../api.js?v=20261031d';
+import { store } from '../store.js?v=20261031d';
+import { navigate, onCleanup } from '../router.js?v=20261031d';
+import { el, icon, fmt, toast, confirmDialog, openSheet, rarityBadge, artImg } from '../ui.js?v=20261031d';
+import { haptic } from '../tg.js?v=20261031d';
 
 export async function render(container, params) {
   const charId = parseInt(params.id, 10);
@@ -27,38 +27,77 @@ export async function render(container, params) {
 
   container.innerHTML = '';
   const c = data;
+  const owned = c.owned ?? 0;
+  const ready = c.available ?? 0;
+  const locked = c.locked ?? 0;
 
-  /* Hero */
-  const hero = el('div', { class: 'char-hero' },
-    el('button', { class: 'back-btn', onclick: () => history.back() }, icon('back')),
-    artImg(c),
-    el('div', { class: 'hero-fade' }),
-    el('div', { class: 'hero-body' },
-      el('h1', { text: c.name }),
-      el('div', { class: 'hero-tags' },
+  /* Hero — full artwork, tap for a clear full-screen view */
+  container.append(
+    el('div', { class: 'cd-hero' },
+      el('button', {
+        class: 'back-btn',
+        type: 'button',
+        'aria-label': 'Back to harem',
+        onclick: () => navigate('/market'),
+      }, icon('back')),
+      el('button', {
+        class: 'cd-hero-btn',
+        type: 'button',
+        'aria-label': `View ${c.name} full size`,
+        onclick: () => openImageViewer(c),
+      }, artImg(c, 'cd-hero-img')),
+    ),
+  );
+
+  /* Identity */
+  container.append(
+    el('section', { class: 'cd-head' },
+      el('div', { class: 'cd-name-row' },
+        el('h1', { class: 'cd-name', text: c.name }),
+        el('span', { class: 'cd-owned-pill', text: `x${owned} owned` }),
+      ),
+      el('div', { class: 'cd-badges' },
         rarityBadge(c.rarity_name, c.rarity_emoji, c.rarity_color),
         c.event ? el('span', { class: 'event-badge', text: `${c.event} event` }) : null,
-        el('span', { class: 'chip', style: 'padding:2px 8px;font-size:10.5px', text: `ID #${c.id}` }),
+      ),
+      el('div', { class: 'cd-meta' },
+        el('span', { class: 'cd-meta-series', text: c.anime || 'Unknown series' }),
+        el('span', { class: 'cd-meta-dot', text: '·' }),
+        el('span', { text: `ID #${c.id}` }),
       ),
     ),
   );
-  container.append(hero);
 
-  /* Stats grid */
-  container.append(
-    el('div', { class: 'detail-grid' },
-      cell('Anime', c.anime || '—'),
-      cell('Owned', `x${c.owned}`),
-      cell('Available', `${c.available}${c.locked ? ` (${c.locked} locked)` : ''}`),
-      cell('Sell value', `${fmt(c.value)} / copy`),
+  /* Collection summary */
+  const statTiles = [
+    el('div', { class: 'cd-stat' },
+      el('b', { text: fmt(owned) }),
+      el('span', { text: 'Owned' }),
     ),
+    el('div', { class: 'cd-stat' + (ready < 1 ? ' is-zero' : '') },
+      el('b', { text: fmt(ready) }),
+      el('span', { text: 'Ready' }),
+    ),
+  ];
+  if (locked > 0) {
+    statTiles.push(el('div', { class: 'cd-stat is-locked' },
+      el('b', { text: fmt(locked) }),
+      el('span', { text: 'Locked' }),
+    ));
+  }
+
+  container.append(
+    el('div', { class: `cd-stats${statTiles.length === 2 ? ' two' : ''}` }, statTiles),
   );
 
-  if (c.locked > 0) {
+  if (locked > 0) {
     container.append(
-      el('div', { class: 'card mt-12', style: 'border-color:rgba(255,209,102,.3);display:flex;gap:10px;align-items:center' },
-        icon('clock'),
-        el('span', { class: 'fs-13 muted', text: `${c.locked} cop${c.locked > 1 ? 'ies are' : 'y is'} committed to an auction/trade and can't be sold.` }),
+      el('div', { class: 'cd-locked-note' },
+        el('span', { class: 'cd-locked-ic' }, icon('lock')),
+        el('div', {},
+          el('b', { text: `${locked} ${locked === 1 ? 'copy' : 'copies'} locked` }),
+          el('span', { text: 'Reserved for an auction or trade. It comes back automatically when that ends.' }),
+        ),
       ),
     );
   }
@@ -109,19 +148,12 @@ export async function render(container, params) {
 
   container.append(el('div', { class: 'action-row' }, favBtn, sellBtn, aucBtn, tradeBtn));
 
-  /* Back to harem */
+  /* Back to harem (keep the market Harem/Auction toggle visible) */
   container.append(
-    el('button', { class: 'btn btn-ghost btn-block mt-16', onclick: () => navigate('/harem') },
-      icon('crown'), 'Open Harem',
+    el('button', { class: 'btn btn-ghost btn-block mt-16 cd-back-harem', onclick: () => navigate('/market') },
+      icon('back'), 'Back to Harem',
     ),
   );
-
-  function cell(k, v) {
-    return el('div', { class: 'dg-cell' },
-      el('div', { class: 'k', text: k }),
-      el('div', { class: 'v', text: v }),
-    );
-  }
 }
 
 function emptyStateBox(title, sub) {
@@ -134,22 +166,77 @@ function emptyStateBox(title, sub) {
 
 function renderPublicView(container, c) {
   container.append(
-    el('button', { class: 'btn btn-ghost btn-sm mb-12', onclick: () => history.back() }, icon('back'), 'Back'),
-    el('div', { class: 'char-hero' },
-      artImg(c),
-      el('div', { class: 'hero-fade' }),
-      el('div', { class: 'hero-body' },
-        el('h1', { text: c.name }),
-        el('div', { class: 'hero-tags' },
-          rarityBadge(c.rarity_name, c.rarity_emoji, c.rarity_color),
-          el('span', { class: 'chip', style: 'padding:2px 8px;font-size:10.5px', text: `ID #${c.id}` }),
-        ),
+    el('div', { class: 'cd-hero' },
+      el('button', {
+        class: 'back-btn',
+        type: 'button',
+        'aria-label': 'Back',
+        onclick: () => navigate('/market'),
+      }, icon('back')),
+      el('button', {
+        class: 'cd-hero-btn',
+        type: 'button',
+        'aria-label': `View ${c.name} full size`,
+        onclick: () => openImageViewer(c),
+      }, artImg(c, 'cd-hero-img')),
+    ),
+    el('section', { class: 'cd-head' },
+      el('h1', { class: 'cd-name', text: c.name }),
+      el('div', { class: 'cd-badges' },
+        rarityBadge(c.rarity_name, c.rarity_emoji, c.rarity_color),
+      ),
+      el('div', { class: 'cd-meta' },
+        el('span', { class: 'cd-meta-series', text: c.anime || 'Unknown series' }),
+        el('span', { class: 'cd-meta-dot', text: '·' }),
+        el('span', { text: `ID #${c.id}` }),
       ),
     ),
     emptyStateBox("You don't own this character yet",
       `${c.name} (#${c.id}) · ${c.anime}. Catch it in the bot, spin for it, or win it at auction!`),
     el('button', { class: 'btn btn-primary btn-block', onclick: () => navigate('/spin') }, icon('zap'), 'Try your luck'),
   );
+}
+
+/* ---------- Full-screen artwork ---------- */
+function fullImageSrc(c) {
+  const ver = window.__IMG_VER || '1';
+  if (c?.id != null) return `/api/v1/characters/${c.id}/image${ver ? '?v=' + ver : ''}`;
+  return c?.img_url || '';
+}
+
+function openImageViewer(c) {
+  const src = fullImageSrc(c);
+  if (!src) return;
+  const root = document.getElementById('overlay-root') || document.body;
+  const img = el('img', {
+    class: 'cd-lightbox-img',
+    src,
+    alt: c.name || '',
+    referrerpolicy: 'no-referrer',
+  });
+  const overlay = el('div', {
+    class: 'cd-lightbox',
+    role: 'dialog',
+    'aria-modal': 'true',
+    'aria-label': c.name || 'Character artwork',
+  },
+    el('button', { class: 'cd-lightbox-close', type: 'button', 'aria-label': 'Close image' }, icon('x')),
+    img,
+  );
+
+  const prevOverflow = document.body.style.overflow;
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    document.body.style.overflow = prevOverflow;
+    overlay.remove();
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay || e.target === img || e.target.closest('.cd-lightbox-close')) close();
+  });
+  document.body.style.overflow = 'hidden';
+  document.addEventListener('keydown', onKey);
+  root.append(overlay);
 }
 
 /* ---------- Sell sheet ---------- */
@@ -160,7 +247,7 @@ function sellSheet(c) {
   const qtyVal = el('span', { class: 'qty-val', text: String(qty) });
   const content = el('div', {},
     el('div', { class: 'sheet-title', text: `Sell ${c.name}` }),
-    el('p', { class: 'sheet-sub', text: `You have ${c.available} unlocked cop${c.available > 1 ? 'ies' : 'y'}. The system pays a fixed value per copy.` }),
+    el('p', { class: 'sheet-sub', text: `You have ${c.available} available to sell. You get ${fmt(c.value)} coins for each.` }),
 
     el('div', { class: 'form-label', text: 'Quantity' }),
     el('div', { class: 'qty-picker' },

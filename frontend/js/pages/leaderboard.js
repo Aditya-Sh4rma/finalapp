@@ -1,7 +1,8 @@
-import { api } from '../api.js';
-import { store } from '../store.js';
-import { el, fmt, emptyState } from '../ui.js';
-import { haptic } from '../tg.js';
+import { api } from '../api.js?v=20261031d';
+import { store } from '../store.js?v=20261031d';
+import { navigate } from '../router.js?v=20261031d';
+import { el, fmt, emptyState } from '../ui.js?v=20261031d';
+import { haptic } from '../tg.js?v=20261031d';
 
 const CATS = [
   ['coins', 'Richest'],
@@ -74,7 +75,10 @@ export async function render(container) {
       order.forEach((idx) => {
         const e = res.entries[idx];
         podium.append(
-          el('div', { class: `pod ${cls[idx]}` },
+          el('div', {
+            class: `pod ${cls[idx]}`,
+            onclick: () => { haptic(); navigate(`/user/${e.user_id}`); },
+          },
             lbAvatar(e, 'p-av'),
             el('div', { class: 'medal', text: ['#'+(idx+1)][0] }),
             el('div', { class: 'p-name', text: e.name }),
@@ -88,7 +92,10 @@ export async function render(container) {
       const rows = el('div', {});
       res.entries.slice(3).forEach((e) => {
         rows.append(
-          el('div', { class: `lb-row${e.user_id === store.me?.id ? ' me-row' : ''}` },
+          el('div', {
+            class: `lb-row${e.user_id === store.me?.id ? ' me-row' : ''}`,
+            onclick: () => { haptic(); navigate(`/user/${e.user_id}`); },
+          },
             el('span', { class: 'lb-rank', text: '#' + e.rank }),
             lbAvatar(e, 'lb-av'),
             el('span', { class: 'lb-name', text: e.name + (e.user_id === store.me?.id ? ' (you)' : '') }),

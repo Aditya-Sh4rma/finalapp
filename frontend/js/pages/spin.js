@@ -1,12 +1,11 @@
-import { api } from '../api.js';
-import { store } from '../store.js';
-import { navigate, onCleanup } from '../router.js';
-import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js';
-import { haptic } from '../tg.js';
-import { renderEntry } from '../../uno/entry.js';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js';
-import { renderStreakCard } from '../../streak/card.js';
+import { api } from '../api.js?v=20261031d';
+import { store } from '../store.js?v=20261031d';
+import { navigate, onCleanup } from '../router.js?v=20261031d';
+import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js?v=20261031d';
+import { haptic } from '../tg.js?v=20261031d';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261031d';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261031d';
+import { renderStreakCard } from '../../streak/card.js?v=20261031d';
 
 let spinning = false;
 let rotation = 0;
@@ -52,18 +51,14 @@ export async function render(container) {
     ),
     sparkles,
     renderStreakCard(),
-    jackpotPost(info),
-    unoEntry(),
-    renderBsEntry(),
-    renderMnEntry(),
+    el('section', { class: 'game-stack', 'aria-label': 'Arcade games' },
+      jackpotPost(info),
+      renderBsEntry(),
+      renderMnEntry()),
   );
 
-  function unoEntry() {
-    return renderEntry();
-  }
-
   function jackpotPost(info) {
-    return el('button', { class: 'jp-post', onclick: () => {
+    return el('button', { class: 'jp-post game-card', onclick: () => {
       haptic('medium');
       navigate('/spin/play');
     } },
@@ -75,7 +70,7 @@ export async function render(container) {
         el('i', { class: 'jp-post-star s2' }),
       ),
       el('div', { class: 'jp-post-body' },
-        el('div', { class: 'jp-post-kicker' }, '✦ LUCKY SPIN'),
+        el('div', { class: 'jp-post-kicker' }, 'WHEEL OF FORTUNE'),
         el('div', { class: 'jp-post-title', text: 'JACKPOT SPIN' }),
         el('div', { class: 'jp-post-sub' }, 'Spin • Win • Collect'),
         el('div', { class: 'jp-post-cost' }, coinIcon(13), el('span', {}, `${fmt(info.cost)} COINS`)),
@@ -101,17 +96,25 @@ export async function renderPlay(container) {
   spinning = false;
 
   container.append(
-    el('div', { class: 'spk-head' },
+    el('div', { class: 'spk-head jp-play-head' },
       el('button', { class: 'spk-back', 'aria-label': 'Back', onclick: () => {
         if (!spinning) navigate('/spin');
       } }, icon('back')),
       el('div', { class: 'spk-head-title' },
-        el('span', { class: 'spk-kicker', text: 'LUCKY SPIN' }),
-        el('span', { class: 'spk-name', text: 'Jackpot Spin' })),
+        el('span', { class: 'spk-kicker', text: 'ARCADE' }),
+        el('span', { class: 'spk-name', text: 'Lucky Spin' })),
+      el('span', { class: 'jp-balance', title: 'Spins available' },
+        icon('zap'),
+        el('b', { id: 'jp-bal', text: spinCount(info.balance, info.cost) }),
+        el('span', { class: 'jp-balance-label', text: 'SPINS' })),
     ),
-    el('div', { class: 'jp-title-wrap' },
+    el('div', { class: 'jp-hero' },
+      el('div', { class: 'jp-hero-kicker' },
+        el('i', { class: 'jp-hero-spark' }),
+        el('span', { text: 'WHEEL OF FORTUNE' }),
+        el('i', { class: 'jp-hero-spark' })),
       el('h1', { class: 'jp-title', text: 'JACKPOT SPIN' }),
-      el('div', { class: 'jp-tagline', text: 'SPIN • WIN • COLLECT' }),
+      el('p', { class: 'jp-tagline', text: 'SPIN • WIN • COLLECT' }),
     ),
   );
 
@@ -119,27 +122,54 @@ export async function renderPlay(container) {
     el('div', { class: 'wheel-rot' }, wheelLayers(FACE)),
   );
   wheel.append(el('div', { class: 'wheel-hub' }, el('span', { text: 'SPIN' })));
-  const statusEl = el('p', { class: 'spk-status', text: '' });
+  const statusEl = el('p', {
+    class: 'spk-status jp-status', role: 'status', 'aria-live': 'polite',
+    text: 'Every spin wins a prize.',
+  });
 
-  container.append(
-    el('div', { class: 'jp-wheel-zone' },
-      el('div', { class: 'jp-wheel-stage' },
-        el('div', { class: 'jp-wheel-glow' }),
-        el('div', { class: 'jp-wheel-ring outer' }),
-        el('div', { class: 'jp-wheel-ring inner' }),
-        wheel,
-        el('div', { class: 'jp-pointer' },
-          el('span', { class: 'jp-pointer-gem' })),
-        el('div', { class: 'jp-sparkles' },
-          ...[0, 1, 2, 3].map((i) => el('i', { class: `jp-spark s${i % 3}`, style: `animation-delay:${i * 1.1}s;left:${12 + i * 22}%` }))),
-      ),
-      statusEl,
-    ),
+  const stage = el('div', { class: 'jp-wheel-stage' },
+    el('div', { class: 'jp-wheel-glow' }),
+    el('div', { class: 'jp-wheel-ring outer' }),
+    el('div', { class: 'jp-wheel-ring inner' }),
+    wheel,
+    el('div', { class: 'jp-pointer' },
+      el('span', { class: 'jp-pointer-gem' })),
+    el('div', { class: 'jp-sparkles' },
+      ...[0, 1, 2, 3].map((i) => el('i', { class: `jp-spark s${i % 3}`, style: `animation-delay:${i * 1.1}s;left:${12 + i * 22}%` }))),
   );
 
-  const cta = el('button', { class: 'jp-cta', onclick: () => doSpin() },
-    el('span', { class: 'jp-cta-main' }, icon('zap'), 'SPIN NOW'),
-    el('span', { class: 'jp-cta-cost' }, coinIcon(12), el('span', {}, `${fmt(info.cost)} COINS`)),
+  container.append(
+    el('div', { class: 'jp-console' },
+      el('div', { class: 'jp-console-rail jp-console-top' },
+        el('span', { class: 'jp-console-label' },
+          el('i', { class: 'jp-console-spark', text: '✦' }),
+          el('span', { text: 'LUCKY DRAW' })),
+        el('span', { class: 'jp-console-count', text: `${SEGMENTS.length} PRIZES` }),
+      ),
+      el('div', { class: 'jp-wheel-zone' }, stage),
+      el('div', { class: 'jp-console-foot' },
+        el('span', { class: 'jp-console-prize' },
+          coinIcon(10),
+          el('span', { text: 'COINS' })),
+        el('i', { class: 'jp-console-sep' }),
+        el('span', { class: 'jp-console-prize' },
+          icon('crown'),
+          el('span', { text: 'CHARACTERS' })),
+      ),
+    ),
+    statusEl,
+  );
+
+  const cta = el('button', {
+    class: 'jp-cta',
+    'aria-label': `Spin the wheel for ${fmt(info.cost)} coins`,
+    onclick: () => doSpin(),
+  },
+    el('span', { class: 'jp-cta-ic' }, icon('zap')),
+    el('span', { class: 'jp-cta-copy' },
+      el('span', { class: 'jp-cta-main', text: 'SPIN THE WHEEL' }),
+      el('span', { class: 'jp-cta-sub', text: 'Tap to try your luck' })),
+    el('span', { class: 'jp-cta-cost' }, coinIcon(12), el('span', {}, fmt(info.cost))),
   );
   if (!info.can_afford) {
     cta.setAttribute('disabled', '');
@@ -155,7 +185,7 @@ export async function renderPlay(container) {
     haptic('medium');
     cta.setAttribute('disabled', '');
     cta.classList.add('loading');
-    statusEl.textContent = '';
+    statusEl.textContent = 'Spinning the wheel…';
 
     let result;
     try {
@@ -163,7 +193,10 @@ export async function renderPlay(container) {
     } catch (e) {
       spinning = false;
       cta.classList.remove('loading');
-      cta.removeAttribute('disabled');
+      if (info.can_afford) cta.removeAttribute('disabled');
+      statusEl.textContent = info.can_afford
+        ? 'Every spin wins a prize.'
+        : "You don't have enough coins for a spin.";
       toast(e.message, 'error');
       return;
     }
@@ -185,17 +218,19 @@ export async function renderPlay(container) {
       }));
       showResult(result);
       const bal = document.getElementById('jp-bal');
-      if (bal) bal.textContent = fmt(result.balance_after);
+      if (bal) bal.textContent = spinCount(result.balance_after, info.cost);
       store.refreshMe();
       info.balance = result.balance_after;
       info.can_afford = result.balance_after >= info.cost;
-      if (!info.can_afford) {
+      spinning = false;
+      cta.classList.remove('loading');
+      if (info.can_afford) {
+        cta.removeAttribute('disabled');
+        statusEl.textContent = 'Every spin wins a prize.';
+      } else {
         cta.setAttribute('disabled', '');
         statusEl.textContent = "You don't have enough coins for another spin.";
       }
-      spinning = false;
-      cta.classList.remove('loading');
-      cta.removeAttribute('disabled');
     }, 4900);
   }
 
@@ -254,6 +289,11 @@ function wheelLayers(size) {
     class: 'wheel-face',
     style: `background:conic-gradient(${grad})`,
   }, parts);
+}
+
+function spinCount(balance, cost) {
+  if (!cost || cost <= 0) return '∞';
+  return fmt(Math.max(0, Math.floor((balance || 0) / cost)));
 }
 
 function coinIcon(size = 14) {
