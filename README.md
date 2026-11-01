@@ -89,12 +89,26 @@ pip install -r requirements.txt
 
 cp .env.example .env
 # edit .env → MONGO_URL, BOT_TOKEN (same bot that opens the Mini App)
-# optional → B2_* credentials for custom avatar/banner uploads
+# REQUIRED for profile media → B2_* credentials (avatar/banner uploads)
 ```
 
-Without `B2_*` credentials the app still runs; profile uploads stay disabled and
-Telegram/initials avatars are used. `MINIAPP_MONGO_URL` defaults to `MONGO_URL`
-with database `waifu_miniapp`.
+`B2_*` credentials are required for custom profile media. Without them the
+server still boots and Telegram/initials avatars are used, but avatar and banner
+uploads return `MEDIA_UNAVAILABLE` (503) and no banner is shown. For a full
+production deploy, configure B2 — see **Profile media (Backblaze B2)** below.
+
+`MINIAPP_MONGO_URL` defaults to `MONGO_URL` with database `waifu_miniapp`.
+
+### Profile media (Backblaze B2)
+
+1. Create a **private** bucket (default name `waifu-media`).
+2. Create an application key with read/write access to that bucket.
+3. Set `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_ENDPOINT_URL`, `B2_REGION`,
+   and `B2_BUCKET_NAME` in `.env`.
+
+The bucket stays private. The backend uploads images server-side and returns
+short-lived presigned GET URLs (`B2_PRESIGN_TTL`); no public bucket or CORS
+setup is needed.
 
 Run:
 

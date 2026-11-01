@@ -27,6 +27,12 @@ async def lifespan(app: FastAPI):
     from backend.app.music import rooms as music_rooms
 
     await connect()
+    from backend.app.services import media as _media
+
+    if not _media.is_configured():
+        logger.warning(
+            "B2 profile media is not configured: avatar/banner uploads are disabled"
+        )
     from backend.app.services import char_images as _ci
 
     try:
