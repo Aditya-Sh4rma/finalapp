@@ -1,12 +1,12 @@
-import { api } from '../js/api.js?v=20261031d';
-import { store } from '../js/store.js?v=20261031d';
-import { el, toast } from '../js/ui.js?v=20261031d';
-import { navigate, onCleanup } from '../js/router.js?v=20261031d';
-import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261031d';
+import { api } from '../js/api.js?v=20261101a';
+import { store } from '../js/store.js?v=20261101a';
+import { el, toast } from '../js/ui.js?v=20261101a';
+import { navigate, onCleanup } from '../js/router.js?v=20261101a';
+import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261101a';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
-         syncServerTime, pauseLocal, nowMs, isPlaying, isUnlocked } from './audio.js?v=20261031d';
-import { miniPlayer } from './miniPlayer.js?v=20261031d';
+         syncServerTime, pauseLocal, nowMs, isPlaying, isUnlocked } from './audio.js?v=20261101a';
+import { miniPlayer } from './miniPlayer.js?v=20261101a';
 
 let viewGen = 0;
 

@@ -1,5 +1,5 @@
-import { initData, isTelegram } from './tg.js?v=20261031d';
-import { currentNavSignal } from './router.js?v=20261031d';
+import { initData, isTelegram } from './tg.js?v=20261101a';
+import { currentNavSignal } from './router.js?v=20261101a';
 
 const BASE = '/api/v1';
 
@@ -25,6 +25,22 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+function combineSignals(signals) {
+  const active = signals.filter(Boolean);
+  if (!active.length) return null;
+  if (active.length === 1) return active[0];
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
+    return AbortSignal.any(active);
+  }
+  const ctrl = new AbortController();
+  const abort = () => ctrl.abort();
+  active.forEach((signal) => {
+    if (signal.aborted) ctrl.abort();
+    else signal.addEventListener('abort', abort, { once: true });
+  });
+  return ctrl.signal;
 }
 
 async function request(method, path, body, opts = {}) {
@@ -57,16 +73,18 @@ async function request(method, path, body, opts = {}) {
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   };
-  if (method === 'GET') {
-    fetchOpts.signal = currentNavSignal();
-  } else if (timeoutSignal) {
-    fetchOpts.signal = timeoutSignal;
-  }
+  const navSignal = method === 'GET' && !opts.noNavSignal
+    ? currentNavSignal()
+    : null;
+  const signal = combineSignals([navSignal, timeoutSignal]);
+  if (signal) fetchOpts.signal = signal;
 
   const handleAbort = (e) => {
     if (timeoutSignal && timeoutSignal.aborted) {
-      throw new ApiError(0, 'Request timed out. Try again.');
+      throw new ApiError(0, 'Request timed out. Try again.', 'TIMEOUT');
     }
+    // Navigation cancelled this GET; leave it pending so the removed page
+    // cannot continue rendering. Store refreshes opt out of this signal.
     return new Promise(() => {});
   };
 
@@ -124,7 +142,7 @@ async function upload(path, file, opts = {}) {
 }
 
 export const api = {
-  get: (path, query) => request('GET', path, undefined, { query }),
+  get: (path, query, opts = {}) => request('GET', path, undefined, { ...opts, query }),
   post: (path, body, opts) => request('POST', path, body ?? {}, opts),
   del: (path, opts) => request('DELETE', path, undefined, opts),
   upload,

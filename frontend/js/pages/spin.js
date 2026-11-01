@@ -1,11 +1,11 @@
-import { api } from '../api.js?v=20261031d';
-import { store } from '../store.js?v=20261031d';
-import { navigate, onCleanup } from '../router.js?v=20261031d';
-import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js?v=20261031d';
-import { haptic } from '../tg.js?v=20261031d';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261031d';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261031d';
-import { renderStreakCard } from '../../streak/card.js?v=20261031d';
+import { api } from '../api.js?v=20261101a';
+import { store } from '../store.js?v=20261101a';
+import { navigate, onCleanup } from '../router.js?v=20261101a';
+import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js?v=20261101a';
+import { haptic } from '../tg.js?v=20261101a';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261101a';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261101a';
+import { renderStreakCard } from '../../streak/card.js?v=20261101a';
 
 let spinning = false;
 let rotation = 0;
@@ -26,12 +26,18 @@ const SEG_IDX = Object.fromEntries(SEGMENTS.map((s, i) => [s.outcome, i]));
 const WHEEL = 272;
 const FACE = WHEEL - 10;
 
+function loadingState(label) {
+  return el('div', { class: 'jp-loading-state', role: 'status', 'aria-live': 'polite' },
+    el('span', { class: 'spinner', 'aria-hidden': 'true' }),
+    el('span', { class: 'jp-loading-label', text: label }));
+}
+
 export async function render(container) {
   container.classList.add('jp-page');
-  container.append(el('div', { class: 'skeleton', style: 'height:260px;border-radius:24px' }));
+  container.append(loadingState('Loading Arcade…'));
   let info;
   try {
-    info = await api.get('/spin/info');
+    info = await api.get('/spin/info', undefined, { timeout: 20000 });
   } catch (e) {
     container.innerHTML = '';
     container.append(el('p', { class: 'muted center mt-20', text: e.message }));
@@ -75,23 +81,23 @@ export async function render(container) {
         el('div', { class: 'jp-post-sub' }, 'Spin • Win • Collect'),
         el('div', { class: 'jp-post-cost' }, coinIcon(13), el('span', {}, `${fmt(info.cost)} COINS`)),
       ),
-      el('div', { class: 'jp-post-chev' }, '›'),
+      el('div', { class: 'jp-post-chev', 'aria-hidden': 'true' }),
     );
   }
 }
 
 export async function renderPlay(container) {
   container.classList.add('jp-page', 'jp-machine');
-  container.append(el('div', { class: 'skeleton', style: 'height:520px;border-radius:24px' }));
+  container.append(loadingState('Loading Lucky Spin…'));
   let info;
   try {
-    info = await api.get('/spin/info');
+    info = await api.get('/spin/info', undefined, { timeout: 20000 });
   } catch (e) {
     container.innerHTML = '';
     container.append(el('p', { class: 'muted center mt-20', text: e.message }));
     return;
   }
-  await store.refreshMe();
+  store.refreshMe();
   container.innerHTML = '';
   spinning = false;
 

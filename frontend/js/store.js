@@ -1,4 +1,4 @@
-import { api } from './api.js?v=20261031d';
+import { api } from './api.js?v=20261101a';
 
 export const store = {
   me: null,
@@ -18,7 +18,10 @@ export const store = {
     if (this._inflight) return this._inflight;
     this._inflight = (async () => {
       try {
-        this.me = await api.get('/me');
+        this.me = await api.get('/me', undefined, {
+          noNavSignal: true,
+          timeout: 15000,
+        });
         this.lastRefresh = Date.now();
         this.emit();
         return this.me;
