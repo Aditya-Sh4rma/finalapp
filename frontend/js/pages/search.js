@@ -1,6 +1,6 @@
-import { api } from '../api.js?v=20261102a';
-import { navigate, onCleanup } from '../router.js?v=20261102a';
-import { el, icon, charCard, skeletonGrid, emptyState } from '../ui.js?v=20261102a';
+import { api } from '../api.js?v=20261102b';
+import { navigate, onCleanup } from '../router.js?v=20261102b';
+import { el, icon, charCard, skeletonGrid, emptyState } from '../ui.js?v=20261102b';
 
 const RARITIES = [
   { v: null, label: 'All' },

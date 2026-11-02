@@ -827,7 +827,23 @@ button.pf-social-stat:active { background: var(--hover-soft); }
   background: var(--gradient);
   display: grid; place-items: center;
   font-size: 36px;
+  color: #fff;
   box-shadow: var(--glow-purple), var(--shadow);
+}
+.gate-copy {
+  max-width: 290px;
+  font-size: 14px; line-height: 1.5;
+}
+.gate-actions {
+  display: flex; flex-direction: column; gap: 9px;
+  width: min(100%, 280px);
+  margin-top: 2px;
+}
+.gate-actions .btn { width: 100%; }
+.gate [hidden] { display: none !important; }
+.gate-hint {
+  max-width: 290px;
+  font-size: 11.5px; line-height: 1.45;
 }
 
 /* ===== Trade cards inside chat ===== */

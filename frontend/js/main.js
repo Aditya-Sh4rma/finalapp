@@ -1,33 +1,33 @@
-import { el, icon, fmt } from './ui.js?v=20261102a';
-import { store } from './store.js?v=20261102a';
-import { navigate, startRouter, registerRoutes } from './router.js?v=20261102a';
-import { init as tgInit, isTelegram, haptic, syncChrome } from './tg.js?v=20261102a';
-import { initTheme, syncFromServer } from './theme.js?v=20261102a';
-import { api } from './api.js?v=20261102a';
-import { openUserSearch } from './userDirectory.js?v=20261102a';
+import { el, icon, fmt } from './ui.js?v=20261102b';
+import { store } from './store.js?v=20261102b';
+import { navigate, startRouter, registerRoutes } from './router.js?v=20261102b';
+import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome } from './tg.js?v=20261102b';
+import { initTheme, syncFromServer } from './theme.js?v=20261102b';
+import { api } from './api.js?v=20261102b';
+import { openUserSearch } from './userDirectory.js?v=20261102b';
 
-import * as home from './pages/home.js?v=20261102a';
-import * as lounge from './pages/lounge.js?v=20261102a';
-import * as market from './pages/market.js?v=20261102a';
-import * as character from './pages/character.js?v=20261102a';
-import * as search from './pages/search.js?v=20261102a';
-import * as spin from './pages/spin.js?v=20261102a';
-import * as auction from './pages/auction.js?v=20261102a';
-import * as auctionDetail from './pages/auctionDetail.js?v=20261102a';
-import * as createAuction from './pages/createAuction.js?v=20261102a';
-import * as trades from './pages/trades.js?v=20261102a';
-import * as tradeNew from './pages/tradeNew.js?v=20261102a';
-import * as globalChat from './pages/globalChat.js?v=20261102a';
-import * as notifications from './pages/notifications.js?v=20261102a';
-import * as profile from './pages/profile.js?v=20261102a';
-import * as userProfile from './pages/userProfile.js?v=20261102a';
-import * as leaderboard from './pages/leaderboard.js?v=20261102a';
-import * as transactions from './pages/transactions.js?v=20261102a';
-import * as settings from './pages/settings.js?v=20261102a';
-import * as brickStacker from '../brickstacker/game.js?v=20261102a';
-import * as mines from '../mines/game.js?v=20261102a';
-import * as musicLobby from '../music/lobby.js?v=20261102a';
-import * as musicRoom from '../music/room.js?v=20261102a';
+import * as home from './pages/home.js?v=20261102b';
+import * as lounge from './pages/lounge.js?v=20261102b';
+import * as market from './pages/market.js?v=20261102b';
+import * as character from './pages/character.js?v=20261102b';
+import * as search from './pages/search.js?v=20261102b';
+import * as spin from './pages/spin.js?v=20261102b';
+import * as auction from './pages/auction.js?v=20261102b';
+import * as auctionDetail from './pages/auctionDetail.js?v=20261102b';
+import * as createAuction from './pages/createAuction.js?v=20261102b';
+import * as trades from './pages/trades.js?v=20261102b';
+import * as tradeNew from './pages/tradeNew.js?v=20261102b';
+import * as globalChat from './pages/globalChat.js?v=20261102b';
+import * as notifications from './pages/notifications.js?v=20261102b';
+import * as profile from './pages/profile.js?v=20261102b';
+import * as userProfile from './pages/userProfile.js?v=20261102b';
+import * as leaderboard from './pages/leaderboard.js?v=20261102b';
+import * as transactions from './pages/transactions.js?v=20261102b';
+import * as settings from './pages/settings.js?v=20261102b';
+import * as brickStacker from '../brickstacker/game.js?v=20261102b';
+import * as mines from '../mines/game.js?v=20261102b';
+import * as musicLobby from '../music/lobby.js?v=20261102b';
+import * as musicRoom from '../music/room.js?v=20261102b';
 
 function renderTopbar() {
   const bar = document.getElementById('topbar');
@@ -110,6 +110,52 @@ function renderTabbar() {
   );
 }
 
+function renderGate() {
+  const app = document.getElementById('app');
+  const open = el('a', {
+    class: 'btn btn-primary gate-open',
+    href: '#',
+    hidden: true,
+  }, 'Open Mini App');
+  const retry = el('button', {
+    class: 'btn btn-ghost gate-retry',
+    type: 'button',
+    onclick: () => location.reload(),
+  }, 'Retry');
+
+  app.innerHTML = '';
+  const hint = el('p', {
+    class: 'gate-hint muted',
+    text: 'If you opened this link inside Telegram, tap “Open Mini App”.',
+  });
+  app.append(
+    el('div', { class: 'gate' },
+      el('div', { class: 'g-logo', text: 'WR' }),
+      el('h1', { style: 'font-size:22px', text: 'Open Waifu Realm in Telegram' }),
+      el('p', {
+        class: 'muted gate-copy',
+        text: 'Launch the Mini App from the bot to start collecting.',
+      }),
+      el('div', { class: 'gate-actions' }, open, retry),
+      hint,
+    ),
+  );
+
+  fetch('/api/v1/public-config', {
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((cfg) => {
+      const bot = String((cfg && cfg.bot_username) || '').replace(/^@/, '').trim();
+      const shortName = String((cfg && cfg.mini_app_short_name) || 'app').trim() || 'app';
+      if (!bot) return;
+      open.href = `https://t.me/${encodeURIComponent(bot)}/${encodeURIComponent(shortName)}`;
+      open.hidden = false;
+    })
+    .catch(() => {});
+}
+
 async function bootstrap() {
   const initialTheme = initTheme();
   tgInit();
@@ -155,15 +201,11 @@ async function bootstrap() {
   if (!isTelegram()) {
     const devId = new URLSearchParams(location.search).get('dev_id');
     if (!devId) {
-      document.getElementById('app').innerHTML = `
-        <div class="gate">
-          <div class="g-logo">WR</div>
-          <h1 style="font-size:22px">Waifu Realm</h1>
-          <p class="muted" style="max-width:280px;font-size:14px">
-            This game runs inside Telegram. Open the bot and launch the Mini App to start collecting.
-          </p>
-        </div>`;
-      return;
+      if (looksLikeTelegram()) await waitForTelegram(1800);
+      if (!isTelegram()) {
+        renderGate();
+        return;
+      }
     }
   }
 

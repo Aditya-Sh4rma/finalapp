@@ -1,7 +1,7 @@
-import { api } from './api.js?v=20261102a';
-import { navigate } from './router.js?v=20261102a';
-import { el, icon, emptyState, openSheet } from './ui.js?v=20261102a';
-import { handleText } from './usernames.js?v=20261102a';
+import { api } from './api.js?v=20261102b';
+import { navigate } from './router.js?v=20261102b';
+import { el, icon, emptyState, openSheet } from './ui.js?v=20261102b';
+import { handleText } from './usernames.js?v=20261102b';
 
 export function formatPercent(value) {
   const n = Number(value);

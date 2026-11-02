@@ -9,22 +9,50 @@ if(t==='dark')t='sakura';else if(t==='light')t='ivory';
 if(['sakura','ivory','oni','soda','kitsune'].indexOf(t)<0){var cs=window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.colorScheme;t=cs==='light'?'ivory':'sakura';}
 document.documentElement.dataset.theme=t||'sakura';}catch(e){document.documentElement.dataset.theme='sakura';}
 </script>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+/* Capture Telegram launch data before the router touches the URL hash.
+   This also keeps auth working if the SDK is slow or cannot load. */
+try {
+  var wrHash = location.hash ? location.hash.slice(1) : '';
+  var wrLaunch = new URLSearchParams(wrHash);
+  var wrData = wrLaunch.get('tgWebAppData');
+  if (!wrData) {
+    try {
+      wrLaunch = new URLSearchParams(location.search);
+      wrData = wrLaunch.get('tgWebAppData');
+    } catch (e) {}
+  }
+  if (!wrData) {
+    try { wrData = sessionStorage.getItem('__wr_tg_init') || ''; } catch (e) {}
+  }
+  if (!wrData) {
+    try {
+      var wrStored = JSON.parse(sessionStorage.getItem('__telegram__initParams') || '{}');
+      wrData = wrStored && wrStored.tgWebAppData ? wrStored.tgWebAppData : '';
+    } catch (e) {}
+  }
+  if (wrData) {
+    window.__WR_TG_INIT_DATA = wrData;
+    try { sessionStorage.setItem('__wr_tg_init', wrData); } catch (e) {}
+  }
+} catch (e) {}
+</script>
+<script src="/js/telegram-web-app.js?v=20261102b"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Baloo+2:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/base.css?v=20261102a">
-<link rel="stylesheet" href="/css/components.css?v=20261102a">
-<link rel="stylesheet" href="/css/pages.css?v=20261102a">
-<link rel="stylesheet" href="/css/pages2.css?v=20261102a">
-<link rel="stylesheet" href="/css/pages3.css?v=20261102a">
-<link rel="stylesheet" href="/brickstacker/brickstacker.css?v=20261102a">
-<link rel="stylesheet" href="/mines/mines.css?v=20261102a">
-<link rel="stylesheet" href="/streak/streak.css?v=20261102a">
-<link rel="stylesheet" href="/mafia/mafia.css?v=20261102a">
-<link rel="stylesheet" href="/css/hub.css?v=20261102a">
-<link rel="stylesheet" href="/css/depth.css?v=20261102a">
-<link rel="stylesheet" href="/music/music.css?v=20261102a">
+<link rel="stylesheet" href="/css/base.css?v=20261102b">
+<link rel="stylesheet" href="/css/components.css?v=20261102b">
+<link rel="stylesheet" href="/css/pages.css?v=20261102b">
+<link rel="stylesheet" href="/css/pages2.css?v=20261102b">
+<link rel="stylesheet" href="/css/pages3.css?v=20261102b">
+<link rel="stylesheet" href="/brickstacker/brickstacker.css?v=20261102b">
+<link rel="stylesheet" href="/mines/mines.css?v=20261102b">
+<link rel="stylesheet" href="/streak/streak.css?v=20261102b">
+<link rel="stylesheet" href="/mafia/mafia.css?v=20261102b">
+<link rel="stylesheet" href="/css/hub.css?v=20261102b">
+<link rel="stylesheet" href="/css/depth.css?v=20261102b">
+<link rel="stylesheet" href="/music/music.css?v=20261102b">
 </head>
 <body>
 <div id="app">
@@ -35,6 +63,6 @@ document.documentElement.dataset.theme=t||'sakura';}catch(e){document.documentEl
 <div id="overlay-root"></div>
 <div id="toast-root"></div>
 
-<script type="module" src="/js/main.js?v=20261102a"></script>
+<script type="module" src="/js/main.js?v=20261102b"></script>
 </body>
 </html>

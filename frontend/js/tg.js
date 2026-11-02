@@ -1,11 +1,42 @@
-const tg = window.Telegram?.WebApp;
+function tgApp() {
+  return (window.Telegram && window.Telegram.WebApp) || null;
+}
 
-export function isTelegram() {
-  return !!(tg && tg.initData);
+function launchInitData() {
+  return window.__WR_TG_INIT_DATA || '';
 }
 
 export function initData() {
-  return tg ? (tg.initData || '') : '';
+  const app = tgApp();
+  return (app && app.initData) || launchInitData() || '';
+}
+
+export function isTelegram() {
+  return !!initData();
+}
+
+/* Telegram injects a native bridge before/while the SDK loads. If the SDK
+   request is blocked, this still tells us we are inside Telegram so we can
+   wait briefly and then show a useful recovery screen. */
+export function looksLikeTelegram() {
+  return !!(
+    window.TelegramWebviewProxy
+    || (window.external && 'notify' in window.external)
+  );
+}
+
+export function waitForTelegram(timeout = 2000) {
+  if (isTelegram()) return Promise.resolve(true);
+  if (!looksLikeTelegram()) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const tick = () => {
+      if (isTelegram()) return resolve(true);
+      if (Date.now() - started >= timeout) return resolve(false);
+      setTimeout(tick, 100);
+    };
+    tick();
+  });
 }
 
 /* native Telegram chrome follows the app theme (dark bars on dark
@@ -21,37 +52,40 @@ const CHROME = {
 };
 
 export function syncChrome(themeId) {
-  if (!tg) return;
+  const app = tgApp();
+  if (!app) return;
   const [header, bg] = CHROME[themeId] || CHROME.sakura;
   try {
-    tg.setHeaderColor(header);
-    tg.setBackgroundColor(bg);
+    app.setHeaderColor(header);
+    app.setBackgroundColor(bg);
   } catch (_) {}
 }
 
 export function init() {
-  if (!tg) return;
+  const app = tgApp();
+  if (!app) return;
   try {
-    tg.ready();
-    tg.expand();
+    app.ready();
+    app.expand();
     let t = 'sakura';
     try { t = localStorage.getItem('wr_theme') || 'sakura'; } catch (_) {}
     if (t === 'dark') t = 'sakura';
     if (t === 'light') t = 'ivory';
     syncChrome(t);
-    if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+    if (app.disableVerticalSwipes) app.disableVerticalSwipes();
   } catch (e) {
     console.warn('Telegram init warning', e);
   }
 }
 
 export function haptic(type = 'light') {
+  const app = tgApp();
   try {
-    if (!tg || !tg.HapticFeedback) return;
+    if (!app || !app.HapticFeedback) return;
     if (['error', 'success', 'warning'].includes(type)) {
-      tg.HapticFeedback.notificationOccurred(type);
+      app.HapticFeedback.notificationOccurred(type);
     } else {
-      tg.HapticFeedback.impactOccurred(type);
+      app.HapticFeedback.impactOccurred(type);
     }
   } catch (_) {}
 }
@@ -67,27 +101,30 @@ export function haptic(type = 'light') {
 
 /* capability check — purana client? */
 export function supportsTgFullscreen() {
-  return !!(tg && typeof tg.requestFullscreen === 'function');
+  const app = tgApp();
+  return !!(app && typeof app.requestFullscreen === 'function');
 }
 
 /* abhi fullscreen me hai? */
 export function isTgFullscreen() {
-  return !!(tg && tg.isFullscreen);
+  const app = tgApp();
+  return !!(app && app.isFullscreen);
 }
 
 /* on=true  -> header hide (fullscreen)
    on=false -> header wapas (exit fullscreen)
    Returns: true agar call hua, false agar unsupported/failed */
 export function tgFullscreen(on) {
-  if (!supportsTgFullscreen()) return false;
+  const app = tgApp();
+  if (!app || typeof app.requestFullscreen !== 'function') return false;
   try {
-    if (on && !tg.isFullscreen) {
-      const r = tg.requestFullscreen();
+    if (on && !app.isFullscreen) {
+      const r = app.requestFullscreen();
       /* kuch versions promise return karte hain, kuch void —
          dono handle (unhandled rejection se bachne ke liye) */
       if (r && typeof r.catch === 'function') r.catch(() => {});
-    } else if (!on && tg.isFullscreen) {
-      const r = tg.exitFullscreen();
+    } else if (!on && app.isFullscreen) {
+      const r = app.exitFullscreen();
       if (r && typeof r.catch === 'function') r.catch(() => {});
     }
     return true;
@@ -99,11 +136,12 @@ export function tgFullscreen(on) {
 /* user Telegram gesture/header se fullscreen toggle kare to
    notify — state sync ke liye. Unsubscribe function return hota hai. */
 export function onTgFullscreenChange(cb) {
-  if (!tg || typeof tg.onEvent !== 'function') return () => {};
+  const app = tgApp();
+  if (!app || typeof app.onEvent !== 'function') return () => {};
   try {
-    tg.onEvent('fullscreenChanged', cb);
+    app.onEvent('fullscreenChanged', cb);
     return () => {
-      try { tg.offEvent('fullscreenChanged', cb); } catch (_) {}
+      try { app.offEvent('fullscreenChanged', cb); } catch (_) {}
     };
   } catch (_) {
     return () => {};
@@ -117,15 +155,16 @@ export function onTgFullscreenChange(cb) {
    Returns: unbind function (cleanup me call karo).
    ============================================================ */
 export function bindBackButton(handler) {
-  if (!tg || !tg.BackButton || typeof tg.BackButton.onClick !== 'function') {
+  const app = tgApp();
+  if (!app || !app.BackButton || typeof app.BackButton.onClick !== 'function') {
     return () => {};
   }
   try {
-    tg.BackButton.onClick(handler);
-    tg.BackButton.show();
+    app.BackButton.onClick(handler);
+    app.BackButton.show();
     return () => {
-      try { tg.BackButton.offClick(handler); } catch (_) {}
-      try { tg.BackButton.hide(); } catch (_) {}
+      try { app.BackButton.offClick(handler); } catch (_) {}
+      try { app.BackButton.hide(); } catch (_) {}
     };
   } catch (_) {
     return () => {};

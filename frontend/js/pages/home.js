@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261102a';
-import { store } from '../store.js?v=20261102a';
-import { navigate, onCleanup } from '../router.js?v=20261102a';
-import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js?v=20261102a';
-import { haptic } from '../tg.js?v=20261102a';
-import { cleanUsername } from '../usernames.js?v=20261102a';
-import { renderStreakCard } from '../../streak/card.js?v=20261102a';
+import { api } from '../api.js?v=20261102b';
+import { store } from '../store.js?v=20261102b';
+import { navigate, onCleanup } from '../router.js?v=20261102b';
+import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js?v=20261102b';
+import { haptic } from '../tg.js?v=20261102b';
+import { cleanUsername } from '../usernames.js?v=20261102b';
+import { renderStreakCard } from '../../streak/card.js?v=20261102b';
 
 function characterLabel(n) {
   const count = Number(n) || 0;

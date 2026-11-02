@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261102a';
-import { store } from '../store.js?v=20261102a';
-import { onCleanup, navigate } from '../router.js?v=20261102a';
-import { el, icon, fmtTime, toast } from '../ui.js?v=20261102a';
-import { haptic } from '../tg.js?v=20261102a';
-import { handleText } from '../usernames.js?v=20261102a';
+import { api } from '../api.js?v=20261102b';
+import { store } from '../store.js?v=20261102b';
+import { onCleanup, navigate } from '../router.js?v=20261102b';
+import { el, icon, fmtTime, toast } from '../ui.js?v=20261102b';
+import { haptic } from '../tg.js?v=20261102b';
+import { handleText } from '../usernames.js?v=20261102b';
 
 let CHAT_MAX = 2000;
 const GROUP_WINDOW_MS = 180000;

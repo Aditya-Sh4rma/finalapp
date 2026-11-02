@@ -1,8 +1,8 @@
-import { api } from './api.js?v=20261102a';
-import { navigate } from './router.js?v=20261102a';
-import { haptic } from './tg.js?v=20261102a';
-import { el, icon, openSheet } from './ui.js?v=20261102a';
-import { cleanUsername, handleText } from './usernames.js?v=20261102a';
+import { api } from './api.js?v=20261102b';
+import { navigate } from './router.js?v=20261102b';
+import { haptic } from './tg.js?v=20261102b';
+import { el, icon, openSheet } from './ui.js?v=20261102b';
+import { cleanUsername, handleText } from './usernames.js?v=20261102b';
 
 function initialFor(item) {
   return (item.name || item.first_name || cleanUsername(item.username, item.id) || '?')

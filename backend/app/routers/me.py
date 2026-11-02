@@ -28,6 +28,18 @@ async def set_theme(body: dict, tg: TgUser = Depends(get_current_user)):
     return {"ok": True, "theme": val}
 
 
+@router.get("/public-config")
+async def public_config():
+    """Safe values the launch gate can read without Telegram auth."""
+    from backend.app.config import settings as s
+
+    return {
+        "bot_username": s.BOT_USERNAME,
+        "mini_app_short_name": s.MINI_APP_SHORT_NAME,
+        "support_chat_url": s.SUPPORT_CHAT_URL,
+    }
+
+
 @router.get("/meta")
 async def meta(tg: TgUser = Depends(get_current_user)):
     import time as _time
