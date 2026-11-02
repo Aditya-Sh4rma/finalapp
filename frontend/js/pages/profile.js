@@ -1,9 +1,10 @@
-import { api } from '../api.js?v=20261101a';
-import { store } from '../store.js?v=20261101a';
-import { navigate } from '../router.js?v=20261101a';
-import { haptic } from '../tg.js?v=20261101a';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261101a';
-import { el, icon, fmt, emptyState, openSheet, toast, artImg } from '../ui.js?v=20261101a';
+import { api } from '../api.js?v=20261102a';
+import { store } from '../store.js?v=20261102a';
+import { navigate } from '../router.js?v=20261102a';
+import { haptic } from '../tg.js?v=20261102a';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261102a';
+import { el, icon, fmt, emptyState, openSheet, toast, artImg } from '../ui.js?v=20261102a';
+import { cleanUsername } from '../usernames.js?v=20261102a';
 
 const SHOWCASE_LIMIT = 5;
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -35,7 +36,7 @@ function avatarFallback(name, cls = 'avatar') {
 
 function profileAvatar(profile) {
   const name = profile.name || profile.display_name || profile.first_name
-    || profile.username || '?';
+    || cleanUsername(profile.username, profile.id) || '?';
   const url = profile.avatar_url || profile.photo_url;
   if (!url) return avatarFallback(name);
   const img = el('img', {
@@ -104,7 +105,7 @@ export async function render(container) {
   let stateVersion = 0;
 
   let currentName = meState.name || meState.display_name || meState.first_name
-    || meState.username || 'Collector';
+    || cleanUsername(meState.username, meState.id) || 'Collector';
   let currentBio = (meState.bio || '').trim();
 
   const coverArtHost = el('div', { class: 'pf-cover-art-host' });
@@ -277,7 +278,7 @@ export async function render(container) {
     const prevBannerPath = mediaPath(meState.banner_url);
     meState = { ...meState, ...profile };
     currentName = meState.name || meState.display_name || meState.first_name
-      || meState.username || 'Collector';
+      || cleanUsername(meState.username, meState.id) || 'Collector';
     currentBio = (meState.bio || '').trim();
     nameEl.textContent = currentName;
     bioEl.textContent = currentBio;

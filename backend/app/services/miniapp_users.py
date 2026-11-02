@@ -9,7 +9,7 @@ import re
 
 from backend.app.config import settings
 from backend.app.db import miniapp_users
-from backend.app.utils import utcnow
+from backend.app.utils import clean_username, utcnow
 
 DEFAULT_THEME = "light"
 
@@ -21,7 +21,7 @@ async def ensure_user(tg_user) -> dict:
         {
             "$setOnInsert": {
                 "telegram_id": tg_user.id,
-                "username": tg_user.username or "",
+                "username": clean_username(tg_user.username, tg_user.id),
                 "first_name": tg_user.first_name or "",
                 "photo_url": tg_user.photo_url or None,
                 "coins": 0,
@@ -39,8 +39,9 @@ async def ensure_user(tg_user) -> dict:
 
     # Sync identity fields if changed
     updates = {}
-    if tg_user.username and tg_user.username != doc.get("username"):
-        updates["username"] = tg_user.username
+    username = clean_username(tg_user.username, tg_user.id)
+    if username != (doc.get("username") or ""):
+        updates["username"] = username
     if tg_user.first_name and tg_user.first_name != doc.get("first_name"):
         updates["first_name"] = tg_user.first_name
     if tg_user.photo_url and tg_user.photo_url != doc.get("photo_url"):
@@ -91,4 +92,7 @@ async def get_miniapp_profile(tg_user) -> dict:
 def display_name(doc: dict | None) -> str:
     if not doc:
         return "Player"
-    return doc.get("first_name") or doc.get("username") or "Player"
+    uid = doc.get("telegram_id") or doc.get("id")
+    return (clean_username(doc.get("first_name"), uid)
+            or clean_username(doc.get("username"), uid)
+            or "Player")

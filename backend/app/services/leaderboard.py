@@ -1,4 +1,12 @@
 from backend.app.db import users
+from backend.app.utils import clean_username
+
+
+def _row_name(row: dict) -> str:
+    uid = row.get("id")
+    return (clean_username(row.get("first_name"), uid)
+            or clean_username(row.get("username"), uid)
+            or "Unknown")
 
 
 async def leaderboard(category: str, me_id: int, limit: int = 50):
@@ -10,7 +18,7 @@ async def leaderboard(category: str, me_id: int, limit: int = 50):
         entries = [{
             "rank": i + 1,
             "user_id": r["id"],
-            "name": r.get("first_name") or r.get("username") or "Unknown",
+            "name": _row_name(r),
             "score": int(r.get("coins") or 0),
         } for i, r in enumerate(rows)]
     elif category == "characters":
@@ -20,7 +28,7 @@ async def leaderboard(category: str, me_id: int, limit: int = 50):
         entries = [{
             "rank": i + 1,
             "user_id": r["id"],
-            "name": r.get("first_name") or r.get("username") or "Unknown",
+            "name": _row_name(r),
             "score": int(r.get("character_count") or 0),
         } for i, r in enumerate(rows)]
     else:

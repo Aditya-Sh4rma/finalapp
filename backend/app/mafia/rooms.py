@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from backend.app.config import settings
 from backend.app.services import coins
-from backend.app.utils import ApiError, utcnow
+from backend.app.utils import ApiError, clean_username, utcnow
 from backend.app.mafia import engine, roles
 
 logger = logging.getLogger(__name__)
@@ -93,7 +93,9 @@ def require_member(room: dict, user_id: int) -> None:
 def _player(user: dict) -> dict:
     return {
         "id": user["id"],
-        "name": user["first_name"] or user["username"] or "Player",
+        "name": (clean_username(user["first_name"], user["id"])
+                 or clean_username(user["username"], user["id"])
+                 or "Player"),
         "connected": False,
         "last_seen": utcnow(),
         "role": None,

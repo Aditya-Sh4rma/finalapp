@@ -13,7 +13,7 @@ from backend.app.services.characters import get_character
 from backend.app.services.harem import create_notification
 from backend.app.services.locks import acquire_lock, release_reference
 from backend.app.services.ownership import grant_copy, remove_copies
-from backend.app.utils import ApiError, iso, utcnow
+from backend.app.utils import ApiError, clean_username, iso, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -37,10 +37,19 @@ class AuctionError(ApiError):
 def serialize_auction(doc: dict, seller_doc: dict | None = None,
                       seller_card: dict | None = None) -> dict:
     card = seller_card or {}
+    seller_id = doc.get("seller_id")
+    seller_doc = seller_doc or {}
+    seller_name = (
+        card.get("name")
+        or clean_username(seller_doc.get("first_name"), seller_id)
+        or clean_username(seller_doc.get("username"), seller_id)
+        or clean_username(doc.get("seller_name"), seller_id)
+        or "Seller"
+    )
     return {
         "id": str(doc["_id"]),
-        "seller_id": doc.get("seller_id"),
-        "seller_name": card.get("name") or (seller_doc or {}).get("first_name") or (seller_doc or {}).get("username") or doc.get("seller_name") or "Seller",
+        "seller_id": seller_id,
+        "seller_name": seller_name,
         "seller_photo_url": card.get("photo_url"),
         "seller_avatar_source": card.get("avatar_source"),
         "character_id": doc.get("character_id"),
@@ -118,7 +127,10 @@ async def create_auction(tg_user, character_id: int, starting_bid: int,
         doc = {
             "_id": auction_id,
             "seller_id": tg_user.id,
-            "seller_name": tg_user.first_name or tg_user.username or "Seller",
+            "seller_name": (clean_username(tg_user.first_name, tg_user.id)
+                            or clean_username(
+                                tg_user.username, tg_user.id)
+                            or "Seller"),
             "character_id": character_id,
             "quantity": 1,
             "starting_bid": starting_bid,
@@ -346,7 +358,10 @@ async def place_bid(tg_user, auction_id: str, amount: int):
             await auction_bids.insert_one({
                 "auction_id": aid,
                 "bidder_id": tg_user.id,
-                "bidder_name": tg_user.first_name or tg_user.username or "Anonymous",
+                "bidder_name": (clean_username(tg_user.first_name, tg_user.id)
+                                or clean_username(
+                                    tg_user.username, tg_user.id)
+                                or "Anonymous"),
                 "amount": amount,
                 "is_buy_now": False,
                 "created_at": utcnow(),
@@ -437,7 +452,7 @@ async def buy_now(tg_user, auction_id: str):
 
     await create_notification(
         claimed["seller_id"], "buy_now", "Auction sold via Buy Now!",
-        f"{tg_user.first_name or 'Someone'} bought your listing for {price} coins.",
+        f"{clean_username(tg_user.first_name, tg_user.id) or 'Someone'} bought your listing for {price} coins.",
         {"auction_id": str(aid)},
     )
     return {"ok": True, "balance_after": await coins.get_balance(tg_user.id)}

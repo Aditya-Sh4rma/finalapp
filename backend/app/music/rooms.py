@@ -5,7 +5,7 @@ import string
 from collections import deque
 
 from backend.app.config import settings
-from backend.app.utils import ApiError, utcnow
+from backend.app.utils import ApiError, clean_username, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,9 @@ def _code() -> str:
 
 
 def _default_name(host: dict) -> str:
-    base = (host.get("first_name") or host.get("username") or "").strip()
+    base = (clean_username(host.get("first_name"), host.get("id"))
+            or clean_username(host.get("username"), host.get("id"))
+            or "").strip()
     return (f"{base}'s Room" if base else "Music Room")[:40]
 
 
@@ -89,7 +91,9 @@ def get_by_code(code: str) -> dict | None:
 def _member(user: dict) -> dict:
     return {
         "id": user["id"],
-        "name": user["first_name"] or user["username"] or "Listener",
+        "name": (clean_username(user["first_name"], user["id"])
+                 or clean_username(user["username"], user["id"])
+                 or "Listener"),
         "connected": False,
         "last_seen": utcnow(),
     }

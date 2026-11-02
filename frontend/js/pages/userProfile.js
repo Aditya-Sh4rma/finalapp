@@ -1,32 +1,88 @@
-import { api } from '../api.js?v=20261101a';
-import { navigate } from '../router.js?v=20261101a';
-import { haptic } from '../tg.js?v=20261101a';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261101a';
-import { el, icon, fmt, emptyState, toast, charCard, skeletonGrid } from '../ui.js?v=20261101a';
+import { api } from '../api.js?v=20261102a';
+import { navigate } from '../router.js?v=20261102a';
+import { haptic } from '../tg.js?v=20261102a';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261102a';
+import { el, icon, fmt, emptyState, toast, charCard, skeletonGrid, buildCharArt, rarityBadge, openSheet } from '../ui.js?v=20261102a';
+import { cleanUsername, handleText } from '../usernames.js?v=20261102a';
 
 function initials(name) {
   return (name || '?').trim().charAt(0).toUpperCase() || '?';
 }
 
-function percentText(value) {
-  return `Reputation: ${formatPercent(value)}`;
-}
-
 const COLLECTION_PAGE_SIZE = 12;
 
-function publicCollectionCard(card) {
+function openCollectionSheet(card, ownerName) {
+  const titleId = `up-char-title-${card.id}`;
+  const closeBtn = el('button', {
+    class: 'ul-close up-char-close',
+    type: 'button',
+    'aria-label': 'Close character details',
+  }, icon('x'));
+
+  const art = buildCharArt(card);
+  art.classList.add('up-char-art');
+  if (card.owned) {
+    art.append(el('span', {
+      class: 'count-chip',
+      text: `x${card.owned}`,
+    }));
+  }
+
+  const copies = Number(card.owned) || 0;
+  const content = el('div', {
+    class: 'up-char-sheet',
+    role: 'document',
+    'aria-labelledby': titleId,
+  },
+    el('div', { class: 'up-char-top' },
+      el('div', { class: 'up-char-owner' },
+        el('span', { class: 'up-char-kicker', text: 'Collection' }),
+        el('p', { class: 'up-char-owner-name', text: `Owned by ${ownerName}` }),
+      ),
+      closeBtn,
+    ),
+    el('div', { class: 'up-char-visual' }, art),
+    el('div', { class: 'up-char-body' },
+      el('h2', { class: 'up-char-name', id: titleId, text: card.name || 'Unknown character' }),
+      el('p', { class: 'up-char-anime', text: card.anime || 'Unknown series' }),
+      el('div', { class: 'up-char-badges' },
+        rarityBadge(card.rarity_name, card.rarity_emoji, card.rarity_color),
+        card.event ? el('span', { class: 'event-badge', text: `${card.event} event` }) : null,
+        el('span', { class: 'up-char-id', text: `#${card.id}` }),
+      ),
+      el('div', { class: 'up-char-stats' },
+        el('div', { class: 'up-char-stat' },
+          el('b', { text: fmt(copies) }),
+          el('span', { text: copies === 1 ? 'Copy owned' : 'Copies owned' }),
+        ),
+        card.value
+          ? el('div', { class: 'up-char-stat' },
+            el('b', { class: 'gold', text: `≈${fmt(card.value)}` }),
+            el('span', { text: 'Value' }),
+          )
+          : null,
+      ),
+      el('p', { class: 'up-char-note', text: `Part of ${ownerName}'s collection.` }),
+    ),
+  );
+
+  const ov = openSheet(content, { sheetClass: 'up-char-sheet-wrap' });
+  closeBtn.onclick = () => ov && ov.close();
+}
+
+function publicCollectionCard(card, ownerName) {
   const node = charCard(card, {
     count: card.owned,
     onClick: () => {
       haptic();
-      navigate(`/char/${card.id}`);
+      openCollectionSheet(card, ownerName);
     },
   });
   node.classList.add('up-col-card');
   return node;
 }
 
-function mountPublicCollection(host, userId) {
+function mountPublicCollection(host, userId, ownerName) {
   const subtitle = el('p', { class: 'up-col-sub', text: 'Loading collection…' });
   const bodyHost = el('div', { class: 'up-col-body' });
   const grid = el('div', { class: 'up-col-grid' });
@@ -95,7 +151,7 @@ function mountPublicCollection(host, userId) {
         bodyHost.innerHTML = '';
         bodyHost.append(grid);
       }
-      (res.items || []).forEach((item) => grid.append(publicCollectionCard(item)));
+      (res.items || []).forEach((item) => grid.append(publicCollectionCard(item, ownerName)));
 
       const total = Number(res.total) || 0;
       const copies = Number(res.stats && res.stats.copies) || 0;
@@ -208,33 +264,37 @@ export async function render(container, params) {
         referrerpolicy: 'no-referrer',
       });
       img.addEventListener('error', () => {
-        img.replaceWith(el('span', { class: 'avatar', text: initials(state.name) }));
+        img.replaceWith(el('span', { class: 'avatar', text: initials(displayName) }));
       });
       avatar.append(img);
     } else {
       avatar.append(el('span', {
         class: 'avatar' + (isRegistered ? '' : ' up-avatar-blank'),
-        text: isRegistered ? initials(state.name) : '',
+        text: isRegistered ? initials(displayName) : '',
         'aria-hidden': isRegistered ? null : 'true',
       }));
     }
   };
 
-  const nameEl = el('h1', { class: 'pf-name', text: state.name || 'Player' });
-  const handleEl = state.username
-    ? el('p', { class: 'up-handle', text: `@${state.username}` })
+  const displayName = state.name
+    || cleanUsername(state.username, state.id)
+    || `Player ${state.id}`;
+  const nameEl = el('h1', { class: 'pf-name', text: displayName });
+  const handle = handleText(state.username, state.id);
+  const handleEl = handle
+    ? el('p', { class: 'up-handle', text: handle })
     : null;
   const bioEl = el('p', { class: 'pf-bio', text: state.bio || '' });
   bioEl.hidden = !state.bio;
 
-  const repLine = el('div', { class: 'up-rep-line', text: percentText(state.reputation_percent) });
-  const repFill = el('i', { style: `width:${Math.max(0, Math.min(100, Number(state.reputation_percent) || 0))}%` });
-  const repCard = el('div', { class: 'up-rep' },
-    el('div', { class: 'up-rep-head' },
-      el('span', { class: 'up-rep-ic' }, icon('star')),
-      repLine,
-    ),
-    el('div', { class: 'up-rep-bar' }, repFill),
+  const repValue = el('b', { text: formatPercent(state.reputation_percent) });
+  const repStat = el('div', {
+    class: 'pf-social-stat up-rep-stat',
+    title: 'Reputation',
+    'aria-label': `Reputation ${formatPercent(state.reputation_percent)}`,
+  },
+    repValue,
+    el('span', { text: 'Reputation' }),
   );
 
   const followersStat = el('button', {
@@ -268,6 +328,7 @@ export async function render(container, params) {
   function paintActions() {
     followBtn.classList.toggle('is-following', !!state.is_following);
     followBtn.disabled = !state.can_follow && !state.is_following;
+    followBtn.setAttribute('aria-pressed', String(!!state.is_following));
     followBtn.innerHTML = '';
     followBtn.append(
       icon(state.is_following ? 'check' : 'plus'),
@@ -276,6 +337,7 @@ export async function render(container, params) {
 
     repBtn.classList.toggle('is-given', !!state.rep_given);
     repBtn.disabled = !!state.rep_given || !state.can_give_rep;
+    repBtn.setAttribute('aria-pressed', String(!!state.rep_given));
     repBtn.innerHTML = '';
     repBtn.append(
       icon(state.rep_given ? 'check' : 'star'),
@@ -313,9 +375,9 @@ export async function render(container, params) {
       state.rep_given = true;
       state.can_give_rep = false;
       state.reputation_percent = res.reputation_percent;
-      const pct = Math.max(0, Math.min(100, Number(res.reputation_percent) || 0));
-      repLine.textContent = percentText(pct);
-      repFill.style.width = `${pct}%`;
+      const repText = formatPercent(res.reputation_percent);
+      repValue.textContent = repText;
+      repStat.setAttribute('aria-label', `Reputation ${repText}`);
       paintActions();
       haptic();
       toast(res.already_given ? 'Rep already given' : 'Rep given');
@@ -334,6 +396,13 @@ export async function render(container, params) {
   }
 
   const collectionHost = el('div', { class: 'up-collection-host' });
+  const socialRow = el('div', {
+    class: 'pf-social' + (isRegistered ? '' : ' two'),
+  },
+    isRegistered ? repStat : null,
+    followersStat,
+    followingStat,
+  );
 
   container.append(
     el('section', { class: 'pf-page up-page' + (isRegistered ? '' : ' up-bot') },
@@ -350,8 +419,7 @@ export async function render(container, params) {
         nameEl,
         handleEl,
         bioEl,
-        isRegistered ? repCard : null,
-        el('div', { class: 'pf-social two' }, followersStat, followingStat),
+        socialRow,
         actions,
       ),
       collectionHost,
@@ -360,5 +428,5 @@ export async function render(container, params) {
 
   paintAvatar();
   paintActions();
-  mountPublicCollection(collectionHost, state.id);
+  mountPublicCollection(collectionHost, state.id, displayName);
 }

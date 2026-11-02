@@ -1,9 +1,10 @@
-import { api } from '../api.js?v=20261101a';
-import { store } from '../store.js?v=20261101a';
-import { navigate, onCleanup } from '../router.js?v=20261101a';
-import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js?v=20261101a';
-import { haptic } from '../tg.js?v=20261101a';
-import { renderStreakCard } from '../../streak/card.js?v=20261101a';
+import { api } from '../api.js?v=20261102a';
+import { store } from '../store.js?v=20261102a';
+import { navigate, onCleanup } from '../router.js?v=20261102a';
+import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js?v=20261102a';
+import { haptic } from '../tg.js?v=20261102a';
+import { cleanUsername } from '../usernames.js?v=20261102a';
+import { renderStreakCard } from '../../streak/card.js?v=20261102a';
 
 function characterLabel(n) {
   const count = Number(n) || 0;
@@ -66,12 +67,13 @@ export async function render(container) {
   }
 
   /* Greeting */
+  const meName = me.first_name || cleanUsername(me.username, me.id) || 'Player';
   container.append(
     el('div', { class: 'hero-greeting' },
-      avatarEl(me.first_name || me.username || 'Player', me.photo_url || null, 46),
+      avatarEl(meName, me.photo_url || null, 46),
       el('div', { class: 'hero-hi grow' },
         el('p', { text: greeting() }),
-        el('h1', { text: me.first_name || me.username || 'Player' }),
+        el('h1', { text: meName }),
       ),
     ),
   );

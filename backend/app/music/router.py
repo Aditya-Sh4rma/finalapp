@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from backend.app.auth import TgUser, get_current_user, validate_init_data
 from backend.app.config import settings
 from backend.app.music import rooms
-from backend.app.utils import ApiError
+from backend.app.utils import ApiError, clean_username
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/music", tags=["music"])
@@ -90,7 +90,9 @@ async def room_state(rid: str, tg: TgUser = Depends(get_current_user)):
         if room["host_id"] == tg.id:
             room["members"][tg.id] = {
                 "id": tg.id,
-                "name": tg.first_name or tg.username or "Listener",
+                "name": (clean_username(tg.first_name, tg.id)
+                         or clean_username(tg.username, tg.id)
+                         or "Listener"),
                 "connected": False,
                 "last_seen": utcnow(),
             }

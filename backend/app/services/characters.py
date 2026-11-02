@@ -5,6 +5,7 @@ from backend.app.config import settings
 from backend.app.constants import RARITY_COLORS, RARITY_MAP, RARITY_WEIGHTS
 from backend.app.db import characters
 from backend.app.services.coins import rarity_display, sell_value
+from backend.app.utils import clean_username
 
 
 def serialize_character(doc: dict) -> dict:
@@ -120,7 +121,10 @@ async def top_owners(character_id: int, limit: int = 5):
     return [
         {
             "user_id": r["id"],
-            "first_name": r.get("first_name") or r.get("username") or "Unknown",
+            "first_name": (clean_username(r.get("first_name"), r.get("id"))
+                           or clean_username(
+                               r.get("username"), r.get("id"))
+                           or "Unknown"),
             "count": r["matched_count"],
         }
         for r in rows

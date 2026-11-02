@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261101a';
-import { navigate, onCleanup } from '../router.js?v=20261101a';
+import { api } from '../api.js?v=20261102a';
+import { navigate, onCleanup } from '../router.js?v=20261102a';
 import {
   el, icon, fmt, toast, charCard, skeletonGrid, emptyState,
   openSheet, artImg,
-} from '../ui.js?v=20261101a';
-import { haptic } from '../tg.js?v=20261101a';
+} from '../ui.js?v=20261102a';
+import { haptic } from '../tg.js?v=20261102a';
 
 const RARITIES = [
   { v: null, label: 'All rarities', color: '#9691AE' },

@@ -3,7 +3,7 @@ import time
 
 from backend.app.config import settings
 from backend.app.db import global_messages, miniapp_users
-from backend.app.utils import ApiError, iso, utcnow
+from backend.app.utils import ApiError, clean_username, iso, utcnow
 
 _MAX_TEXT = settings.CHAT_MAX_MESSAGE_LENGTH
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -19,8 +19,9 @@ def serialize_message(doc: dict) -> dict:
     return {
         "id": str(doc["_id"]),
         "user_id": doc["user_id"],
-        "name": doc.get("name") or "Player",
-        "username": doc.get("username"),
+        "name": clean_username(
+            doc.get("name"), doc.get("user_id")) or "Player",
+        "username": clean_username(doc.get("username"), doc.get("user_id")) or None,
         "photo_url": doc.get("photo_url"),
         "text": doc.get("text"),
         "message_type": doc.get("message_type", "text"),
@@ -98,8 +99,10 @@ async def send_global(me, text: str | None = None, *,
 
     doc = {
         "user_id": me.id,
-        "name": (me.first_name or me.username or "Player")[:64],
-        "username": (me.username or None),
+        "name": (clean_username(me.first_name, me.id)
+                 or clean_username(me.username, me.id)
+                 or "Player")[:64],
+        "username": clean_username(me.username, me.id) or None,
         "photo_url": (me.photo_url or None),
         "text": text,
         "message_type": msg_type,
@@ -134,6 +137,7 @@ async def send_global(me, text: str | None = None, *,
         "username": me.username,
     })
     doc["name"] = card["name"]
+    doc["username"] = card["username"] or None
     doc["photo_url"] = card["photo_url"]
     doc["_id"] = res.inserted_id
     return serialize_message(doc)

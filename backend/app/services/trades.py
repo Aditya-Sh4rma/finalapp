@@ -10,7 +10,7 @@ from backend.app.services.harem import create_notification
 from backend.app.services.locks import acquire_lock, release_reference
 from backend.app.services.ownership import grant_copy, remove_copies
 from backend.app.services.users import display_name, find_user_by_identifier
-from backend.app.utils import ApiError, iso, utcnow
+from backend.app.utils import ApiError, clean_username, iso, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +144,9 @@ async def create_trade(tg_user, partner_ref: dict, offered: list, requested: lis
             {"telegram_id": tg_user.id}, {"display_name": 1})
         initiator_name = (
             (initiator_ma or {}).get("display_name")
-            or tg_user.first_name or tg_user.username or "Player"
+            or clean_username(tg_user.first_name, tg_user.id)
+            or clean_username(tg_user.username, tg_user.id)
+            or "Player"
         )
         partner_name = (
             (partner_ma or {}).get("display_name")

@@ -6,7 +6,7 @@ from bson import ObjectId
 from backend.app.config import settings
 from backend.app.db import conversations, messages, users
 from backend.app.services.harem import create_notification
-from backend.app.utils import ApiError, iso, utcnow
+from backend.app.utils import ApiError, clean_username, iso, utcnow
 
 
 def conv_key(a: int, b: int) -> list[int]:
@@ -19,11 +19,14 @@ def serialize_conversation(doc: dict, me_id: int) -> dict:
     last = doc.get("last_message") or {}
     unread = (doc.get("unread") or {}).get(str(me_id), 0)
     peer_cache = (doc.get("peer_cache") or {}).get(str(peer_id)) or {}
+    peer_first = clean_username(peer_cache.get("first_name"), peer_id)
+    peer_username = clean_username(
+        peer_cache.get("username"), peer_id) or None
     return {
         "id": str(doc["_id"]),
         "peer_id": peer_id,
-        "peer_name": peer_cache.get("first_name") or f"Player {peer_id}",
-        "peer_username": peer_cache.get("username"),
+        "peer_name": peer_first or peer_username or f"Player {peer_id}",
+        "peer_username": peer_username,
         "last_message": {
             "text": last.get("text"),
             "has_card": bool(last.get("card")),
@@ -93,8 +96,10 @@ async def get_or_create_conversation(me_id: int, peer_id: int) -> dict:
     await conversations.update_one(
         {"_id": doc["_id"]},
         {"$set": {f"peer_cache.{peer_id}": {
-            "first_name": (peer_doc or {}).get("first_name"),
-            "username": (peer_doc or {}).get("username"),
+            "first_name": clean_username(
+                (peer_doc or {}).get("first_name"), peer_id),
+            "username": clean_username(
+                (peer_doc or {}).get("username"), peer_id),
         }}},
     )
     doc = await conversations.find_one({"_id": doc["_id"]})

@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from backend.app.db import users
 from backend.app.config import settings
+from backend.app.utils import clean_username
 
 IST_OFFSET = timedelta(hours=5, minutes=30)
 
@@ -17,7 +18,7 @@ async def ensure_user(tg_user) -> dict:
         {"id": tg_user.id},
         {"$setOnInsert": {
             "id": tg_user.id,
-            "username": tg_user.username or "",
+            "username": clean_username(tg_user.username, tg_user.id),
             "first_name": tg_user.first_name or "",
             "characters": [],
             "character_count": 0,
@@ -46,8 +47,10 @@ async def get_profile(tg_user) -> dict:
 
     out = {
         "id": tg_user.id,
-        "username": tg_user.username or "",
-        "first_name": ma.get("display_name") or tg_user.first_name or "",
+        "username": clean_username(tg_user.username, tg_user.id),
+        "first_name": (ma.get("display_name")
+                       or clean_username(tg_user.first_name, tg_user.id)
+                       or ""),
         "display_name": ma.get("display_name") or "",
         "bio": ma.get("bio") or "",
         "photo_url": "",
@@ -141,7 +144,11 @@ async def find_user_by_identifier(identifier: str) -> dict | None:
     if ident.isdigit():
         doc = await users.find_one({"id": int(ident)}, {"id": 1, "username": 1, "first_name": 1})
         if doc:
-            return {"id": doc["id"], "username": doc.get("username"), "first_name": doc.get("first_name")}
+            return {
+                "id": doc["id"],
+                "username": clean_username(doc.get("username"), doc["id"]),
+                "first_name": doc.get("first_name"),
+            }
 
     escaped = re.escape(ident.lower())
 
@@ -149,7 +156,11 @@ async def find_user_by_identifier(identifier: str) -> dict | None:
         {"username": {"$regex": f"^{escaped}$", "$options": "i"}},
         {"id": 1, "username": 1, "first_name": 1})
     if doc:
-        return {"id": doc["id"], "username": doc.get("username"), "first_name": doc.get("first_name")}
+        return {
+            "id": doc["id"],
+            "username": clean_username(doc.get("username"), doc["id"]),
+            "first_name": doc.get("first_name"),
+        }
 
     from backend.app.db import miniapp_users
     try:
@@ -160,8 +171,12 @@ async def find_user_by_identifier(identifier: str) -> dict | None:
         doc = await miniapp_users.find_one({"telegram_id": uid},
                                            {"telegram_id": 1, "username": 1, "first_name": 1})
         if doc:
-            return {"id": doc["telegram_id"], "username": doc.get("username"),
-                    "first_name": doc.get("first_name")}
+            return {
+                "id": doc["telegram_id"],
+                "username": clean_username(
+                    doc.get("username"), doc["telegram_id"]),
+                "first_name": doc.get("first_name"),
+            }
 
     return None
 
@@ -291,7 +306,7 @@ async def search_users(q: str, limit: int = 10) -> list[dict]:
     async for u in users.find(flt, {"id": 1, "username": 1, "first_name": 1}).limit(limit):
         rows.append({
             "id": u["id"],
-            "username": u.get("username"),
+            "username": clean_username(u.get("username"), u["id"]),
             "first_name": u.get("first_name"),
         })
     return rows
@@ -300,4 +315,7 @@ async def search_users(q: str, limit: int = 10) -> list[dict]:
 def display_name(doc: dict | None, fallback="Unknown") -> str:
     if not doc:
         return fallback
-    return doc.get("first_name") or doc.get("username") or fallback
+    uid = doc.get("id") or doc.get("telegram_id")
+    return (clean_username(doc.get("first_name"), uid)
+            or clean_username(doc.get("username"), uid)
+            or fallback)

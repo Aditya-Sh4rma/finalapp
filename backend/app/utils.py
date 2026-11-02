@@ -1,4 +1,25 @@
+import re
 from datetime import datetime, timezone
+
+
+_SYNTHETIC_USERNAME_RE = re.compile(r"^k(\d+)$", re.IGNORECASE)
+
+
+def clean_username(value, user_id=None) -> str:
+    """Return a printable username, dropping empty and synthetic handles.
+
+    Older bot imports can contain placeholder handles such as ``k71762268``
+    (a ``k`` followed by the Telegram ID). Those must never be rendered as a
+    real ``@username``.
+    """
+    username = str(value or "").strip().lstrip("@")
+    if not username:
+        return ""
+    if user_id is not None:
+        match = _SYNTHETIC_USERNAME_RE.match(username)
+        if match and match.group(1) == str(user_id):
+            return ""
+    return username
 
 
 def utcnow() -> datetime:

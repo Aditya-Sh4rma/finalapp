@@ -1,10 +1,11 @@
-import { api } from './api.js?v=20261101a';
-import { navigate } from './router.js?v=20261101a';
-import { haptic } from './tg.js?v=20261101a';
-import { el, icon, openSheet } from './ui.js?v=20261101a';
+import { api } from './api.js?v=20261102a';
+import { navigate } from './router.js?v=20261102a';
+import { haptic } from './tg.js?v=20261102a';
+import { el, icon, openSheet } from './ui.js?v=20261102a';
+import { cleanUsername, handleText } from './usernames.js?v=20261102a';
 
 function initialFor(item) {
-  return (item.name || item.first_name || item.username || '?')
+  return (item.name || item.first_name || cleanUsername(item.username, item.id) || '?')
     .trim().charAt(0).toUpperCase() || '?';
 }
 
@@ -31,7 +32,8 @@ function playerAvatar(item, className = '') {
 
 function playerMeta(item) {
   const bits = [];
-  if (item.username) bits.push(`@${item.username}`);
+  const handle = handleText(item.username, item.id);
+  if (handle) bits.push(handle);
   bits.push(`ID ${item.id}`);
   return bits.join(' · ');
 }
@@ -49,15 +51,15 @@ function resultRow(item, close) {
   },
     playerAvatar(item),
     el('span', { class: 'us-body' },
-      el('b', { text: item.name || item.display_name || item.first_name || 'Player' }),
+      el('b', {
+        text: item.name || item.display_name || item.first_name
+          || cleanUsername(item.username, item.id) || 'Player',
+      }),
       el('small', { text: playerMeta(item) }),
       el('span', { class: 'us-sub' },
         count > 0
           ? `${count.toLocaleString('en-US')} character${count === 1 ? '' : 's'}`
           : 'No characters yet',
-        item.is_registered === false
-          ? el('span', { class: 'us-tag', text: 'Bot player' })
-          : null,
       ),
     ),
     el('span', { class: 'us-chev' }, icon('chevron')),
@@ -90,12 +92,12 @@ function skeletonRows(count = 5) {
 export function openUserSearch() {
   const input = el('input', {
     type: 'search',
-    placeholder: 'Name or user ID…',
+    placeholder: 'Name, @username or ID…',
     autocomplete: 'off',
     autocapitalize: 'none',
     spellcheck: 'false',
     enterkeyhint: 'search',
-    'aria-label': 'Search players by name or user ID',
+    'aria-label': 'Search players by name, username or user ID',
   });
   const clearBtn = el('button', {
     class: 'us-clear',
@@ -121,7 +123,7 @@ export function openUserSearch() {
     el('div', { class: 'us-head' },
       el('div', { class: 'us-head-copy' },
         el('h2', { class: 'us-title', text: 'Search players' }),
-        el('p', { class: 'us-subtitle', text: 'Open any collector profile by name or user ID.' }),
+        el('p', { class: 'us-subtitle', text: 'Open any collector profile by name, @username or ID.' }),
       ),
       closeBtn,
     ),

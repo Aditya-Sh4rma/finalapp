@@ -1,8 +1,9 @@
-import { api } from '../api.js?v=20261101a';
-import { store } from '../store.js?v=20261101a';
-import { navigate, onCleanup } from '../router.js?v=20261101a';
-import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt } from '../ui.js?v=20261101a';
-import { haptic } from '../tg.js?v=20261101a';
+import { api } from '../api.js?v=20261102a';
+import { store } from '../store.js?v=20261102a';
+import { navigate, onCleanup } from '../router.js?v=20261102a';
+import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt } from '../ui.js?v=20261102a';
+import { haptic } from '../tg.js?v=20261102a';
+import { cleanUsername, handleText } from '../usernames.js?v=20261102a';
 
 export async function render(container, params, query = {}) {
   let picked = null; // selected offered char entries [{character_id, quantity, character}]
@@ -46,12 +47,14 @@ export async function render(container, params, query = {}) {
               haptic();
               partner = u;
               partnerBox.innerHTML = '';
-              const uname = u.name || u.display_name || u.first_name || u.username;
+              const uname = u.name || u.display_name || u.first_name
+                || cleanUsername(u.username, u.id) || `Player ${u.id}`;
+              const handle = handleText(u.username, u.id);
               partnerBox.append(
                 avatarEl(uname, u.photo_url || null),
                 el('div', { class: 'grow' },
                   el('b', { class: 'fs-14', text: uname }),
-                  el('p', { class: 'muted fs-11', text: u.username ? '@' + u.username : `ID ${u.id}` }),
+                  el('p', { class: 'muted fs-11', text: handle || `ID ${u.id}` }),
                 ),
                 el('button', {
                   class: 'rm',
@@ -68,8 +71,17 @@ export async function render(container, params, query = {}) {
               results.innerHTML = '';
             },
           },
-            avatarEl(u.name || u.display_name || u.first_name || u.username, u.photo_url || null, 28),
-            el('span', {}, `${u.name || u.display_name || u.first_name || ''} ${u.username ? '@' + u.username : ''}`),
+            avatarEl(
+              u.name || u.display_name || u.first_name
+                || cleanUsername(u.username, u.id) || `Player ${u.id}`,
+              u.photo_url || null,
+              28,
+            ),
+            el('span', {}, [
+              u.name || u.display_name || u.first_name
+                || cleanUsername(u.username, u.id) || `Player ${u.id}`,
+              handleText(u.username, u.id),
+            ].filter(Boolean).join(' ')),
           );
           results.append(row);
         });
@@ -89,12 +101,14 @@ export async function render(container, params, query = {}) {
       if (!u) return;
       partner = u;
       partnerBox.innerHTML = '';
-      const uname = u.name || u.display_name || u.first_name || u.username;
+      const uname = u.name || u.display_name || u.first_name
+        || cleanUsername(u.username, u.id) || `Player ${u.id}`;
+      const handle = handleText(u.username, u.id);
       partnerBox.append(
         avatarEl(uname, u.photo_url || null),
         el('div', { class: 'grow' },
           el('b', { class: 'fs-14', text: uname }),
-          el('p', { class: 'muted fs-11', text: u.username ? '@' + u.username : `ID ${u.id}` }),
+          el('p', { class: 'muted fs-11', text: handle || `ID ${u.id}` }),
         ),
         el('span', { class: 'success-text fw-800 fs-12' }, icon('check')),
       );

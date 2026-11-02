@@ -9,7 +9,7 @@ import asyncio
 from backend.app.config import settings
 from backend.app.db import miniapp_users, users
 from backend.app.services import media, social
-from backend.app.utils import iso
+from backend.app.utils import clean_username, iso
 
 
 def telegram_avatar_url(user_id: int) -> str | None:
@@ -50,7 +50,9 @@ async def profile_card(doc: dict) -> dict:
     avatar_url, avatar_source = await resolved_avatar(doc, uid)
     custom_name = (doc.get("display_name") or "").strip()
     telegram_name = (doc.get("first_name") or "").strip()
-    username = doc.get("username") or ""
+    username = clean_username(doc.get("username"), uid)
+    if telegram_name and not clean_username(telegram_name, uid):
+        telegram_name = ""
     name = custom_name or telegram_name or username or f"Player {uid}"
     return {
         "id": uid,
@@ -144,8 +146,9 @@ async def public_profile(target_id: int, viewer_id: int) -> dict | None:
     if bot_doc:
         base.setdefault("first_name", bot_doc.get("first_name") or "")
         base.setdefault("username", bot_doc.get("username") or "")
+    base["username"] = clean_username(base.get("username"), target_id)
     if not base.get("first_name"):
-        base["first_name"] = base.get("username") or ""
+        base["first_name"] = base["username"]
 
     card = await profile_card(base)
     is_registered = mini_doc is not None
