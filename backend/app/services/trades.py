@@ -145,8 +145,7 @@ async def create_trade(tg_user, partner_ref: dict, offered: list, requested: lis
         initiator_name = (
             (initiator_ma or {}).get("display_name")
             or clean_username(tg_user.first_name, tg_user.id)
-            or clean_username(tg_user.username, tg_user.id)
-            or "Player"
+            or f"Player {tg_user.id}"
         )
         partner_name = (
             (partner_ma or {}).get("display_name")

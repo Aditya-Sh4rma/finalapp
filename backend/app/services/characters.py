@@ -122,9 +122,7 @@ async def top_owners(character_id: int, limit: int = 5):
         {
             "user_id": r["id"],
             "first_name": (clean_username(r.get("first_name"), r.get("id"))
-                           or clean_username(
-                               r.get("username"), r.get("id"))
-                           or "Unknown"),
+                           or f"Player {r['id']}"),
             "count": r["matched_count"],
         }
         for r in rows

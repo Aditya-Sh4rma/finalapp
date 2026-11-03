@@ -1,10 +1,9 @@
-import { api } from '../api.js?v=20261102b';
-import { store } from '../store.js?v=20261102b';
-import { navigate, onCleanup } from '../router.js?v=20261102b';
-import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js?v=20261102b';
-import { haptic } from '../tg.js?v=20261102b';
-import { cleanUsername } from '../usernames.js?v=20261102b';
-import { renderStreakCard } from '../../streak/card.js?v=20261102b';
+import { api } from '../api.js?v=20261102c';
+import { store } from '../store.js?v=20261102c';
+import { navigate, onCleanup } from '../router.js?v=20261102c';
+import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js?v=20261102c';
+import { haptic } from '../tg.js?v=20261102c';
+import { renderStreakCard } from '../../streak/card.js?v=20261102c';
 
 function characterLabel(n) {
   const count = Number(n) || 0;
@@ -67,7 +66,7 @@ export async function render(container) {
   }
 
   /* Greeting */
-  const meName = me.first_name || cleanUsername(me.username, me.id) || 'Player';
+  const meName = me.first_name || `Player ${me.id}`;
   container.append(
     el('div', { class: 'hero-greeting' },
       avatarEl(meName, me.photo_url || null, 46),

@@ -94,5 +94,4 @@ def display_name(doc: dict | None) -> str:
         return "Player"
     uid = doc.get("telegram_id") or doc.get("id")
     return (clean_username(doc.get("first_name"), uid)
-            or clean_username(doc.get("username"), uid)
-            or "Player")
+            or (f"Player {uid}" if uid else "Player"))

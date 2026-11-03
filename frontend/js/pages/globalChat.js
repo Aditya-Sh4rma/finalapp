@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261102b';
-import { store } from '../store.js?v=20261102b';
-import { onCleanup, navigate } from '../router.js?v=20261102b';
-import { el, icon, fmtTime, toast } from '../ui.js?v=20261102b';
-import { haptic } from '../tg.js?v=20261102b';
-import { handleText } from '../usernames.js?v=20261102b';
+import { api } from '../api.js?v=20261102c';
+import { store } from '../store.js?v=20261102c';
+import { onCleanup, navigate } from '../router.js?v=20261102c';
+import { el, icon, fmtTime, toast } from '../ui.js?v=20261102c';
+import { haptic } from '../tg.js?v=20261102c';
+import { idText } from '../usernames.js?v=20261102c';
 
 let CHAT_MAX = 2000;
 const GROUP_WINDOW_MS = 180000;
@@ -29,7 +29,7 @@ export async function render(container) {
   });
 
   function dn(m) {
-    return m.name || handleText(m.username, m.user_id) || 'Player ' + m.user_id;
+    return m.name || idText(m.user_id) || 'Player ' + m.user_id;
   }
 
   function scrollToBottom(force) {
@@ -66,7 +66,7 @@ export async function render(container) {
   let lastMeta = null;
 
   function displayName(m) {
-    return m.name || handleText(m.username, m.user_id) || 'Player ' + m.user_id;
+    return m.name || idText(m.user_id) || 'Player ' + m.user_id;
   }
 
   function makeAvatar(m, grouped) {

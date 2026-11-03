@@ -91,8 +91,7 @@ async def room_state(rid: str, tg: TgUser = Depends(get_current_user)):
             room["members"][tg.id] = {
                 "id": tg.id,
                 "name": (clean_username(tg.first_name, tg.id)
-                         or clean_username(tg.username, tg.id)
-                         or "Listener"),
+                         or f"Player {tg.id}"),
                 "connected": False,
                 "last_seen": utcnow(),
             }

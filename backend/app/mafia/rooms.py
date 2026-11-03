@@ -94,8 +94,7 @@ def _player(user: dict) -> dict:
     return {
         "id": user["id"],
         "name": (clean_username(user["first_name"], user["id"])
-                 or clean_username(user["username"], user["id"])
-                 or "Player"),
+                 or f"Player {user['id']}"),
         "connected": False,
         "last_seen": utcnow(),
         "role": None,

@@ -100,8 +100,7 @@ async def send_global(me, text: str | None = None, *,
     doc = {
         "user_id": me.id,
         "name": (clean_username(me.first_name, me.id)
-                 or clean_username(me.username, me.id)
-                 or "Player")[:64],
+                 or f"Player {me.id}")[:64],
         "username": clean_username(me.username, me.id) or None,
         "photo_url": (me.photo_url or None),
         "text": text,

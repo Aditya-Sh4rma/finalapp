@@ -25,7 +25,7 @@ def serialize_conversation(doc: dict, me_id: int) -> dict:
     return {
         "id": str(doc["_id"]),
         "peer_id": peer_id,
-        "peer_name": peer_first or peer_username or f"Player {peer_id}",
+        "peer_name": peer_first or f"Player {peer_id}",
         "peer_username": peer_username,
         "last_message": {
             "text": last.get("text"),

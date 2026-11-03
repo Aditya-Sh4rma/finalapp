@@ -1,11 +1,11 @@
-import { api } from './api.js?v=20261102b';
-import { navigate } from './router.js?v=20261102b';
-import { haptic } from './tg.js?v=20261102b';
-import { el, icon, openSheet } from './ui.js?v=20261102b';
-import { cleanUsername, handleText } from './usernames.js?v=20261102b';
+import { api } from './api.js?v=20261102c';
+import { navigate } from './router.js?v=20261102c';
+import { haptic } from './tg.js?v=20261102c';
+import { el, icon, openSheet } from './ui.js?v=20261102c';
+import { idText } from './usernames.js?v=20261102c';
 
 function initialFor(item) {
-  return (item.name || item.first_name || cleanUsername(item.username, item.id) || '?')
+  return (item.name || item.first_name || '?')
     .trim().charAt(0).toUpperCase() || '?';
 }
 
@@ -31,11 +31,7 @@ function playerAvatar(item, className = '') {
 }
 
 function playerMeta(item) {
-  const bits = [];
-  const handle = handleText(item.username, item.id);
-  if (handle) bits.push(handle);
-  bits.push(`ID ${item.id}`);
-  return bits.join(' · ');
+  return idText(item.id);
 }
 
 function resultRow(item, close) {
@@ -53,7 +49,7 @@ function resultRow(item, close) {
     el('span', { class: 'us-body' },
       el('b', {
         text: item.name || item.display_name || item.first_name
-          || cleanUsername(item.username, item.id) || 'Player',
+          || `Player ${item.id}`,
       }),
       el('small', { text: playerMeta(item) }),
       el('span', { class: 'us-sub' },
@@ -67,7 +63,7 @@ function resultRow(item, close) {
   return row;
 }
 
-function idleState(title = 'Find a player', subtitle = 'Search by display name, @username or Telegram user ID.') {
+function idleState(title = 'Find a player', subtitle = 'Search by display name or Telegram user ID.') {
   return el('div', { class: 'us-empty' },
     el('span', { class: 'us-empty-ic' }, icon('search')),
     el('h3', { text: title }),
@@ -92,12 +88,12 @@ function skeletonRows(count = 5) {
 export function openUserSearch() {
   const input = el('input', {
     type: 'search',
-    placeholder: 'Name, @username or ID…',
+    placeholder: 'Name or ID…',
     autocomplete: 'off',
     autocapitalize: 'none',
     spellcheck: 'false',
     enterkeyhint: 'search',
-    'aria-label': 'Search players by name, username or user ID',
+    'aria-label': 'Search players by name or user ID',
   });
   const clearBtn = el('button', {
     class: 'us-clear',
@@ -123,7 +119,7 @@ export function openUserSearch() {
     el('div', { class: 'us-head' },
       el('div', { class: 'us-head-copy' },
         el('h2', { class: 'us-title', text: 'Search players' }),
-        el('p', { class: 'us-subtitle', text: 'Open any collector profile by name, @username or ID.' }),
+        el('p', { class: 'us-subtitle', text: 'Open any collector profile by name or ID.' }),
       ),
       closeBtn,
     ),
@@ -150,7 +146,7 @@ export function openUserSearch() {
       input.value.trim().length === 1 ? 'Keep typing' : 'Find a player',
       input.value.trim().length === 1
         ? 'Enter at least 2 characters or the full Telegram ID.'
-        : 'Search by display name, @username or Telegram user ID.',
+        : 'Search by display name or Telegram user ID.',
     ));
   }
 

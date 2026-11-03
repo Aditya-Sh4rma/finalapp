@@ -317,5 +317,4 @@ def display_name(doc: dict | None, fallback="Unknown") -> str:
         return fallback
     uid = doc.get("id") or doc.get("telegram_id")
     return (clean_username(doc.get("first_name"), uid)
-            or clean_username(doc.get("username"), uid)
-            or fallback)
+            or (f"Player {uid}" if uid else fallback))

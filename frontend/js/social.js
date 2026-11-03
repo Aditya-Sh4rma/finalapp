@@ -1,7 +1,7 @@
-import { api } from './api.js?v=20261102b';
-import { navigate } from './router.js?v=20261102b';
-import { el, icon, emptyState, openSheet } from './ui.js?v=20261102b';
-import { handleText } from './usernames.js?v=20261102b';
+import { api } from './api.js?v=20261102c';
+import { navigate } from './router.js?v=20261102c';
+import { el, icon, emptyState, openSheet } from './ui.js?v=20261102c';
+import { idText } from './usernames.js?v=20261102c';
 
 export function formatPercent(value) {
   const n = Number(value);
@@ -80,7 +80,7 @@ export async function openRelationshipList(userId, kind) {
         isFollowers ? 'No followers yet.' : 'Not following anyone yet.'));
     } else {
       res.items.forEach((item) => {
-        const handle = handleText(item.username, item.id);
+        const handle = idText(item.id);
         const row = el('button', {
           class: 'ul-row',
           type: 'button',
@@ -92,7 +92,7 @@ export async function openRelationshipList(userId, kind) {
         },
           el('span', { class: 'ul-av' }, avatarFor(item)),
           el('span', { class: 'ul-body' },
-            el('b', { text: item.name || 'Player' }),
+            el('b', { text: item.name || `Player ${item.id}` }),
             handle ? el('small', { text: handle }) : null,
             item.bio ? el('span', { class: 'ul-bio', text: item.bio }) : null,
           ),

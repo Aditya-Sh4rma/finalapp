@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261102b';
-import { navigate } from '../router.js?v=20261102b';
-import { haptic } from '../tg.js?v=20261102b';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261102b';
-import { el, icon, fmt, emptyState, toast, charCard, skeletonGrid, buildCharArt, rarityBadge, openSheet } from '../ui.js?v=20261102b';
-import { cleanUsername, handleText } from '../usernames.js?v=20261102b';
+import { api } from '../api.js?v=20261102c';
+import { navigate } from '../router.js?v=20261102c';
+import { haptic } from '../tg.js?v=20261102c';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261102c';
+import { el, icon, fmt, emptyState, toast, charCard, skeletonGrid, buildCharArt, rarityBadge, openSheet } from '../ui.js?v=20261102c';
+import { idText } from '../usernames.js?v=20261102c';
 
 function initials(name) {
   return (name || '?').trim().charAt(0).toUpperCase() || '?';
@@ -276,14 +276,9 @@ export async function render(container, params) {
     }
   };
 
-  const displayName = state.name
-    || cleanUsername(state.username, state.id)
-    || `Player ${state.id}`;
+  const displayName = state.name || `Player ${state.id}`;
   const nameEl = el('h1', { class: 'pf-name', text: displayName });
-  const handle = handleText(state.username, state.id);
-  const handleEl = handle
-    ? el('p', { class: 'up-handle', text: handle })
-    : null;
+  const handleEl = el('p', { class: 'up-handle', text: idText(state.id) });
   const bioEl = el('p', { class: 'pf-bio', text: state.bio || '' });
   bioEl.hidden = !state.bio;
 
@@ -413,7 +408,6 @@ export async function render(container, params) {
       ),
       el('div', { class: 'pf-identity' },
         avatar,
-        el('span', { class: 'up-id-badge', text: `#${state.id}` }),
       ),
       el('div', { class: 'pf-info' },
         nameEl,

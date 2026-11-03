@@ -42,9 +42,7 @@ def serialize_auction(doc: dict, seller_doc: dict | None = None,
     seller_name = (
         card.get("name")
         or clean_username(seller_doc.get("first_name"), seller_id)
-        or clean_username(seller_doc.get("username"), seller_id)
-        or clean_username(doc.get("seller_name"), seller_id)
-        or "Seller"
+        or (f"Player {seller_id}" if seller_id else "Seller")
     )
     return {
         "id": str(doc["_id"]),
@@ -128,9 +126,7 @@ async def create_auction(tg_user, character_id: int, starting_bid: int,
             "_id": auction_id,
             "seller_id": tg_user.id,
             "seller_name": (clean_username(tg_user.first_name, tg_user.id)
-                            or clean_username(
-                                tg_user.username, tg_user.id)
-                            or "Seller"),
+                            or f"Player {tg_user.id}"),
             "character_id": character_id,
             "quantity": 1,
             "starting_bid": starting_bid,
@@ -359,9 +355,7 @@ async def place_bid(tg_user, auction_id: str, amount: int):
                 "auction_id": aid,
                 "bidder_id": tg_user.id,
                 "bidder_name": (clean_username(tg_user.first_name, tg_user.id)
-                                or clean_username(
-                                    tg_user.username, tg_user.id)
-                                or "Anonymous"),
+                                or f"Player {tg_user.id}"),
                 "amount": amount,
                 "is_buy_now": False,
                 "created_at": utcnow(),
@@ -452,7 +446,7 @@ async def buy_now(tg_user, auction_id: str):
 
     await create_notification(
         claimed["seller_id"], "buy_now", "Auction sold via Buy Now!",
-        f"{clean_username(tg_user.first_name, tg_user.id) or 'Someone'} bought your listing for {price} coins.",
+        f"{clean_username(tg_user.first_name, tg_user.id) or ('Player ' + str(tg_user.id))} bought your listing for {price} coins.",
         {"auction_id": str(aid)},
     )
     return {"ok": True, "balance_after": await coins.get_balance(tg_user.id)}
@@ -492,7 +486,7 @@ async def bid_history(auction_id: str, limit: int = 15):
         out.append({
             "id": str(b["_id"]),
             "bidder_id": b["bidder_id"],
-            "bidder_name": card.get("name") or b.get("bidder_name", "Anonymous"),
+            "bidder_name": card.get("name") or f"Player {b['bidder_id']}",
             "bidder_photo_url": card.get("photo_url"),
             "amount": b["amount"],
             "created_at": iso(b.get("created_at")),

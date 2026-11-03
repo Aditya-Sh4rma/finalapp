@@ -44,7 +44,6 @@ def _code() -> str:
 
 def _default_name(host: dict) -> str:
     base = (clean_username(host.get("first_name"), host.get("id"))
-            or clean_username(host.get("username"), host.get("id"))
             or "").strip()
     return (f"{base}'s Room" if base else "Music Room")[:40]
 
@@ -92,8 +91,7 @@ def _member(user: dict) -> dict:
     return {
         "id": user["id"],
         "name": (clean_username(user["first_name"], user["id"])
-                 or clean_username(user["username"], user["id"])
-                 or "Listener"),
+                 or f"Player {user['id']}"),
         "connected": False,
         "last_seen": utcnow(),
     }

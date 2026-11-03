@@ -53,7 +53,7 @@ async def profile_card(doc: dict) -> dict:
     username = clean_username(doc.get("username"), uid)
     if telegram_name and not clean_username(telegram_name, uid):
         telegram_name = ""
-    name = custom_name or telegram_name or username or f"Player {uid}"
+    name = custom_name or telegram_name or f"Player {uid}"
     return {
         "id": uid,
         "display_name": custom_name,
@@ -148,7 +148,7 @@ async def public_profile(target_id: int, viewer_id: int) -> dict | None:
         base.setdefault("username", bot_doc.get("username") or "")
     base["username"] = clean_username(base.get("username"), target_id)
     if not base.get("first_name"):
-        base["first_name"] = base["username"]
+        base["first_name"] = f"Player {target_id}"
 
     card = await profile_card(base)
     is_registered = mini_doc is not None

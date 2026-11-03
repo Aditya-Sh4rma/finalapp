@@ -5,8 +5,7 @@ from backend.app.utils import clean_username
 def _row_name(row: dict) -> str:
     uid = row.get("id")
     return (clean_username(row.get("first_name"), uid)
-            or clean_username(row.get("username"), uid)
-            or "Unknown")
+            or (f"Player {uid}" if uid else "Unknown"))
 
 
 async def leaderboard(category: str, me_id: int, limit: int = 50):
