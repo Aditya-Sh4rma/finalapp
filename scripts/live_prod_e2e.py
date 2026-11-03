@@ -10,19 +10,29 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
+from dotenv import dotenv_values
 from playwright.sync_api import sync_playwright
 
 URL = "https://catchemwaifuall.duckdns.org"
 API = URL + "/api/v1"
 
-BOT_TOKEN = None
-for line in open("/root/waifu-miniapp/.env"):
-    if line.startswith("BOT_TOKEN="):
-        BOT_TOKEN = line.strip().split("=", 1)[1]
+ROOT = Path(__file__).resolve().parents[1]
+_ENV = dotenv_values(ROOT / ".env")
+
+
+def _cfg(name: str, default: str = "") -> str:
+    return os.environ.get(name) or _ENV.get(name) or default
+
+
+BOT_TOKEN = _cfg("BOT_TOKEN")
 assert BOT_TOKEN, "BOT_TOKEN missing"
+MONGO_URL = _cfg("MINIAPP_MONGO_URL") or _cfg("MONGO_URL")
+assert MONGO_URL, "MONGO_URL missing"
+BOT_DB = _cfg("MONGO_DB", "Character_catcher")
 
 
 def signed_init_data(user: dict) -> str:
@@ -56,6 +66,14 @@ def bad(name, why=""):
 
 
 def main():
+    health = httpx.get(API + "/healthz", timeout=15)
+    if health.status_code == 200 and health.json() == {"ok": True}:
+        ok("live /healthz minimal and healthy")
+    else:
+        bad("/healthz", f"{health.status_code} {health.text[:120]}")
+    if health.status_code == 200 and "db" in health.json():
+        bad("/healthz does not disclose the database", health.text[:120])
+
     def hdr(u):
         return {"Authorization": "tma " + signed_init_data(u)}
 
@@ -67,11 +85,14 @@ def main():
         bad("signed initData accepted", f"{me.status_code} {me.text[:150]}")
         return 1
     ok("signed initData accepted by live backend (/me 200)")
-    tok = me.json().get("avatar_token")
+    from urllib.parse import parse_qs, urlparse
+
+    avatar_url = me.json().get("avatar_url") or ""
+    tok = (parse_qs(urlparse(avatar_url).query).get("t") or [None])[0]
     if tok:
-        ok("/me exposes avatar_token")
+        ok("/me exposes a signed avatar_url token")
     else:
-        bad("/me avatar_token", "missing")
+        bad("/me avatar_url", f"missing token ({avatar_url[:60]!r})")
 
     meta = a.get("/meta")
     if meta.status_code == 200 and meta.json()["chat_max_message_length"] >= 100:
@@ -162,9 +183,9 @@ def main():
         # ---------- harem image src integrity vs database ----------
         import pymongo
 
-        _c = pymongo.MongoClient(os.environ["MONGO_URL"], tz_aware=True)
+        _c = pymongo.MongoClient(MONGO_URL, tz_aware=True)
         db_map = {d["id"]: (d.get("img_url") or "")
-                  for d in _c["Character_catcher"]["anime_characters_lol"]
+                  for d in _c[BOT_DB]["anime_characters_lol"]
                   .find({}, {"id": 1, "img_url": 1})}
         _c.close()
 

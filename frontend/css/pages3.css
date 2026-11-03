@@ -831,6 +831,29 @@ button.pf-social-stat:active { background: var(--hover-soft); }
 }
 .gate-actions .btn { width: 100%; }
 .gate [hidden] { display: none !important; }
+.gate-dev-form {
+  width: min(100%, 280px);
+  display: flex; flex-direction: column; gap: 7px;
+  margin-top: 2px;
+  text-align: left;
+}
+.gate-dev-label {
+  font-size: 11.5px; font-weight: 700; color: var(--muted);
+}
+.gate-dev-input {
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--stroke);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.gate-dev-input:focus {
+  outline: 2px solid rgba(var(--accent-rgb), .45);
+  outline-offset: 1px;
+}
 .gate-hint {
   max-width: 290px;
   font-size: 11.5px; line-height: 1.45;

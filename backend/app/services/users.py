@@ -196,7 +196,26 @@ def _search_rank(card: dict, raw: str) -> tuple:
     return (3, name)
 
 
-async def search_all_users(q: str, limit: int = 10):
+def _id_prefix_ranges(raw: str) -> list[dict]:
+    """Mongo ranges matching Telegram IDs whose decimal form starts with raw."""
+    try:
+        prefix = int(raw)
+    except (TypeError, ValueError):
+        return []
+    if prefix < 0:
+        return []
+    ranges = []
+    for exponent in range(0, 13):
+        scale = 10 ** exponent
+        ranges.append({
+            "gte": prefix * scale,
+            "lte": (prefix + 1) * scale - 1,
+        })
+    return ranges
+
+
+async def search_all_users(q: str, limit: int = 10, offset: int = 0,
+                           exclude_id: int | None = None):
     """Search Mini-App and bot players by name, username or Telegram ID.
 
     Bot-only players are deliberately returned without a photo: their profile
@@ -207,88 +226,91 @@ async def search_all_users(q: str, limit: int = 10):
 
     raw = (q or "").strip().lstrip("@")
     if len(raw) < 2:
-        return []
+        return [], 0
 
     term = re.escape(raw.lower())
-    found_ids: list[int] = []
-    seen_ids: set[int] = set()
+    candidates: dict[int, dict] = {}
     bot_docs: dict[int, dict] = {}
 
-    # A numeric query is also a direct ID lookup, so IDs that do not appear
-    # in either name field remain searchable.
-    if raw.isdigit():
-        uid = int(raw)
-        bot_doc, mini_doc = await asyncio.gather(
-            users.find_one(
-                {"id": uid},
-                {"id": 1, "username": 1, "first_name": 1,
-                 "character_count": 1}),
-            miniapp_users.find_one(
-                {"telegram_id": uid},
-                {"telegram_id": 1}),
-        )
-        if bot_doc or mini_doc:
-            found_ids.append(uid)
-            seen_ids.add(uid)
-            if bot_doc:
-                bot_docs[uid] = bot_doc
+    def add_candidate(uid, doc: dict, mini: bool):
+        if not uid or uid == exclude_id:
+            return
+        card = candidates.setdefault(uid, {"id": uid})
+        if mini:
+            card["username"] = doc.get("username") or card.get("username")
+            card["first_name"] = doc.get("first_name") or card.get("first_name")
+            card["display_name"] = doc.get("display_name") or card.get("display_name")
+            card["name"] = (doc.get("display_name") or doc.get("first_name")
+                            or doc.get("username") or card.get("name"))
+        else:
+            card["username"] = doc.get("username") or card.get("username")
+            card["first_name"] = doc.get("first_name") or card.get("first_name")
+            card["name"] = (doc.get("first_name") or doc.get("username")
+                            or card.get("name"))
+            bot_docs[uid] = doc
 
-    mini_flt = {"$or": [
+    # Numeric searches also match IDs by decimal prefix. This avoids making
+    # an attacker guess a full 10-digit ID one request at a time.
+    id_ranges = _id_prefix_ranges(raw) if raw.isdigit() else []
+
+    mini_clauses = [
         {"username": {"$regex": term, "$options": "i"}},
         {"first_name": {"$regex": term, "$options": "i"}},
         {"display_name": {"$regex": term, "$options": "i"}},
-    ]}
+    ]
+    mini_clauses += [{"telegram_id": {"$gte": r["gte"], "$lte": r["lte"]}}
+                     for r in id_ranges]
     async for u in miniapp_users.find(
-            mini_flt,
-            {"telegram_id": 1, "username": 1, "first_name": 1}).limit(limit):
-        uid = u.get("telegram_id")
-        if uid and uid not in seen_ids:
-            found_ids.append(uid)
-            seen_ids.add(uid)
+            {"$or": mini_clauses},
+            {"telegram_id": 1, "username": 1, "first_name": 1,
+             "display_name": 1}):
+        add_candidate(u.get("telegram_id"), u, mini=True)
 
+    bot_clauses = [
+        {"username": {"$regex": term, "$options": "i"}},
+        {"first_name": {"$regex": term, "$options": "i"}},
+    ]
+    bot_clauses += [{"id": {"$gte": r["gte"], "$lte": r["lte"]}}
+                    for r in id_ranges]
     async for u in users.find(
-            {"$or": [
-                {"username": {"$regex": term, "$options": "i"}},
-                {"first_name": {"$regex": term, "$options": "i"}},
-            ]},
+            {"$or": bot_clauses},
             {"id": 1, "username": 1, "first_name": 1,
-             "character_count": 1}).limit(limit):
-        uid = u.get("id")
-        if uid and uid not in seen_ids:
-            found_ids.append(uid)
-            seen_ids.add(uid)
-        if uid:
-            bot_docs[uid] = u
+             "character_count": 1}):
+        add_candidate(u.get("id"), u, mini=False)
 
-    if not found_ids:
-        return []
+    ordered = sorted(candidates.values(), key=lambda card: _search_rank(card, raw))
+    total = len(ordered)
+    page_cards = ordered[offset:offset + limit]
+    page_ids = [card["id"] for card in page_cards]
+    if not page_ids:
+        return [], total
 
     registered_ids = {
         row["telegram_id"]
         async for row in miniapp_users.find(
-            {"telegram_id": {"$in": found_ids}},
+            {"telegram_id": {"$in": page_ids}},
             {"telegram_id": 1},
         )
     }
-    cards = await profile_card_map(found_ids, fallback_docs=bot_docs)
+    cards = await profile_card_map(page_ids, fallback_docs=bot_docs)
     out = []
-    for uid in found_ids:
-        card = cards.get(uid)
-        if not card:
+    for card in page_cards:
+        uid = card["id"]
+        full = cards.get(uid)
+        if not full:
             continue
         registered = uid in registered_ids
-        card["is_registered"] = registered
-        card["character_count"] = int(
+        full["is_registered"] = registered
+        full["character_count"] = int(
             (bot_docs.get(uid) or {}).get("character_count") or 0)
         if not registered:
-            card["photo_url"] = None
-            card["avatar_url"] = None
-            card["avatar_source"] = "placeholder"
-            card["avatar_is_custom"] = False
-        out.append(card)
+            full["photo_url"] = None
+            full["avatar_url"] = None
+            full["avatar_source"] = "placeholder"
+            full["avatar_is_custom"] = False
+        out.append(full)
 
-    out.sort(key=lambda card: _search_rank(card, raw))
-    return out[:limit]
+    return out, total
 
 
 async def search_users(q: str, limit: int = 10) -> list[dict]:

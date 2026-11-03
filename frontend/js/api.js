@@ -3,9 +3,22 @@ import { currentNavSignal } from './router.js?v=20261102c';
 
 const BASE = '/api/v1';
 
-function devId() {
-  const p = new URLSearchParams(location.search);
-  return p.get('dev_id');
+export function devAuth() {
+  const read = (s) => {
+    const q = s.split('?')[1];
+    if (!q) return null;
+    const p = new URLSearchParams(q);
+    const id = p.get('dev_id');
+    const key = p.get('dev_key');
+    return id ? { id, key } : null;
+  };
+  const fromUrl = read(location.search) || read(location.hash || '');
+  if (fromUrl?.key) {
+    try { sessionStorage.setItem('wr_dev', JSON.stringify(fromUrl)); } catch (_) {}
+    return fromUrl;
+  }
+  if (fromUrl?.id) return fromUrl;
+  try { return JSON.parse(sessionStorage.getItem('wr_dev') || 'null'); } catch (_) { return null; }
 }
 
 function authHeaders(extra = {}) {
@@ -13,8 +26,11 @@ function authHeaders(extra = {}) {
   if (isTelegram()) {
     headers['Authorization'] = `tma ${initData()}`;
   } else {
-    const dev = devId();
-    if (dev) headers['X-Dev-Id'] = dev;
+    const dev = devAuth();
+    if (dev?.id && dev?.key) {
+      headers['X-Dev-Id'] = dev.id;
+      headers['X-Dev-Key'] = dev.key;
+    }
   }
   return headers;
 }

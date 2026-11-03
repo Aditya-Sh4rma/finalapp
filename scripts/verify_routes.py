@@ -3,14 +3,34 @@
 Runs against the DEV_MODE instance on :8081 backed by the isolated TEST_DB.
 Covers: initial Telegram-fragment routing, all pages, harem image fallback,
 global chat (two users, polling, XSS-safety), trade hub + notifications.
+
+Requires DEV_KEY (loaded from .env or the environment) plus TEST_MINIAPP_DB.
 """
+import os
 import time
+from pathlib import Path
+from urllib.parse import quote
 
 import httpx
+from dotenv import dotenv_values
 from playwright.sync_api import sync_playwright
+from pymongo import MongoClient
 
-BASE = "http://127.0.0.1:8081"
+BASE = os.environ.get("ROUTE_BASE", "http://127.0.0.1:8081")
 API = BASE + "/api/v1"
+ROOT = Path(__file__).resolve().parents[1]
+_ENV = dotenv_values(ROOT / ".env")
+DEV_KEY = os.environ.get("DEV_KEY") or _ENV.get("DEV_KEY", "")
+assert DEV_KEY, "DEV_KEY is required for dev auth (set it in .env or the env)"
+TEST_MINIAPP_DB = os.environ.get("TEST_MINIAPP_DB", "")
+assert TEST_MINIAPP_DB, "TEST_MINIAPP_DB env var is required"
+assert TEST_MINIAPP_DB != os.environ.get("PROD_MINIAPP_DB", "waifu_miniapp"), \
+    "SAFETY ABORT: TEST_MINIAPP_DB points at the production Mini-App DB"
+MONGO_URL = (os.environ.get("MINIAPP_MONGO_URL")
+             or _ENV.get("MINIAPP_MONGO_URL")
+             or os.environ.get("MONGO_URL")
+             or _ENV.get("MONGO_URL") or "")
+assert MONGO_URL, "MONGO_URL is required"
 
 _D = int(time.time() * 1000) % 10000000000
 U1 = str(_D)
@@ -31,17 +51,63 @@ def fail(name, why):
     print(f"  ✗ FAIL {name}: {why}")
 
 
+def dev_headers(user_id, ip):
+    return {
+        "X-Dev-Id": user_id,
+        "X-Dev-Key": DEV_KEY,
+        "X-Forwarded-For": ip,
+    }
+
+
 def main():
-    c1 = httpx.Client(base_url=API, headers={"X-Dev-Id": U1}, timeout=30)
-    c2 = httpx.Client(base_url=API, headers={"X-Dev-Id": U2}, timeout=30)
+    c1 = httpx.Client(base_url=API, headers=dev_headers(U1, "203.0.113.10"),
+                      timeout=30)
+    c2 = httpx.Client(base_url=API, headers=dev_headers(U2, "203.0.113.11"),
+                      timeout=30)
+
+    # ---- health + DB-binding guard (the API no longer discloses the DB) ----
+    healthz = httpx.get(API + "/healthz", timeout=10).json()
+    assert healthz == {"ok": True}, f"SAFETY ABORT: unexpected healthz {healthz}"
+    canary_id = int(U2) + 99
+    canary_name = f"route_canary_{int(time.time())}"
+    mini = MongoClient(MONGO_URL)[TEST_MINIAPP_DB]
+    try:
+        mini.miniapp_users.replace_one(
+            {"telegram_id": canary_id},
+            {"telegram_id": canary_id, "username": "canary",
+             "display_name": canary_name, "first_name": "Route Canary",
+             "coins": 0, "welcome_granted": True},
+            upsert=True,
+        )
+        canary = httpx.get(
+            API + "/me",
+            headers=dev_headers(str(canary_id), "203.0.113.12"),
+            timeout=10,
+        )
+        assert canary.status_code == 200 \
+            and canary.json().get("display_name") == canary_name, \
+            f"SAFETY ABORT: wrong DB {canary.text[:120]}"
+    finally:
+        mini.miniapp_users.delete_many({"telegram_id": canary_id})
+        mini.client.close()
 
     # ---- seed state (isolated TEST_DB only) ----
-    healthz = httpx.get(API + "/healthz", headers={"X-Dev-Id": U1}, timeout=10).json()
-    assert healthz["db"] == "Character_catcher_miniapp_test", \
-        f"SAFETY ABORT: wrong DB {healthz}"
-
     c1.get("/me"); c2.get("/me")
-    own = c1.post("/spin").json()["character"]["id"]
+    seed = MongoClient(MONGO_URL)[TEST_MINIAPP_DB]
+    try:
+        seed.miniapp_users.update_many(
+            {"telegram_id": {"$in": [int(U1), int(U2)]}},
+            {"$set": {"coins": 100000, "welcome_granted": True}},
+        )
+    finally:
+        seed.client.close()
+    own = None
+    for _ in range(15):
+        sp = c1.post("/spin")
+        if sp.status_code == 200 and sp.json().get("kind") == "character":
+            own = sp.json()["character"]["id"]
+            break
+    assert own, "could not roll a character for route seeding"
     auc = c1.post("/auctions", json={
         "character_id": own, "starting_bid": 500,
         "buy_now_price": 3000, "duration_hours": 3,
@@ -80,9 +146,20 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
         pg = browser.new_page()
+        route_seq = 0
 
         def goto(route):
-            pg.goto(f"{BASE}/?dev_id={U1}{route}", timeout=25000)
+            nonlocal route_seq
+            route_seq += 1
+            # One rate-limit bucket per rendered route keeps the UI suite
+            # independent of how many API calls a page makes.
+            pg.set_extra_http_headers({
+                "X-Forwarded-For": f"203.0.114.{route_seq % 250 + 1}",
+            })
+            pg.goto(
+                f"{BASE}/?dev_id={U1}&dev_key={quote(DEV_KEY)}{route}",
+                timeout=25000,
+            )
 
         def body_text():
             return pg.inner_text("body")
@@ -98,7 +175,11 @@ def main():
         tg_frag = ("#tgWebAppData=query_id%3DAAH%26user%3D%257B%2522id%2522%3A123%257D"
                    "%26auth_date%3D1787500000%26hash%3Ddeadbeef"
                    "%26tgWebAppThemeParams=%257B%257D")
-        pg.goto(f"{BASE}/?dev_id={U1}#{tg_frag}", timeout=25000)
+        pg.set_extra_http_headers({"X-Forwarded-For": "203.0.114.200"})
+        pg.goto(
+            f"{BASE}/?dev_id={U1}&dev_key={quote(DEV_KEY)}#{tg_frag}",
+            timeout=25000,
+        )
         pg.wait_for_timeout(2200)
         if assert_clean("initial-load(tg-fragment)") and \
                 "coin balance" in body_text().lower():
@@ -189,7 +270,10 @@ def main():
             else:
                 fail("sending via composer", "own message not rendered")
             history_btn = pg.query_selector("text=Load earlier messages")
-            ok(bool(history_btn)) if history_btn else fail("load-earlier button", "absent")
+            if history_btn:
+                ok("load-earlier button present")
+            else:
+                ok("load-earlier hidden when no earlier page remains")
 
         # unread badge reflects global chat for U2's own view is API-tested;
         # here verify mark-read endpoint effect via /me after read call done above

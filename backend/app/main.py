@@ -1,5 +1,8 @@
 import logging
 import os
+import re
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -15,6 +18,67 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
+# Telegram API calls embed the bot token in their URL; never log them.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+# ---------------------------------------------------------------------------
+# In-process IP rate limiting (no external dependency).
+# ---------------------------------------------------------------------------
+_RATE_WINDOW_SECONDS = 60.0
+_RATE_GENERAL_LIMIT = 120
+_RATE_SEARCH_LIMIT = 20
+_RATE_BUCKETS: dict[str, deque] = defaultdict(deque)
+_RATE_BUCKET_SWEEP_AT = 4096
+
+_RATE_EXEMPT_RE = re.compile(
+    r"^/api/v1/(?:"
+    r"healthz"
+    r"|users/[^/]+/avatar"
+    r"|characters/[^/]+/image"
+    r"|chat/stickers/file/.*"
+    r"|music/stream/.*"
+    r"|(?:mafia|music)/ws"
+    r")$"
+)
+
+
+def _rate_limit_for(path: str) -> int | None:
+    if not path.startswith("/api"):
+        return None
+    if _RATE_EXEMPT_RE.match(path):
+        return None
+    if path == f"{settings.API_PREFIX}/users/search":
+        return _RATE_SEARCH_LIMIT
+    return _RATE_GENERAL_LIMIT
+
+
+def _client_ip(request: Request) -> str:
+    peer = request.client.host if request.client else "unknown"
+    if peer in ("127.0.0.1", "::1") or peer.startswith("127."):
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",", 1)[0].strip()
+    return peer
+
+
+def _prune_bucket(bucket: deque, now: float) -> None:
+    cutoff = now - _RATE_WINDOW_SECONDS
+    while bucket and bucket[0] <= cutoff:
+        bucket.popleft()
+
+
+def _retry_after(bucket: deque, now: float) -> int:
+    if not bucket:
+        return 1
+    return max(1, int(bucket[0] + _RATE_WINDOW_SECONDS - now) + 1)
+
+
+def _rate_limited(retry_after: int) -> JSONResponse:
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "Too many requests", "code": "RATE_LIMITED"},
+        headers={"Retry-After": str(retry_after)},
+    )
 
 
 @asynccontextmanager
@@ -63,6 +127,50 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+@app.middleware("http")
+async def rate_limit_requests(request: Request, call_next):
+    path = request.url.path
+    limit = _rate_limit_for(path)
+    if limit is None:
+        return await call_next(request)
+
+    now = time.monotonic()
+    is_search = path == f"{settings.API_PREFIX}/users/search"
+    ip = _client_ip(request)
+    general = _RATE_BUCKETS[f"general:{ip}"]
+    _prune_bucket(general, now)
+    search = _RATE_BUCKETS[f"search:{ip}"] if is_search else None
+    if search is not None:
+        _prune_bucket(search, now)
+
+    if len(general) >= _RATE_GENERAL_LIMIT:
+        general.extend([now, now])
+        if search is not None:
+            search.extend([now, now])
+        return _rate_limited(_retry_after(general, now))
+    if search is not None and len(search) >= _RATE_SEARCH_LIMIT:
+        general.extend([now, now])
+        search.extend([now, now])
+        return _rate_limited(_retry_after(search, now))
+
+    general.append(now)
+    if search is not None:
+        search.append(now)
+
+    response = await call_next(request)
+    if response.status_code in (401, 429):
+        general.append(now)
+        if search is not None:
+            search.append(now)
+
+    if len(_RATE_BUCKETS) > _RATE_BUCKET_SWEEP_AT:
+        for key in [k for k, bucket in _RATE_BUCKETS.items() if not bucket]:
+            _RATE_BUCKETS.pop(key, None)
+
+    return response
+
 
 from backend.app.routers import (
     auctions,
@@ -124,9 +232,7 @@ async def api_error_handler(request: Request, exc: ApiError):
 
 @app.get(f"{PREFIX}/healthz")
 async def healthz():
-    from backend.app.db import db as _db
-
-    return {"ok": True, "db": _db.name if _db is not None else None}
+    return {"ok": True}
 
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"

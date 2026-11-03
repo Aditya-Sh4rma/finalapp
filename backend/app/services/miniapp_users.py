@@ -16,6 +16,7 @@ DEFAULT_THEME = "light"
 
 async def ensure_user(tg_user) -> dict:
     """Find or create a miniapp_users record for this Telegram user."""
+    verified = bool(getattr(tg_user, "verified", False))
     doc = await miniapp_users.find_one_and_update(
         {"telegram_id": tg_user.id},
         {
@@ -37,22 +38,24 @@ async def ensure_user(tg_user) -> dict:
         return_document=True,
     )
 
-    # Sync identity fields if changed
+    # Sync identity fields only for verified Telegram users. Dev auth must
+    # never overwrite a real player's username/first name.
     updates = {}
     username = clean_username(tg_user.username, tg_user.id)
-    if username != (doc.get("username") or ""):
-        updates["username"] = username
-    if tg_user.first_name and tg_user.first_name != doc.get("first_name"):
-        updates["first_name"] = tg_user.first_name
-    if tg_user.photo_url and tg_user.photo_url != doc.get("photo_url"):
-        updates["photo_url"] = tg_user.photo_url
+    if verified:
+        if username != (doc.get("username") or ""):
+            updates["username"] = username
+        if tg_user.first_name and tg_user.first_name != doc.get("first_name"):
+            updates["first_name"] = tg_user.first_name
+        if tg_user.photo_url and tg_user.photo_url != doc.get("photo_url"):
+            updates["photo_url"] = tg_user.photo_url
     if updates:
         await miniapp_users.update_one(
             {"_id": doc["_id"]}, {"$set": updates})
         doc.update(updates)
 
-    # Grant welcome bonus exactly once (atomic)
-    if settings.WELCOME_COINS > 0 and not doc.get("welcome_granted"):
+    # Grant welcome bonus exactly once, and only to verified Telegram users.
+    if verified and settings.WELCOME_COINS > 0 and not doc.get("welcome_granted"):
         from backend.app.services.coins import credit
         result = await miniapp_users.find_one_and_update(
             {"_id": doc["_id"], "welcome_granted": {"$ne": True}},

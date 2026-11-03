@@ -125,8 +125,11 @@ See `.env.example`. Highlights: `WELCOME_COINS=5000`, `SPIN_COST=200`,
 `SELL_VALUES=150,400,1000,2500,6000,15000`, `BID_INCREMENT_PERCENT=5`,
 `AUCTION_FEE_PERCENT=0`, `TRADE_TTL_HOURS=48`.
 
-`DEV_MODE=1` allows testing outside Telegram with `?dev_id=<telegram_id>`.
-**Never enable in production.**
+`DEV_MODE=1` allows testing outside Telegram with
+`?dev_id=<telegram_id>&dev_key=<DEV_KEY>`. The query form
+(`#/?dev_id=<id>&dev_key=<key>`) works too. `DEV_KEY` is mandatory: if it is
+empty, all dev auth is rejected and only real Telegram `initData` works.
+`DEV_MODE` may stay `1` in production once a strong `DEV_KEY` is configured.
 
 ## Deploying alongside your existing bot
 

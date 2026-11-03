@@ -3,7 +3,7 @@ import { store } from './store.js?v=20261102c';
 import { navigate, startRouter, registerRoutes } from './router.js?v=20261102c';
 import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome } from './tg.js?v=20261102c';
 import { initTheme, syncFromServer } from './theme.js?v=20261102c';
-import { api } from './api.js?v=20261102c';
+import { api, devAuth } from './api.js?v=20261102c';
 import { openUserSearch } from './userDirectory.js?v=20261102c';
 
 import * as home from './pages/home.js?v=20261102c';
@@ -110,7 +110,22 @@ function renderTabbar() {
   );
 }
 
-function renderGate() {
+function devKeyUrl(devId, key) {
+  const search = new URLSearchParams(location.search);
+  const hash = location.hash || '';
+  if (search.get('dev_id') || !hash.includes('dev_id')) {
+    search.set('dev_id', devId);
+    search.set('dev_key', key);
+    return `${location.pathname}?${search.toString()}${hash}`;
+  }
+  const [routePart, queryPart] = hash.split('?');
+  const hp = new URLSearchParams(queryPart || '');
+  hp.set('dev_id', devId);
+  hp.set('dev_key', key);
+  return `${location.pathname}${location.search}#${routePart.replace(/^#/, '')}?${hp.toString()}`;
+}
+
+function renderGate(devId = '') {
   const app = document.getElementById('app');
   const open = el('a', {
     class: 'btn btn-primary gate-open',
@@ -126,8 +141,32 @@ function renderGate() {
   app.innerHTML = '';
   const hint = el('p', {
     class: 'gate-hint muted',
-    text: 'If you opened this link inside Telegram, tap “Open Mini App”.',
+    text: devId
+      ? 'Dev access needs the server DEV_KEY. Paste it above to continue.'
+      : 'If you opened this link inside Telegram, tap “Open Mini App”.',
   });
+  const keyForm = devId ? (() => {
+    const keyInput = el('input', {
+      type: 'password',
+      class: 'gate-dev-input',
+      placeholder: 'DEV_KEY',
+      autocomplete: 'current-password',
+      'aria-label': 'Dev key',
+      required: true,
+    });
+    const form = el('form', { class: 'gate-dev-form' },
+      el('label', { class: 'gate-dev-label', text: 'Dev key' }),
+      keyInput,
+      el('button', { class: 'btn btn-primary', type: 'submit' }, 'Continue'),
+    );
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const key = keyInput.value.trim();
+      if (key) location.replace(devKeyUrl(devId, key));
+    });
+    return form;
+  })() : null;
+
   app.append(
     el('div', { class: 'gate' },
       el('div', { class: 'g-logo', text: 'WR' }),
@@ -136,6 +175,7 @@ function renderGate() {
         class: 'muted gate-copy',
         text: 'Launch the Mini App from the bot to start collecting.',
       }),
+      keyForm,
       el('div', { class: 'gate-actions' }, open, retry),
       hint,
     ),
@@ -199,11 +239,16 @@ async function bootstrap() {
   ]);
 
   if (!isTelegram()) {
-    const devId = new URLSearchParams(location.search).get('dev_id');
-    if (!devId) {
-      if (looksLikeTelegram()) await waitForTelegram(1800);
-      if (!isTelegram()) {
-        renderGate();
+    const dev = devAuth();
+    if (!(dev?.id && dev?.key)) {
+      if (!dev?.id) {
+        if (looksLikeTelegram()) await waitForTelegram(1800);
+        if (!isTelegram()) {
+          renderGate();
+          return;
+        }
+      } else {
+        renderGate(dev.id);
         return;
       }
     }

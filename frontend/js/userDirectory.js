@@ -137,10 +137,17 @@ export function openUserSearch() {
   let seq = 0;
   let timer = null;
   let lastItems = [];
+  let page = 1;
+  let hasMore = false;
+  let currentQuery = '';
+  let loadingMore = false;
 
   function paintIdle() {
     seq += 1;
     lastItems = [];
+    page = 1;
+    hasMore = false;
+    currentQuery = '';
     results.innerHTML = '';
     results.append(idleState(
       input.value.trim().length === 1 ? 'Keep typing' : 'Find a player',
@@ -159,39 +166,77 @@ export function openUserSearch() {
     results.innerHTML = '';
     results.append(idleState(
       'No players found',
-      `Nothing matches “${query}”. Try another name or the exact user ID.`,
+      `Nothing matches “${query}”. Try another name or the user ID.`,
     ));
   }
 
-  function paintItems(items) {
-    lastItems = items;
-    results.innerHTML = '';
-    if (!items.length) {
+  function moreButton() {
+    return el('button', {
+      class: 'btn btn-ghost us-more',
+      type: 'button',
+      style: 'width:100%;margin-top:10px',
+      text: loadingMore ? 'Loading…' : 'Load more',
+      disabled: loadingMore ? '' : null,
+      onclick: () => { runSearch(false); },
+    });
+  }
+
+  function paintItems(items, append = false) {
+    if (!append) {
+      lastItems = [];
+      results.innerHTML = '';
+    } else {
+      const old = results.querySelector('.us-more');
+      if (old) old.remove();
+    }
+    lastItems = lastItems.concat(items);
+    if (!lastItems.length) {
       paintEmpty(input.value.trim());
       return;
     }
     const list = document.createDocumentFragment();
     items.forEach((item) => list.append(resultRow(item, () => ov.close())));
     results.append(list);
+    if (hasMore) results.append(moreButton());
   }
 
-  async function runSearch() {
+  async function runSearch(reset = true) {
     const q = input.value.trim();
     clearBtn.hidden = !q;
     if (q.length < 2) {
       paintIdle();
       return;
     }
+    if (reset) {
+      page = 1;
+      currentQuery = q;
+      hasMore = false;
+    } else if (q !== currentQuery) {
+      return;
+    }
     const mine = ++seq;
-    paintLoading();
+    loadingMore = !reset;
+    if (reset) paintLoading();
     try {
-      const res = await api.get('/users/search', { q, limit: 20 });
+      const res = await api.get('/users/search', {
+        q, limit: 20, page,
+      });
       if (mine !== seq) return;
-      paintItems(res.items || []);
+      hasMore = !!res.has_more;
+      page += 1;
+      paintItems(res.items || [], !reset);
     } catch (e) {
       if (mine !== seq) return;
+      if (!reset) {
+        hasMore = false;
+        const old = results.querySelector('.us-more');
+        if (old) old.remove();
+        return;
+      }
       results.innerHTML = '';
       results.append(idleState('Search failed', e.message || 'Please try again.'));
+    } finally {
+      if (mine === seq) loadingMore = false;
     }
   }
 

@@ -380,6 +380,9 @@ async def buy_now(tg_user, auction_id: str):
         raise ApiError(404, "AUCTION_NOT_FOUND", "Auction not found")
     if a["status"] != ACTIVE:
         raise ApiError(409, "AUCTION_CLOSED", "This auction has ended")
+    now = utcnow()
+    if a.get("ends_at") and a["ends_at"] <= now:
+        raise ApiError(409, "AUCTION_EXPIRED", "This auction has expired")
     price = a.get("buy_now_price")
     if not price:
         raise ApiError(400, "NO_BUY_NOW", "This auction has no Buy Now price")
@@ -394,7 +397,7 @@ async def buy_now(tg_user, auction_id: str):
 
     # Atomic claim: exactly one concurrent buyer wins this transition.
     claimed = await auctions.find_one_and_update(
-        {"_id": aid, "status": ACTIVE},
+        {"_id": aid, "status": ACTIVE, "ends_at": {"$gt": now}},
         {
             "$set": {
                 "status": SOLD,

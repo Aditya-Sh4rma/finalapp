@@ -8,7 +8,7 @@ from backend.app.services import coins
 from backend.app.services.characters import get_character, serialize_character
 from backend.app.services.harem import create_notification
 from backend.app.services.locks import acquire_lock, release_reference
-from backend.app.services.ownership import grant_copy, remove_copies
+from backend.app.services.ownership import grant_copy, owned_count, remove_copies
 from backend.app.services.users import display_name, find_user_by_identifier
 from backend.app.utils import ApiError, clean_username, iso, utcnow
 
@@ -19,6 +19,7 @@ COMPLETED = "completed"
 DECLINED = "declined"
 CANCELLED = "cancelled"
 EXPIRED = "expired"
+SETTLEMENT_FAILED = "settlement_failed"
 
 
 async def next_trade_id() -> int:
@@ -218,11 +219,38 @@ async def respond_trade(tg_user, trade_id: int, action: str) -> dict:
                                       notify_type="trade_declined")
         else:
             await _execute_accept(claimed, tg_user)
-    except Exception:
+    except Exception as exc:
         logger.exception("Trade %s %s failed", trade_id, action)
-        await trades.update_one({"_id": claimed["_id"]},
-                                {"$set": {"status": PENDING}})
-        raise
+        fresh = await trades.find_one({"_id": claimed["_id"]})
+        journal = (fresh or {}).get("settlement_journal") or {}
+        completed = journal.get("completed") or []
+        compensated = await _compensate_moves(completed, trade_id)
+        now = utcnow()
+        if compensated:
+            await trades.update_one(
+                {"_id": claimed["_id"]},
+                {"$set": {
+                    "status": PENDING,
+                    "settlement_error": str(exc)[:300],
+                    "settlement_journal.completed": [],
+                    "settlement_journal.rolled_back_at": now,
+                    "updated_at": now,
+                }},
+            )
+        else:
+            logger.error("Trade %s settlement needs manual repair", trade_id)
+            await trades.update_one(
+                {"_id": claimed["_id"]},
+                {"$set": {
+                    "status": SETTLEMENT_FAILED,
+                    "settlement_error": str(exc)[:300],
+                    "updated_at": now,
+                }},
+            )
+        if isinstance(exc, ApiError):
+            raise
+        raise ApiError(500, "TRADE_SETTLEMENT_FAILED",
+                       "Trade settlement failed; please try again")
 
     fresh = await trades.find_one({"_id": claimed["_id"]})
     return (await attach_details([fresh]))[0]
@@ -252,16 +280,140 @@ async def _release_and_settle(doc: dict, final_status: str,
         )
 
 
+def _settlement_plan(claimed: dict) -> list[dict]:
+    tid = claimed["trade_id"]
+    initiator_id = claimed["initiator_id"]
+    partner_id = claimed["partner_id"]
+    moves = []
+
+    for item in claimed.get("offered") or []:
+        cid = item["character_id"]
+        moves.append({
+            "key": f"{tid}:offered:{cid}",
+            "kind": "character",
+            "side": "offered",
+            "from": initiator_id,
+            "to": partner_id,
+            "character_id": cid,
+            "quantity": int(item["quantity"]),
+        })
+    for item in claimed.get("requested") or []:
+        cid = item["character_id"]
+        moves.append({
+            "key": f"{tid}:requested:{cid}",
+            "kind": "character",
+            "side": "requested",
+            "from": partner_id,
+            "to": initiator_id,
+            "character_id": cid,
+            "quantity": int(item["quantity"]),
+        })
+
+    requested_coins = int(claimed.get("requested_coins") or 0)
+    if requested_coins > 0:
+        moves.append({
+            "key": f"{tid}:coins:requested",
+            "kind": "coins",
+            "from": partner_id,
+            "to": initiator_id,
+            "amount": requested_coins,
+            "escrow": False,
+        })
+    offered_coins = int(claimed.get("offered_coins") or 0)
+    if offered_coins > 0:
+        moves.append({
+            "key": f"{tid}:coins:offered",
+            "kind": "coins",
+            "from": None,
+            "to": partner_id,
+            "amount": offered_coins,
+            "escrow": True,
+        })
+    return moves
+
+
+async def _apply_move(move: dict, trade_id: int) -> None:
+    source = f"trade:{trade_id}"
+    if move["kind"] == "character":
+        cid = move["character_id"]
+        qty = int(move["quantity"])
+        ok = await remove_copies(move["from"], cid, qty)
+        if not ok:
+            raise ApiError(409, "TRANSFER_FAILED",
+                           f"Character #{cid} is no longer available")
+        for _ in range(qty):
+            await grant_copy(move["to"], cid)
+        return
+
+    amount = int(move.get("amount") or 0)
+    if amount <= 0:
+        return
+    if move.get("escrow"):
+        await coins.credit(move["to"], amount, "purchase", source=source)
+    else:
+        await coins.debit(move["from"], amount, "trade_payment_out",
+                          source=source)
+        await coins.credit(move["to"], amount, "trade_payment_in",
+                           source=source)
+
+
+async def _compensate_moves(moves: list[dict], trade_id: int) -> bool:
+    """Undo completed settlement moves in reverse order.
+
+    Returns True only when every move was fully compensated. A partial
+    compensation is unsafe to retry, so the trade must be marked
+    SETTLEMENT_FAILED for manual repair.
+    """
+    source = f"trade:{trade_id}:rollback"
+    for move in reversed(moves):
+        try:
+            if move.get("kind") == "character":
+                cid = move["character_id"]
+                qty = int(move.get("quantity") or 0)
+                if qty <= 0:
+                    continue
+                ok = await remove_copies(move["to"], cid, qty)
+                if not ok:
+                    logger.error("Trade %s rollback could not remove %s from %s",
+                                 trade_id, cid, move.get("to"))
+                    return False
+                for _ in range(qty):
+                    await grant_copy(move["from"], cid)
+                continue
+
+            amount = int(move.get("amount") or 0)
+            if amount <= 0:
+                continue
+            if move.get("escrow"):
+                await coins.debit(move["to"], amount, "trade_refund",
+                                  source=source)
+            else:
+                await coins.debit(move["to"], amount, "trade_payment_out",
+                                  source=source)
+                await coins.credit(move["from"], amount, "trade_payment_in",
+                                   source=source)
+        except Exception:
+            logger.exception("Trade %s rollback failed for %s",
+                             trade_id, move.get("key"))
+            return False
+    return True
+
+
 async def _execute_accept(claimed: dict, partner_tg):
     initiator_id = claimed["initiator_id"]
     partner_id = claimed["partner_id"]
 
-    # Verify partner still owns/has what they are giving.
+    # Validate BOTH sides up front, inside the claimed state, before writing.
     from backend.app.services.locks import available_qty
 
+    for item in claimed.get("offered") or []:
+        owned = await owned_count(initiator_id, item["character_id"])
+        if owned < int(item["quantity"]):
+            raise ApiError(409, "NO_LONGER_OWNED",
+                           "Initiator no longer has an offered character")
     for item in claimed.get("requested") or []:
         avail = await available_qty(partner_id, item["character_id"])
-        if avail < item["quantity"]:
+        if avail < int(item["quantity"]):
             raise ApiError(409, "NO_LONGER_OWNED",
                            "Recipient no longer has an offered character available")
     if claimed.get("requested_coins", 0) > 0:
@@ -270,41 +422,52 @@ async def _execute_accept(claimed: dict, partner_tg):
             raise ApiError(402, "INSUFFICIENT_COINS",
                            "Recipient does not have enough coins to complete this trade")
 
-    # Transfer characters: initiator loses 'offered', gains 'requested'.
-    for item in claimed.get("offered") or []:
-        ok = await remove_copies(initiator_id, item["character_id"], item["quantity"])
-        if not ok:
-            raise ApiError(409, "TRANSFER_FAILED", "Initiator copies missing")
-        await grant_copy(partner_id, item["character_id"])
-    for item in claimed.get("requested") or []:
-        ok = await remove_copies(partner_id, item["character_id"], item["quantity"])
-        if not ok:
-            raise ApiError(409, "TRANSFER_FAILED", "Recipient copies missing")
-        await grant_copy(initiator_id, item["character_id"])
-
-    # Coin flows: escrowed offered_coins go to partner; partner pays requested_coins.
-    oc = claimed.get("offered_coins", 0)
-    rc = claimed.get("requested_coins", 0)
-    if rc > 0:
-        await coins.debit(partner_id, rc, "trade_payment_out",
-                          source=f"trade:{claimed['trade_id']}")
-        await coins.credit(initiator_id, rc, "sale",
-                           source=f"trade:{claimed['trade_id']}")
-    if oc > 0:
-        await coins.credit(partner_id, oc, "purchase",
-                           source=f"trade:{claimed['trade_id']}")
-
-    await release_reference(claimed["lock_reference"])
+    plan = _settlement_plan(claimed)
     await trades.update_one(
         {"_id": claimed["_id"]},
-        {"$set": {"status": COMPLETED, "completed_at": utcnow(),
-                  "updated_at": utcnow()}},
+        {"$set": {
+            "settlement_journal": {
+                "trade_id": claimed["trade_id"],
+                "plan": plan,
+                "completed": [],
+                "started_at": utcnow(),
+            },
+            "settlement_error": None,
+        }},
     )
-    await create_notification(
-        initiator_id, "trade_accepted", "Trade accepted! 🎉",
-        f"{claimed['partner_name']} accepted trade #{claimed['trade_id']}.",
-        {"trade_id": claimed["trade_id"]},
+
+    for move in plan:
+        await _apply_move(move, claimed["trade_id"])
+        await trades.update_one(
+            {"_id": claimed["_id"]},
+            {"$push": {"settlement_journal.completed": move}},
+        )
+
+    await trades.update_one(
+        {"_id": claimed["_id"]},
+        {"$set": {
+            "status": COMPLETED,
+            "completed_at": utcnow(),
+            "updated_at": utcnow(),
+            "settlement_journal.completed_at": utcnow(),
+        }},
     )
+
+    try:
+        await release_reference(claimed["lock_reference"])
+    except Exception:
+        logger.exception("Trade %s completed but lock release failed",
+                         claimed["trade_id"])
+
+    try:
+        await create_notification(
+            initiator_id, "trade_accepted", "Trade accepted! 🎉",
+            f"{claimed['partner_name']} accepted trade #{claimed['trade_id']}.",
+            {"trade_id": claimed["trade_id"]},
+        )
+    except Exception:
+        logger.exception("Trade %s completed but notification failed",
+                         claimed["trade_id"])
 
 
 async def list_trades(user_id: int, box: str = "incoming", page: int = 1, limit: int = 20):

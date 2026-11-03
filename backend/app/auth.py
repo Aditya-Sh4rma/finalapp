@@ -1,23 +1,30 @@
 import json
 import hmac
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from urllib.parse import parse_qsl
 
 from fastapi import Header, HTTPException, Request
+from pymongo.errors import DuplicateKeyError
 
 from backend.app.config import settings
+from backend.app.db import initdata_seen
+from backend.app.utils import utcnow
+
+DEV_AUTH_ERROR = "Dev auth requires ?dev_id= and ?dev_key="
 
 
 class TgUser:
-    __slots__ = ("id", "first_name", "last_name", "username", "photo_url")
+    __slots__ = ("id", "first_name", "last_name", "username", "photo_url",
+                 "verified")
 
-    def __init__(self, data: dict):
+    def __init__(self, data: dict, verified: bool = False):
         self.id = int(data["id"])
         self.first_name = data.get("first_name") or ""
         self.last_name = data.get("last_name") or ""
         self.username = data.get("username") or ""
         self.photo_url = data.get("photo_url") or ""
+        self.verified = bool(verified)
 
     def to_dict(self) -> dict:
         return {
@@ -29,7 +36,42 @@ class TgUser:
         }
 
 
-def validate_init_data(init_data: str) -> TgUser:
+async def _remember_initdata(init_data: str, user_id: int,
+                             auth_date: int) -> None:
+    """Record the initData hash so it can never be replayed as another user.
+
+    The same hash is intentionally reusable for the same Telegram user while
+    its auth_date is still inside AUTH_MAX_AGE_SECONDS: the Mini App sends the
+    same initData string on every API call.
+    """
+    pairs = dict(parse_qsl(init_data, keep_blank_values=True))
+    received_hash = pairs.get("hash")
+    if not received_hash:
+        return
+
+    now = utcnow()
+    expires_at = now + timedelta(seconds=settings.AUTH_MAX_AGE_SECONDS)
+    try:
+        seen = await initdata_seen.find_one_and_update(
+            {"hash": received_hash},
+            {"$setOnInsert": {
+                "hash": received_hash,
+                "user_id": user_id,
+                "auth_date": auth_date,
+                "created_at": now,
+                "expires_at": expires_at,
+            }},
+            upsert=True,
+            return_document=True,
+        )
+    except DuplicateKeyError:
+        seen = await initdata_seen.find_one({"hash": received_hash})
+
+    if seen and int(seen.get("user_id") or 0) != user_id:
+        raise HTTPException(status_code=401, detail="Invalid initData")
+
+
+async def validate_init_data(init_data: str) -> TgUser:
     """Validate Telegram Mini App initData per official spec.
 
     secret_key = HMAC_SHA256(key=b"WebAppData", msg=bot_token)
@@ -37,6 +79,9 @@ def validate_init_data(init_data: str) -> TgUser:
     """
     if not init_data:
         raise HTTPException(status_code=401, detail="Missing initData")
+    if not settings.BOT_TOKEN:
+        raise HTTPException(status_code=401,
+                            detail="initData validation is not configured")
 
     pairs = dict(parse_qsl(init_data, keep_blank_values=True))
     received_hash = pairs.pop("hash", None)
@@ -50,9 +95,15 @@ def validate_init_data(init_data: str) -> TgUser:
     if not hmac.compare_digest(calculated, received_hash):
         raise HTTPException(status_code=401, detail="Invalid initData signature")
 
-    auth_date = int(pairs.get("auth_date", "0"))
+    try:
+        auth_date = int(pairs.get("auth_date") or "0")
+    except (TypeError, ValueError):
+        auth_date = 0
+    if auth_date <= 0:
+        raise HTTPException(status_code=401, detail="initData missing auth_date")
+
     now_ts = int(datetime.now(timezone.utc).timestamp())
-    if auth_date and now_ts - auth_date > settings.AUTH_MAX_AGE_SECONDS:
+    if now_ts - auth_date > settings.AUTH_MAX_AGE_SECONDS:
         raise HTTPException(status_code=401, detail="initData expired")
 
     try:
@@ -63,36 +114,46 @@ def validate_init_data(init_data: str) -> TgUser:
     if not user_raw.get("id"):
         raise HTTPException(status_code=401, detail="Missing initData user")
 
-    return TgUser(user_raw)
+    tg_user = TgUser(user_raw, verified=True)
+    await _remember_initdata(init_data, tg_user.id, auth_date)
+    return tg_user
 
 
-def _dev_user(request: Request) -> TgUser:
-    dev_id = request.query_params.get("dev_id") or request.headers.get("X-Dev-Id")
-    if not dev_id or not dev_id.lstrip("-").isdigit():
+def dev_auth_from_values(dev_id: str | None, dev_key: str | None) -> TgUser:
+    if not settings.DEV_KEY:
         raise HTTPException(
             status_code=401,
-            detail="DEV_MODE requires ?dev_id=<telegram_id> (or X-Dev-Id header)",
+            detail="Dev auth requires DEV_KEY on the server",
         )
+    if not dev_id or not dev_id.lstrip("-").isdigit() or not dev_key:
+        raise HTTPException(status_code=401, detail=DEV_AUTH_ERROR)
+    if not hmac.compare_digest(str(dev_key), settings.DEV_KEY):
+        raise HTTPException(status_code=401, detail=DEV_AUTH_ERROR)
+
     return TgUser({
         "id": int(dev_id),
         "first_name": f"DevUser{dev_id}",
         "username": f"dev_{dev_id}",
-    })
+    }, verified=False)
+
+
+def _dev_user(request: Request) -> TgUser:
+    dev_id = request.query_params.get("dev_id") or request.headers.get("X-Dev-Id")
+    dev_key = request.query_params.get("dev_key") or request.headers.get("X-Dev-Key")
+    return dev_auth_from_values(dev_id, dev_key)
 
 
 async def get_current_user(
     request: Request,
     authorization: str = Header(default=""),
 ) -> TgUser:
-    if settings.DEV_MODE:
-        auth = authorization.strip()
-        if not (auth.startswith("tma ") and len(auth) > 4):
-            return _dev_user(request)
-
     auth = authorization.strip()
+    if settings.DEV_MODE and not (auth.startswith("tma ") and len(auth) > 4):
+        return _dev_user(request)
+
     if not auth.startswith("tma "):
         raise HTTPException(
             status_code=401,
             detail="Expected Authorization: tma <initData>",
         )
-    return validate_init_data(auth[4:].strip())
+    return await validate_init_data(auth[4:].strip())

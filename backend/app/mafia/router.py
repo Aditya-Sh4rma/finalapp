@@ -4,7 +4,9 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
-from backend.app.auth import TgUser, get_current_user, validate_init_data
+from backend.app.auth import (
+    TgUser, get_current_user, validate_init_data, dev_auth_from_values,
+)
 from backend.app.config import settings
 from backend.app.mafia import engine, rooms
 from backend.app.utils import ApiError
@@ -13,15 +15,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/mafia", tags=["mafia"])
 
 
-def ws_auth(ws: WebSocket) -> TgUser:
+async def ws_auth(ws: WebSocket) -> TgUser:
     token = ws.query_params.get("token") or ""
     if token:
-        return validate_init_data(token)
+        return await validate_init_data(token)
     if settings.DEV_MODE:
-        dev = ws.query_params.get("dev_id") or ""
-        if dev.lstrip("-").isdigit():
-            return TgUser({"id": int(dev), "first_name": f"DevUser{dev}",
-                           "username": f"dev_{dev}"})
+        return dev_auth_from_values(
+            ws.query_params.get("dev_id"), ws.query_params.get("dev_key"))
     raise ApiError(401, "UNAUTHORIZED", "Missing WebSocket credentials")
 
 
@@ -152,7 +152,7 @@ async def send_chat(rid: str, body: ChatBody,
 async def mafia_ws(ws: WebSocket):
     await ws.accept()
     try:
-        user = ws_auth(ws)
+        user = await ws_auth(ws)
         room, q = await rooms.register_ws(ws.query_params.get("room", ""), user.id)
     except (ApiError, HTTPException) as e:
         detail = getattr(e, "detail", "Unauthorized")

@@ -15,11 +15,22 @@ def max_score_for(height: int) -> int:
     return total
 
 
-def validate_result(height: int, score: int) -> bool:
+def validate_result(height: int, score: int, elapsed_seconds: float):
+    """Return (ok, reason) for a submitted Brick Stacker result."""
     if height < 0 or height > settings.BRICK_STACKER_MAX_HEIGHT:
-        return False
+        return False, "height out of range"
+    if elapsed_seconds is None or elapsed_seconds < 0:
+        return False, "session has no valid start time"
+
+    min_seconds = settings.BRICK_STACKER_MIN_BRICK_SECONDS
+    max_height = int(elapsed_seconds / min_seconds) + 2
+    if height > max_height:
+        return False, "height is implausible for the elapsed time"
+
     if score < height:
-        return False
-    if score > max_score_for(height) + 200:
-        return False
-    return True
+        return False, "score is below the reported height"
+
+    tolerance = max(10, height)
+    if score > max_score_for(height) + tolerance:
+        return False, "score is too high for the reported height"
+    return True, ""

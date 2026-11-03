@@ -7,7 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException, WebSocket
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from backend.app.auth import TgUser, get_current_user, validate_init_data
+from backend.app.auth import (
+    TgUser, get_current_user, validate_init_data, dev_auth_from_values,
+)
 from backend.app.config import settings
 from backend.app.music import rooms
 from backend.app.utils import ApiError, clean_username
@@ -18,15 +20,13 @@ router = APIRouter(prefix="/music", tags=["music"])
 PONG_TIMEOUT = 90.0
 
 
-def ws_auth(ws: WebSocket) -> TgUser:
+async def ws_auth(ws: WebSocket) -> TgUser:
     token = ws.query_params.get("token") or ""
     if token:
-        return validate_init_data(token)
+        return await validate_init_data(token)
     if settings.DEV_MODE:
-        dev = ws.query_params.get("dev_id") or ""
-        if dev.lstrip("-").isdigit():
-            return TgUser({"id": int(dev), "first_name": f"DevUser{dev}",
-                           "username": f"dev_{dev}"})
+        return dev_auth_from_values(
+            ws.query_params.get("dev_id"), ws.query_params.get("dev_key"))
     raise ApiError(401, "UNAUTHORIZED", "Missing WebSocket credentials")
 
 
@@ -114,13 +114,13 @@ class ChatBody(BaseModel):
 
 
 @router.post("/rooms/{rid}/leave-beacon")
-async def leave_beacon(rid: str, token: str = "", dev_id: str = "", soft: str = ""):
+async def leave_beacon(rid: str, token: str = "", dev_id: str = "",
+                       dev_key: str = "", soft: str = ""):
     try:
         if token:
-            user = validate_init_data(token)
-        elif settings.DEV_MODE and dev_id.lstrip("-").isdigit():
-            user = TgUser({"id": int(dev_id), "first_name": f"DevUser{dev_id}",
-                           "username": f"dev_{dev_id}"})
+            user = await validate_init_data(token)
+        elif settings.DEV_MODE:
+            user = dev_auth_from_values(dev_id, dev_key)
         else:
             return {"ok": False}
     except Exception:
@@ -174,7 +174,7 @@ async def send_command(rid: str, body: CommandBody,
 async def music_ws(ws: WebSocket):
     await ws.accept()
     try:
-        user = ws_auth(ws)
+        user = await ws_auth(ws)
         room, q = await rooms.register_ws(
             ws.query_params.get("room", ""), user.id)
     except (ApiError, HTTPException) as e:

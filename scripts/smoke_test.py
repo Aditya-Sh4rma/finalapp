@@ -11,24 +11,49 @@ import asyncio
 import json
 import os
 import time
+from pathlib import Path
 
 import httpx
+from dotenv import dotenv_values
+from pymongo import MongoClient
 
 import sys as _sys, os as _os
 _sys.path.insert(0, _os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from backend.app.config import settings  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[1]
+_ENV = dotenv_values(ROOT / ".env")
+
+
+def _cfg(name: str, default: str = "") -> str:
+    return os.environ.get(name) or _ENV.get(name) or default
+
+
 BASE = os.environ.get("SMOKE_BASE", "http://127.0.0.1:8000/api/v1")
+DEV_KEY = _cfg("DEV_KEY")
+assert DEV_KEY, "DEV_KEY is required for dev auth (set it in .env or the env)"
 
 # SAFETY: this suite mutates data — it must only ever run against the
 # isolated test DB. Refuse to run if misconfigured toward production.
 _TEST_DB = os.environ.get("TEST_DB", "")
+_TEST_MINIAPP_DB = os.environ.get("TEST_MINIAPP_DB", "")
 _PROD_DB = os.environ.get("PROD_DB_NAME", "Character_catcher")
+_PROD_MINIAPP_DB = os.environ.get("PROD_MINIAPP_DB", "waifu_miniapp")
 assert _TEST_DB, "TEST_DB env var is required"
+assert _TEST_MINIAPP_DB, "TEST_MINIAPP_DB env var is required"
 assert _TEST_DB != _PROD_DB, (
     f"SAFETY ABORT: TEST_DB ({_TEST_DB!r}) equals the live database name. "
     "Refusing to run."
 )
+assert _TEST_MINIAPP_DB != _PROD_MINIAPP_DB, (
+    f"SAFETY ABORT: TEST_MINIAPP_DB ({_TEST_MINIAPP_DB!r}) equals the live "
+    "Mini-App database name. Refusing to run."
+)
+BOT_MONGO_URL = _cfg("MONGO_URL")
+MINIAPP_MONGO_URL = _cfg("MINIAPP_MONGO_URL") or BOT_MONGO_URL
+assert BOT_MONGO_URL, "MONGO_URL is required"
+assert MINIAPP_MONGO_URL, "MINIAPP_MONGO_URL/MONGO_URL is required"
+MONGO_URL = MINIAPP_MONGO_URL  # auction/trade state lives in the Mini-App DB
 
 # Unique per-run IDs so repeated runs never collide with stale state.
 _BASE_ID = int(time.time()) % 100000000  # 8-digit stable per second
@@ -38,6 +63,7 @@ U3_ID = str(_BASE_ID + 3)
 U4_ID = str(_BASE_ID + 4)
 
 passed = failed = 0
+_CLIENT_IPS: dict[str, str] = {}
 
 
 def check(name, cond, extra=""):
@@ -51,14 +77,59 @@ def check(name, cond, extra=""):
 
 
 def client(user_id):
-    return httpx.Client(base_url=BASE, headers={"X-Dev-Id": user_id}, timeout=30)
+    # Each synthetic player gets its own rate-limit bucket while the suite
+    # exercises functional flows (the limiter itself is verified separately).
+    ip = _CLIENT_IPS.get(user_id)
+    if not ip:
+        ip = f"198.51.100.{len(_CLIENT_IPS) + 10}"
+        _CLIENT_IPS[user_id] = ip
+    return httpx.Client(base_url=BASE, headers={
+        "X-Dev-Id": user_id,
+        "X-Dev-Key": DEV_KEY,
+        "X-Forwarded-For": ip,
+    }, timeout=30)
+
+
+def seed_test_coins(*user_ids, coins: int = 100000):
+    mini = MongoClient(MONGO_URL)[_TEST_MINIAPP_DB]
+    try:
+        for uid in user_ids:
+            mini.miniapp_users.update_one(
+                {"telegram_id": int(uid)},
+                {"$set": {"coins": coins, "welcome_granted": True}},
+                upsert=True,
+            )
+    finally:
+        mini.client.close()
+
+
+def seed_test_bot_users(*user_ids, coins: int = 100000):
+    """Give the bot-side user rows a leaderboard score for UI checks."""
+    bot = MongoClient(BOT_MONGO_URL)[_TEST_DB]
+    try:
+        for uid in user_ids:
+            bot.user_collection_lmaoooo.update_one(
+                {"id": int(uid)},
+                {
+                    "$set": {"coins": coins},
+                    "$setOnInsert": {
+                        "id": int(uid),
+                        "username": f"dev_{uid}",
+                        "first_name": f"DevUser{uid}",
+                        "character_count": 0,
+                    },
+                },
+                upsert=True,
+            )
+    finally:
+        bot.client.close()
 
 
 async def wait_auction_finalized(a):
     from motor.motor_asyncio import AsyncIOMotorClient
 
-    c = AsyncIOMotorClient(os.environ["MONGO_URL"])
-    db = c[os.environ["TEST_DB"]]
+    c = AsyncIOMotorClient(MONGO_URL)
+    db = c[_TEST_MINIAPP_DB]
     for _ in range(40):  # up to ~20s (scheduler ticks every 2s in test)
         doc = await db["auctions"].find_one({"_id": a})
         if doc and doc["status"] != "settling" and (
@@ -76,21 +147,51 @@ def main():
 
     print("\n== health ==")
     r = u1.get("/healthz")
-    check("healthz", r.status_code == 200)
-    expected_db = os.environ["TEST_DB"]
-    check(
-        f"server uses isolated DB '{expected_db}'",
-        r.json().get("db") == expected_db,
-        f"got {r.json().get('db')} — refusing to test against wrong DB!",
-    )
-    assert r.json().get("db") == expected_db, "SAFETY ABORT: server not on TEST_DB"
+    check("healthz", r.status_code == 200 and r.json() == {"ok": True},
+          r.text[:120])
+    check("healthz does not disclose the database", "db" not in r.json())
+
+    # The API no longer exposes the DB name, so prove the server really uses
+    # the isolated Mini-App DB before mutating anything.
+    canary_id = _BASE_ID + 90
+    canary_name = f"smoke_canary_{_BASE_ID}"
+    mini = MongoClient(MONGO_URL)[_TEST_MINIAPP_DB]
+    try:
+        mini.miniapp_users.replace_one(
+            {"telegram_id": canary_id},
+            {"telegram_id": canary_id, "username": "canary",
+             "display_name": canary_name, "first_name": "Smoke Canary",
+             "coins": 0, "welcome_granted": True},
+            upsert=True,
+        )
+        canary = client(str(canary_id)).get("/me")
+        check(
+            f"server uses isolated Mini-App DB '{_TEST_MINIAPP_DB}'",
+            canary.status_code == 200
+            and canary.json().get("display_name") == canary_name,
+            f"got {canary.text[:120]} — refusing to test against wrong DB!",
+        )
+        assert canary.json().get("display_name") == canary_name, \
+            "SAFETY ABORT: server not on TEST_MINIAPP_DB"
+    finally:
+        mini.miniapp_users.delete_many({"telegram_id": canary_id})
+        mini.client.close()
 
     print("\n== me & welcome coins ==")
     r = u1.get("/me")
     check("GET /me", r.status_code == 200)
-    coins1_start = r.json()["coins"]
-    check("welcome coins granted", coins1_start >= 5000, str(coins1_start))
+    check("dev auth does not grant welcome coins", r.json()["coins"] == 0,
+          str(r.json().get("coins")))
     check("profile fields", "character_count" in r.json() and "collection_value" in r.json())
+
+    # Dev identities are intentionally unverified, so seed play money for the
+    # functional flows that used to rely on the welcome grant.
+    for uid in (U1, U2, U3_ID, U4_ID):
+        client(uid).get("/me")
+    seed_test_coins(U1, U2, U3_ID, U4_ID)
+    seed_test_bot_users(U1, U2, U3_ID, U4_ID)
+    coins1_start = u1.get("/me").json()["coins"]
+    check("test balances seeded", coins1_start == 100000, str(coins1_start))
 
     r2 = u2.get("/me")
     check("second user created", r2.status_code == 200)
@@ -117,15 +218,27 @@ def main():
     r = u1.post("/spin")
     check("spin succeeds", r.status_code == 200, r.text)
     sp = r.json()
-    check("coins deducted", sp["balance_after"] == bal_before - sp["cost"])
-    check("granted to harem",
-          any(c["id"] == sp["character"]["id"]
-              for c in u1.get("/harem").json()["items"]))
+    check("coins deducted",
+          sp["balance_after"] == bal_before - sp["cost"]
+          + int(sp.get("coins") or 0),
+          json.dumps(sp)[:160])
+    if sp.get("kind") == "character":
+        check("granted to harem",
+              any(c["id"] == sp["character"]["id"]
+                  for c in u1.get("/harem").json()["items"]))
+    else:
+        check("coin outcome credited", int(sp.get("coins") or 0) > 0,
+              json.dumps(sp)[:120])
     spins = u1.get("/me").json().get("spin_count", 0)
     check("spin_count tracked", spins >= 1)
 
     print("\n== harem & sell ==")
     harem = u1.get("/harem").json()["items"]
+    for _ in range(10):
+        if any(c["owned"] >= 1 for c in harem):
+            break
+        u1.post("/spin")
+        harem = u1.get("/harem").json()["items"]
     target = next((c for c in harem if c["owned"] >= 1), None)
     check("harem has entries", bool(target))
     tid = target["id"]
@@ -147,10 +260,15 @@ def main():
     check("favorite off", r.json()["favorited"] is False)
 
     print("\n== auction: create + locks ==")
-    # Ensure at least two owned chars: one was sold above.
-    u1.post("/spin")
-    harem = u1.get("/harem").json()["items"]
-    ac = next((c for c in harem if c["available"] > 0), None)
+    # Ensure an owned, unlocked copy remains after the sale above.
+    ac = None
+    for _ in range(15):
+        harem = u1.get("/harem").json()["items"]
+        ac = next((c for c in harem if c["available"] > 0), None)
+        if ac:
+            break
+        u1.post("/spin")
+    assert ac, "could not roll an available character for auction checks"
     acid = ac["id"]
 
     r = u1.post("/auctions", json={
@@ -216,7 +334,11 @@ def main():
         async def one(c):
             return await c.post(f"/auctions/{aid}/buy-now")
 
-        async with hx.AsyncClient(base_url=BASE, headers={"X-Dev-Id": U4_ID}, timeout=30) as c4:
+        async with hx.AsyncClient(base_url=BASE, headers={
+            "X-Dev-Id": U4_ID,
+            "X-Dev-Key": DEV_KEY,
+            "X-Forwarded-For": _CLIENT_IPS.get(U4_ID, "198.51.100.99"),
+        }, timeout=30) as c4:
             r_me = await c4.get("/me")
             bal4 = r_me.json()["coins"]
             rs = await aio.gather(one(c4), one(c4))
@@ -264,8 +386,8 @@ def main():
         from motor.motor_asyncio import AsyncIOMotorClient
         from datetime import datetime, timezone
 
-        c = AsyncIOMotorClient(os.environ["MONGO_URL"])
-        db = c[os.environ["TEST_DB"]]
+        c = AsyncIOMotorClient(MONGO_URL)
+        db = c[_TEST_MINIAPP_DB]
         await db["auctions"].update_one(
             {"_id": __import__("bson").ObjectId(aid2)},
             {"$set": {
@@ -309,7 +431,7 @@ def main():
 
     bal1_pre = u1.get("/me").json()["coins"]
     r = u1.post("/trades", json={
-        "partner_username": f"dev_{U2}",
+        "partner_id": int(U2),
         "offered": [{"character_id": tcid, "quantity": 1}],
         "requested": [],
         "offered_coins": 300,
@@ -466,10 +588,13 @@ def main():
     r = g1.post("/chat/global", json={"text": long})
     check("over-length rejected", r.status_code == 400 and "MESSAGE_TOO_LONG" in r.text)
 
+    # The flood cooldown is stamped even for rejected text; wait it out so
+    # the next assertion tests empty-message validation, not rate limiting.
+    import time as _t
+    _t.sleep(1.1)
     r = g1.post("/chat/global", json={"text": ""})
     check("empty rejected", r.status_code == 400)
 
-    import time as _t
     _t.sleep(1.1)
     r = g1.post("/chat/global", json={"text": "second msg after cooldown"})
     check("send works after cooldown", r.status_code == 200)
@@ -501,8 +626,8 @@ def main():
 
     async def _expire():
         from motor.motor_asyncio import AsyncIOMotorClient
-        cc = AsyncIOMotorClient(os.environ["MONGO_URL"], tz_aware=True)
-        await cc[os.environ["TEST_DB"]]["trades"].update_one(
+        cc = AsyncIOMotorClient(MONGO_URL, tz_aware=True)
+        await cc[_TEST_MINIAPP_DB]["trades"].update_one(
             {"trade_id": tr_e["id"]},
             {"$set": {"expires_at": __import__("datetime").datetime
                                   .now(__import__("datetime").timezone.utc)
@@ -530,7 +655,9 @@ def main():
 
     print("\n== avatars (real Telegram profile photo proxy) ==")
     me_u1 = g1.get("/me").json()
-    tok = me_u1.get("avatar_token")
+    from urllib.parse import parse_qs, urlparse
+    avatar_url = me_u1.get("avatar_url") or me_u1.get("photo_url") or ""
+    tok = (parse_qs(urlparse(avatar_url).query).get("t") or [None])[0]
     check("avatar token issued on /me", bool(tok))
 
     r = g1.get(f"/users/{U1}/avatar", params={"t": tok})
@@ -556,17 +683,26 @@ def main():
     check("richest board", r.status_code == 200 and r.json()["entries"],
           r.text[:200])
     r = u1.get("/leaderboard", params={"category": "value"})
-    check("value board", r.status_code == 200)
+    check("unknown board rejected", r.status_code == 400)
     r = u1.get("/leaderboard", params={"category": "spins"})
-    check("spins board", r.status_code == 200)
+    check("unknown board rejected again", r.status_code == 400)
     r = u1.get("/leaderboard", params={"category": "characters"})
     check("collectors board", r.status_code == 200)
+    r = u1.get("/leaderboard", params={"category": "coins", "limit": 2, "page": 1})
+    page1 = r.json()
+    check("leaderboard pagination shape",
+          r.status_code == 200 and page1.get("page") == 1
+          and "has_more" in page1 and "total" in page1,
+          r.text[:160])
+    r = u1.get("/users/search", params={"q": "e", "limit": 5, "page": 1})
+    check("user search requires 2 chars", r.status_code == 422)
 
     print("\n== transactions ==")
     r = u1.get("/me/transactions")
     check("tx history", r.status_code == 200 and len(r.json()["items"]) > 5)
     types_seen = {t["transaction_type"] for t in r.json()["items"]}
-    check("ledger records sales & spins", "sell" in types_seen and "spin" in types_seen,
+    check("ledger records sales & spins",
+          bool(types_seen & {"sell", "sale"}) and "spin" in types_seen,
           str(types_seen))
 
     print("\n== auth guard ==")

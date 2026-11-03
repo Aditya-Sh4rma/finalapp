@@ -55,6 +55,7 @@ reps = LazyCollection("reps", miniapp=True)
 brickstacker_sessions = LazyCollection("brickstacker_sessions", miniapp=True)
 brickstacker_scores = LazyCollection("brickstacker_scores", miniapp=True)
 mines_sessions = LazyCollection("mines_sessions", miniapp=True)
+initdata_seen = LazyCollection("initdata_seen", miniapp=True)
 
 
 async def connect():
@@ -148,6 +149,10 @@ async def ensure_indexes():
     await brickstacker_sessions.create_index([("token", 1)])
     await brickstacker_sessions.create_index([("created_at", 1)], expireAfterSeconds=600)
     await brickstacker_scores.create_index([("user_id", 1)], unique=True)
+
+    await initdata_seen.create_index([("hash", 1)], unique=True)
+    await initdata_seen.create_index(
+        [("expires_at", 1)], expireAfterSeconds=0, name="initdata_ttl")
 
     await mines_sessions.create_index([("token", 1)])
     await mines_sessions.create_index([("user_id", 1), ("status", 1), ("created_at", -1)])

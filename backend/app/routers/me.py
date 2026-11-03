@@ -166,8 +166,17 @@ async def toggle_favorite(character_id: int, tg: TgUser = Depends(get_current_us
 async def user_search(
     q: str = Query(..., min_length=2),
     limit: int = Query(10, ge=1, le=30),
+    page: int = Query(1, ge=1),
     tg: TgUser = Depends(get_current_user),
 ):
     from backend.app.services.users import search_all_users
-    rows = await search_all_users(q, limit=limit + 1)
-    return {"items": [r for r in rows if r["id"] != tg.id][:limit]}
+    offset = (page - 1) * limit
+    rows, total = await search_all_users(
+        q, limit=limit, offset=offset, exclude_id=tg.id)
+    return {
+        "items": rows,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "has_more": offset + len(rows) < total,
+    }

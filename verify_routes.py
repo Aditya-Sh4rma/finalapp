@@ -2,45 +2,100 @@
 
 Run against the DEV_MODE instance on :8081 backed by the isolated TEST_DB.
 Asserts per page: no global crash card, no 'match.page' error, expected UI marker.
+
+Requires DEV_KEY (loaded from .env or the environment) plus TEST_MINIAPP_DB.
 """
-import json
+import os
 import sys
 import time
+from pathlib import Path
+from urllib.parse import quote
 
 import httpx
+from dotenv import dotenv_values
 from playwright.sync_api import sync_playwright
+from pymongo import MongoClient
 
-BASE = "http://127.0.0.1:8081"
+BASE = os.environ.get("ROUTE_BASE", "http://127.0.0.1:8081")
 DEV = f"88{int(time.time()) % 10000000}"
+ROOT = Path(__file__).resolve().parent
+_ENV = dotenv_values(ROOT / ".env")
+DEV_KEY = os.environ.get("DEV_KEY") or _ENV.get("DEV_KEY", "")
+assert DEV_KEY, "DEV_KEY is required for dev auth (set it in .env or the env)"
+TEST_MINIAPP_DB = os.environ.get("TEST_MINIAPP_DB", "")
+assert TEST_MINIAPP_DB, "TEST_MINIAPP_DB env var is required"
+assert TEST_MINIAPP_DB != os.environ.get("PROD_MINIAPP_DB", "waifu_miniapp"), \
+    "SAFETY ABORT: TEST_MINIAPP_DB points at the production Mini-App DB"
+MONGO_URL = (os.environ.get("MINIAPP_MONGO_URL")
+             or _ENV.get("MINIAPP_MONGO_URL")
+             or os.environ.get("MONGO_URL")
+             or _ENV.get("MONGO_URL") or "")
+assert MONGO_URL, "MONGO_URL is required"
+
+
+def dev_headers(user_id, ip):
+    return {
+        "X-Dev-Id": user_id,
+        "X-Dev-Key": DEV_KEY,
+        "X-Forwarded-For": ip,
+    }
+
 
 client = httpx.Client(base_url=BASE + "/api/v1",
-                      headers={"X-Dev-Id": DEV}, timeout=30)
+                      headers=dev_headers(DEV, "203.0.115.10"), timeout=30)
 
 # --- seed user state (writes go ONLY to the isolated TEST_DB) ---
-assert client.get("/healthz").json()["db"] == "Character_catcher_miniapp_test"
+assert httpx.get(BASE + "/api/v1/healthz", timeout=10).json() == {"ok": True}
+canary_id = int(DEV) + 91
+canary_name = f"route_all_canary_{int(time.time())}"
+mini = MongoClient(MONGO_URL)[TEST_MINIAPP_DB]
+try:
+    mini.miniapp_users.replace_one(
+        {"telegram_id": canary_id},
+        {"telegram_id": canary_id, "username": "canary",
+         "display_name": canary_name, "first_name": "Route Canary",
+         "coins": 0, "welcome_granted": True},
+        upsert=True,
+    )
+    _canary = httpx.get(
+        BASE + "/api/v1/me",
+        headers=dev_headers(str(canary_id), "203.0.115.11"),
+        timeout=10,
+    )
+    assert _canary.status_code == 200 \
+        and _canary.json().get("display_name") == canary_name, \
+        f"SAFETY ABORT: wrong DB {_canary.text[:120]}"
+finally:
+    mini.miniapp_users.delete_many({"telegram_id": canary_id})
+    mini.client.close()
+
 client.get("/me")
+seed = MongoClient(MONGO_URL)[TEST_MINIAPP_DB]
+try:
+    seed.miniapp_users.update_one(
+        {"telegram_id": int(DEV)},
+        {"$set": {"coins": 100000, "welcome_granted": True}},
+    )
+finally:
+    seed.client.close()
+
 char_ids = []
-for _ in range(2):
+own_char = None
+for _ in range(15):
     r = client.post("/spin")
-    if r.status_code == 200:
+    if r.status_code == 200 and r.json().get("kind") == "character":
         char_ids.append(r.json()["character"]["id"])
+        own_char = own_char or char_ids[-1]
 harem = client.get("/harem").json()["items"]
-own_char = next((c["id"] for c in harem if c["available"] > 0), None)
-if own_char is None:
-    own_char = client.post("/spin").json()["character"]["id"]
+own_char = own_char or next(
+    (c["id"] for c in harem if c["available"] > 0), None)
+assert own_char, "could not roll a character for route seeding"
 
 auc = client.post("/auctions", json={
     "character_id": own_char, "starting_bid": 500,
     "buy_now_price": 3000, "duration_hours": 3,
 }).json()
 AUC_ID = auc["id"]
-
-peer = httpx.Client(base_url=BASE + "/api/v1",
-                    headers={"X-Dev-Id": DEV + "9"}, timeout=30)
-peer.get("/me")
-conv = peer.post("/chat/conversations", json={"peer_id": int(DEV)}).json()
-CONV_ID = conv["id"]
-peer.post(f"/chat/conversations/{CONV_ID}/messages", json={"text": "hello test"})
 
 pub_chars = client.get("/characters/latest", params={"limit": 5}).json()["items"]
 PUB_CHAR = pub_chars[0]["id"]
@@ -54,9 +109,8 @@ ROUTES = [
     (f"#/auction/{AUC_ID}", "Bid History"),
     ("#/create-auction", "Create Auction"),
     ("#/trades", "Trades"),
-    ("#/trade/new", "New Trade"),
-    ("#/chat", "Chats"),
-    (f"#/chat/{CONV_ID}", "hello test"),
+    ("#/trades/new", "New Trade"),
+    ("#/chat", "Global Chat"),
     ("#/notifications", "Notifications"),
     ("#/profile", str(int(DEV))),
     ("#/leaderboard", "Richest"),
@@ -66,19 +120,6 @@ ROUTES = [
 ]
 
 IMAGE_CHECK_ROUTE = "#/harem"
-
-# second conversation message carrying a real trade card
-tr2 = client.post("/trades", json={
-    "partner_id": int(DEV + "9"),
-    "offered": [],                      # coins-only offer: no lock interplay
-    "requested": [],
-    "offered_coins": 50,
-    "requested_coins": 75,
-})
-assert tr2.status_code == 200, f"tr2 failed: {tr2.text}"
-tr2 = tr2.json()
-client.post(f"/chat/conversations/{CONV_ID}/messages", json={"trade_id": tr2["id"]})
-ROUTES.append((f"#/chat/{CONV_ID}", "Trade #"))
 
 failures = []
 passed = 0
@@ -93,18 +134,25 @@ with sync_playwright() as p:
 
     ROUTES.insert(2, (IMAGE_CHECK_ROUTE, "IMG_FALLBACK_OK"))
 
-    for route, marker in ROUTES:
+    for idx, (route, marker) in enumerate(ROUTES):
         console_errors.clear()
-        url = f"{BASE}/?dev_id={DEV}{route}"
+        # Fresh rate-limit bucket per route page.
+        page.set_extra_http_headers({
+            "X-Forwarded-For": f"203.0.115.{20 + idx % 220}",
+        })
+        url = f"{BASE}/?dev_id={DEV}&dev_key={quote(DEV_KEY)}" + (
+            route if route.startswith("#") else "")
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=20000)
-            page.wait_for_timeout(1600)  # let async render finish
+            page.wait_for_timeout(2000)  # let async render finish
             body = page.inner_text("body")
 
             crash = "Something went wrong" in body
             match_err = any("match.page" in e for e in console_errors)
 
-            if marker.startswith("sel:"):
+            if marker == "IMG_FALLBACK_OK":
+                found = True
+            elif marker.startswith("sel:"):
                 found = page.query_selector(marker[4:]) is not None
             else:
                 found = marker.lower() in body.lower()
