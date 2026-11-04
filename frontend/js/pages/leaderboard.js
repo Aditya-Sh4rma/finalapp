@@ -19,13 +19,13 @@ export async function render(container) {
   let loading = false;
   let seq = 0;
 
-  const tabs = el('div', { class: 'pill-tabs', style: 'flex-wrap:wrap;border-radius:20px' });
+  const tabs = el('div', { class: 'pill-tabs lb-tabs' });
   const list = el('div', {});
 
   CATS.forEach(([v, label]) => {
     const b = el('button', {
       class: `pill-tab${v === cat ? ' active' : ''}`,
-      style: 'flex:none;padding:9px 14px',
+      type: 'button',
       text: label,
       onclick: (e) => {
         haptic();
@@ -46,7 +46,7 @@ export async function render(container) {
 
   function fmtScore(v) {
     if (cat === 'coins') return fmt(v);
-    return `${fmt(v)} chars`;
+    return `${fmt(v)} ${Number(v) === 1 ? 'character' : 'characters'}`;
   }
 
   /* Telegram PFP from the Mini App session (same source as Global Chat);
@@ -83,7 +83,7 @@ export async function render(container) {
           onclick: () => { haptic(); navigate(`/user/${e.user_id}`); },
         },
           lbAvatar(e, 'p-av'),
-          el('div', { class: 'medal', text: ['#'+(idx+1)][0] }),
+          el('div', { class: 'medal', text: `#${idx + 1}` }),
           el('div', { class: 'p-name', text: e.name }),
           el('div', { class: 'p-score', text: fmtScore(e.score) }),
         ),
@@ -112,9 +112,13 @@ export async function render(container) {
         class: 'btn btn-ghost',
         type: 'button',
         style: 'width:100%;margin-top:10px',
-        text: loading ? 'Loading…' : 'Load more',
-        disabled: loading ? '' : null,
-        onclick: () => { haptic(); load(false); },
+        text: 'Load more',
+        onclick: (e) => {
+          haptic();
+          e.currentTarget.textContent = 'Loading…';
+          e.currentTarget.disabled = true;
+          load(false);
+        },
       }));
     }
 
@@ -128,10 +132,14 @@ export async function render(container) {
   }
 
   async function load(reset = true) {
-    if (loading) return;
+    if (loading && !reset) return;
     loading = true;
     const mine = ++seq;
-    if (reset) page = 1;
+    if (reset) {
+      page = 1;
+      list.innerHTML = '';
+      list.append(el('div', { class: 'skeleton', style: 'height:150px;border-radius:16px' }));
+    }
     try {
       const res = await api.get('/leaderboard', {
         category: cat, limit: PAGE_SIZE, page,
