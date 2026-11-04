@@ -1,4 +1,5 @@
 import { api } from '../api.js?v=20261102c';
+import { store } from '../store.js?v=20261102c';
 import { navigate, onCleanup } from '../router.js?v=20261102c';
 import {
   el, icon, fmt, toast, charCard, skeletonGrid, emptyState,
@@ -32,6 +33,10 @@ const SORTS = [
 const VIEW_KEY = 'wr_harem_view';
 const SCROLL_KEY = 'wr_harem_scroll';
 
+// Keep the default harem on screen when the page is reopened. A silent
+// refresh keeps it current without clearing the grid or showing skeletons.
+let listCache = null; // { owner, items, total, stats, page, done }
+
 function rememberScroll() {
   try {
     sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ y: window.scrollY, t: Date.now() }));
@@ -59,18 +64,21 @@ export async function render(container) {
   document.body.classList.add('perf-list-page');
   onCleanup(() => document.body.classList.remove('perf-list-page'));
 
+  const cacheOwner = String(store.me?.id ?? '');
+  const cachedList = listCache && listCache.owner === cacheOwner ? listCache : null;
+
   let rarity = null;
   let sort = 'recent';
   let scope = 'all';
   let q = '';
   let view = savedView();
-  let page = 1;
+  let page = cachedList ? cachedList.page : 1;
   let loading = false;
-  let done = false;
+  let done = cachedList ? cachedList.done : false;
   let reqSeq = 0;
-  let cache = [];
-  let total = 0;
-  let stats = null;
+  let cache = cachedList ? cachedList.items.slice() : [];
+  let total = cachedList ? cachedList.total : 0;
+  let stats = cachedList ? cachedList.stats : null;
 
   /* ---------- sticky search + filters ---------- */
   const input = el('input', {
@@ -327,7 +335,35 @@ export async function render(container) {
     return opts;
   }
 
-  async function load(reset = false) {
+  function isDefaultView() {
+    return !q && rarity === null && scope === 'all' && sort === 'recent';
+  }
+
+  function sameItems(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      const x = a[i];
+      const y = b[i];
+      if (x.id !== y.id || x.owned !== y.owned || x.available !== y.available
+          || !!x.favorited !== !!y.favorited || !!x.locked !== !!y.locked
+          || x.value !== y.value) return false;
+    }
+    return true;
+  }
+
+  function saveListCache() {
+    if (!isDefaultView()) return;
+    listCache = {
+      owner: cacheOwner,
+      items: cache.slice(),
+      total,
+      stats,
+      page,
+      done,
+    };
+  }
+
+  async function load(reset = false, { silent = false } = {}) {
     if (!reset && (loading || done)) return;
     const seq = ++reqSeq;
     const nextPage = reset ? 1 : page;
@@ -336,12 +372,14 @@ export async function render(container) {
     if (reset) {
       page = 1;
       done = false;
-      cache = [];
-      total = 0;
-      stats = null;
-      showSkeleton();
-      updateCount();
-      sentinel.hidden = true;
+      if (!silent) {
+        cache = [];
+        total = 0;
+        stats = null;
+        showSkeleton();
+        updateCount();
+        sentinel.hidden = true;
+      }
     } else {
       updateSentinel();
     }
@@ -353,27 +391,40 @@ export async function render(container) {
       const items = res.items || [];
       total = res.total ?? 0;
       if (res.stats) stats = res.stats;
+      const hasMore = res.has_more !== undefined
+        ? !!res.has_more
+        : items.length >= 30;
 
       if (reset) {
-        cache = items;
-        renderAll();
+        if (!silent || !sameItems(cache, items)) {
+          cache = items;
+          renderAll();
+        }
+        page = 2;
+        done = !hasMore;
+        updateCount();
       } else {
         cache.push(...items);
         items.forEach((c) => results.append(makeItem(c)));
+        page = nextPage + 1;
+        done = !hasMore;
+        updateCount();
       }
-      page = nextPage + 1;
-      updateCount();
-      done = res.has_more !== undefined ? !res.has_more : items.length < 30;
+      saveListCache();
     } catch (e) {
       if (seq !== reqSeq) return;
       if (reset) {
-        cache = [];
-        total = 0;
-        renderAll();
-        updateCount();
+        if (!silent) {
+          cache = [];
+          total = 0;
+          renderAll();
+          updateCount();
+          done = true;
+        }
+      } else {
+        done = true;
       }
-      done = true;
-      toast(e.message || 'Failed to load harem', 'error');
+      if (!silent) toast(e.message || 'Failed to load harem', 'error');
     } finally {
       if (seq === reqSeq) {
         loading = false;
@@ -503,7 +554,14 @@ export async function render(container) {
   io.observe(sentinel);
   onCleanup(() => io.disconnect());
 
-  await load(true);
+  if (cachedList) {
+    renderAll();
+    updateCount();
+    updateSentinel();
+    if (cachedList.page <= 2) load(true, { silent: true });
+  } else {
+    await load(true);
+  }
 
   // Returning from a character detail: restore the previous scroll spot.
   const backY = takeSavedScroll();

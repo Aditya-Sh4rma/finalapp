@@ -536,9 +536,8 @@ button.pf-social-stat:active { background: var(--hover-soft); }
 }
 .up-avatar { display: inline-flex; }
 .up-handle {
-  margin-top: 3px;
-  font-size: 11.5px; font-weight: 700;
-  color: var(--muted);
+  margin-top: 7px;
+  align-self: flex-start;
 }
 .up-rep-stat b { color: var(--gold); }
 .up-actions {

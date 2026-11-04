@@ -3,29 +3,15 @@ import { store } from '../store.js?v=20261102c';
 import { navigate } from '../router.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 import { openRelationshipList, formatPercent } from '../social.js?v=20261102c';
-import { el, icon, fmt, emptyState, openSheet, toast, artImg } from '../ui.js?v=20261102c';
+import { el, icon, fmt, emptyState, openSheet, toast, artImg, copyText } from '../ui.js?v=20261102c';
 
 const SHOWCASE_LIMIT = 5;
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
+let showcaseCache = null; // { userId, items, count }
+
 function copyPlayerId(me) {
-  const id = String(me.id);
-  const done = () => toast('Player ID copied');
-  const fallback = () => {
-    const ta = el('textarea', { readonly: '', value: id });
-    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
-    document.body.append(ta);
-    ta.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch (_) { /* noop */ }
-    ta.remove();
-    if (ok) done(); else toast('Could not copy ID', 'error');
-  };
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(id).then(done, fallback);
-  } else {
-    fallback();
-  }
+  copyText(me.id, 'Player ID copied');
 }
 
 function avatarFallback(name, cls = 'avatar') {
@@ -83,8 +69,6 @@ function showcaseSkeleton() {
 
 export async function render(container) {
   const cachedMe = store.me;
-  const haremPromise = api.get(`/harem?limit=${SHOWCASE_LIMIT}&sort=rarity`)
-    .catch(() => null);
 
   let me = cachedMe;
   if (!me) {
@@ -98,9 +82,15 @@ export async function render(container) {
     return;
   }
 
+  const cachedShowcase = showcaseCache && showcaseCache.userId === me.id
+    ? showcaseCache
+    : null;
+  const haremPromise = api.get(`/harem?limit=${SHOWCASE_LIMIT}&sort=rarity`)
+    .catch(() => null);
+
   let meState = { ...me };
-  let pulls = [];
-  let characterCount = me.character_count ?? 0;
+  let pulls = cachedShowcase ? cachedShowcase.items.slice() : [];
+  let characterCount = me.character_count ?? cachedShowcase?.count ?? 0;
   let stateVersion = 0;
 
   let currentName = meState.name || meState.display_name || meState.first_name
@@ -166,7 +156,7 @@ export async function render(container) {
     repStat, followersStat, followingStat);
 
   const showcaseHost = el('div', { class: 'pf-showcase-host' },
-    characterCount > 0 ? showcaseSkeleton() : null);
+    !cachedShowcase && characterCount > 0 ? showcaseSkeleton() : null);
 
   const charCountEl = el('b', { text: fmt(characterCount) });
   const charFigure = el('span', { class: 'pf-fig' },
@@ -308,12 +298,23 @@ export async function render(container) {
   const versionAtStart = stateVersion;
   haremPromise.then((harem) => {
     if (!harem || !container.isConnected) return;
-    pulls = ((harem.items) || []).slice(0, SHOWCASE_LIMIT);
-    if (harem.stats?.characters !== undefined) {
-      characterCount = harem.stats.characters;
-      charCountEl.textContent = fmt(characterCount);
-    }
-    renderShowcase();
+    const items = ((harem.items) || []).slice(0, SHOWCASE_LIMIT);
+    const nextCount = harem.stats?.characters !== undefined
+      ? harem.stats.characters
+      : characterCount;
+    const changed = !cachedShowcase
+      || nextCount !== characterCount
+      || items.length !== pulls.length
+      || items.some((c, i) => c.id !== pulls[i].id || c.owned !== pulls[i].owned);
+    pulls = items;
+    characterCount = nextCount;
+    charCountEl.textContent = fmt(characterCount);
+    showcaseCache = {
+      userId: me.id,
+      items: pulls.slice(),
+      count: characterCount,
+    };
+    if (changed) renderShowcase();
   });
 
   const cacheAge = Date.now() - (store.lastRefresh || 0);

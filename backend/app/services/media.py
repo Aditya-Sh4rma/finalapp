@@ -6,7 +6,9 @@ short-lived presigned GET URL generated on demand; the bucket stays private.
 import asyncio
 import io
 import logging
+import time
 import uuid
+from collections import OrderedDict
 from functools import lru_cache
 
 from backend.app.config import settings
@@ -24,6 +26,12 @@ BANNER_SIZE = (1600, 800)
 
 _ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 _ALLOWED_KINDS = {"avatar", "banner"}
+
+# Reuse presigned URLs for their lifetime. Regenerating on every profile read
+# changes the query string, which makes browsers treat the same image as a new
+# resource and download it again on every visit.
+_PRESIGN_CACHE: OrderedDict[str, tuple[str, float]] = OrderedDict()
+_PRESIGN_CACHE_MAX = 1024
 
 
 def is_configured() -> bool:
@@ -161,12 +169,24 @@ async def upload_image(user_id: int, kind: str, data: bytes) -> dict:
 def presigned_get_url(key: str | None) -> str | None:
     if not key or not is_configured():
         return None
+    ttl = max(60, int(settings.B2_PRESIGN_TTL))
+    now = time.time()
+    cached = _PRESIGN_CACHE.get(key)
+    if cached and cached[1] > now:
+        _PRESIGN_CACHE.move_to_end(key)
+        return cached[0]
     try:
-        return _client().generate_presigned_url(
+        url = _client().generate_presigned_url(
             "get_object",
             Params={"Bucket": settings.B2_BUCKET_NAME, "Key": key},
-            ExpiresIn=max(60, settings.B2_PRESIGN_TTL),
+            ExpiresIn=ttl,
         )
+        # Refresh a little before the signature actually expires.
+        _PRESIGN_CACHE[key] = (url, now + max(30, ttl - 120))
+        _PRESIGN_CACHE.move_to_end(key)
+        while len(_PRESIGN_CACHE) > _PRESIGN_CACHE_MAX:
+            _PRESIGN_CACHE.popitem(last=False)
+        return url
     except Exception as exc:
         logger.warning("B2 presign failed (%s)", type(exc).__name__)
         return None

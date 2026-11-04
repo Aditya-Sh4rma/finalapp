@@ -2,7 +2,7 @@ import { api } from '../api.js?v=20261102c';
 import { navigate } from '../router.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 import { openRelationshipList, formatPercent } from '../social.js?v=20261102c';
-import { el, icon, fmt, emptyState, toast, charCard, skeletonGrid, buildCharArt, rarityBadge, openSheet } from '../ui.js?v=20261102c';
+import { el, icon, fmt, emptyState, toast, charCard, skeletonGrid, buildCharArt, rarityBadge, openSheet, copyText } from '../ui.js?v=20261102c';
 import { idText } from '../usernames.js?v=20261102c';
 
 function initials(name) {
@@ -278,7 +278,13 @@ export async function render(container, params) {
 
   const displayName = state.name || `Player ${state.id}`;
   const nameEl = el('h1', { class: 'pf-name', text: displayName });
-  const handleEl = el('p', { class: 'up-handle', text: idText(state.id) });
+  const handleEl = el('button', {
+    class: 'pf-id up-handle',
+    type: 'button',
+    title: 'Copy player ID',
+    'aria-label': `Copy player ID ${state.id}`,
+    onclick: () => { haptic(); copyText(state.id, 'Player ID copied'); },
+  }, icon('tag'), el('span', { text: idText(state.id) }));
   const bioEl = el('p', { class: 'pf-bio', text: state.bio || '' });
   bioEl.hidden = !state.bio;
 

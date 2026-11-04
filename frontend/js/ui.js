@@ -262,6 +262,26 @@ export function toast(message, type = '') {
   }, 2600);
 }
 
+export function copyText(value, message = 'Copied') {
+  const text = String(value ?? '');
+  const done = () => toast(message);
+  const fallback = () => {
+    const ta = el('textarea', { readonly: '', value: text });
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { /* noop */ }
+    ta.remove();
+    if (ok) done(); else toast('Could not copy', 'error');
+  };
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(done, fallback);
+  } else {
+    fallback();
+  }
+}
+
 export function openSheet(contentEl, {
   onClose = null,
   closable = true,
