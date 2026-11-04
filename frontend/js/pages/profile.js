@@ -90,7 +90,9 @@ export async function render(container) {
 
   let meState = { ...me };
   let pulls = cachedShowcase ? cachedShowcase.items.slice() : [];
-  let characterCount = me.character_count ?? cachedShowcase?.count ?? 0;
+  // /me reports total copies; unique count comes from harem stats. Until that
+  // arrives, show a placeholder instead of flashing the copies number.
+  let characterCount = cachedShowcase ? cachedShowcase.count : null;
   let stateVersion = 0;
 
   let currentName = meState.name || meState.display_name || meState.first_name
@@ -275,10 +277,6 @@ export async function render(container) {
     nameEl.textContent = currentName;
     bioEl.textContent = currentBio;
     bioEl.hidden = !currentBio;
-    if (profile.character_count !== undefined) {
-      characterCount = profile.character_count;
-      charCountEl.textContent = fmt(characterCount);
-    }
     const nextAvatarPath = mediaPath(meState.avatar_url || meState.photo_url);
     const nextBannerPath = mediaPath(meState.banner_url);
     if (nextAvatarPath !== prevAvatarPath || (!nextAvatarPath && prevName !== currentName)) {
