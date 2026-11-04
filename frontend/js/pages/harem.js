@@ -292,13 +292,9 @@ export async function render(container) {
         : `${fmt(total)} match${total === 1 ? '' : 'es'}`;
       return;
     }
-    // Profile counts total copies as "characters"; show both so the
-    // collection size and the number of unique cards are unambiguous.
-    const copies = stats.copies ?? total;
+    // Count unique characters only; copies stay visible on each card.
     const unique = stats.characters ?? total;
-    countEl.textContent = copies === unique
-      ? `${fmt(copies)} character${copies === 1 ? '' : 's'}`
-      : `${fmt(copies)} characters · ${fmt(unique)} unique`;
+    countEl.textContent = `${fmt(unique)} character${unique === 1 ? '' : 's'}`;
   }
 
   function updateSentinel() {

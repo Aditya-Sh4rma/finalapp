@@ -154,9 +154,8 @@ function mountPublicCollection(host, userId, ownerName) {
       (res.items || []).forEach((item) => grid.append(publicCollectionCard(item, ownerName)));
 
       const total = Number(res.total) || 0;
-      const copies = Number(res.stats && res.stats.copies) || 0;
       subtitle.textContent = total
-        ? `${fmt(total)} character${total === 1 ? '' : 's'} · ${fmt(copies)} ${copies === 1 ? 'copy' : 'copies'}`
+        ? `${fmt(total)} character${total === 1 ? '' : 's'}`
         : 'No characters yet';
       if (!total) {
         bodyHost.innerHTML = '';
