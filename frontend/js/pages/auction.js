@@ -52,6 +52,8 @@ function timeLeft(endsAt) {
 
 export async function render(container, params, query = {}) {
   container.classList.add('au-page');
+  document.body.classList.add('perf-list-page');
+  onCleanup(() => document.body.classList.remove('perf-list-page'));
 
   const initialTab = query.tab || query.sub;
   let tab = ['browse', 'mine', 'bids'].includes(initialTab) ? initialTab : 'browse';

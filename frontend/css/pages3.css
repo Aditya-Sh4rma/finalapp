@@ -279,14 +279,24 @@
   flex: 0 0 3px; width: 3px; height: 3px;
   border-radius: 50%; background: var(--stroke-strong);
 }
+.pf-id-row {
+  position: relative; z-index: 2;
+  display: flex; padding-top: 7px;
+}
 .pf-id {
   display: inline-flex; align-items: center; gap: 4px;
-  margin-left: auto; padding: 0;
-  background: none; border: 0;
+  max-width: 100%;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  background: var(--chip-bg);
+  border: 1px solid var(--stroke);
   color: var(--muted);
   font-family: inherit;
   font-size: 10px; font-weight: 700; line-height: 1;
   font-variant-numeric: tabular-nums;
+}
+.pf-id > span:last-child {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .pf-id svg { width: 11px; height: 11px; opacity: .8; }
 .pf-id:active { opacity: .55; }

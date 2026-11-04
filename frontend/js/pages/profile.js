@@ -130,6 +130,14 @@ export async function render(container) {
     onclick: () => openEditProfile(),
   });
 
+  const idBtn = el('button', {
+    class: 'pf-id',
+    type: 'button',
+    title: 'Copy player ID',
+    'aria-label': 'Copy player ID',
+    onclick: () => copyPlayerId(meState),
+  }, icon('tag'), el('span', { text: String(meState.id) }));
+
   const nameEl = el('h1', { class: 'pf-name', text: currentName });
   const bioEl = el('p', { class: 'pf-bio', text: currentBio });
   bioEl.hidden = !currentBio;
@@ -185,6 +193,8 @@ export async function render(container) {
         }, icon('edit'), el('span', { text: 'Edit' })),
       ),
 
+      el('div', { class: 'pf-id-row' }, idBtn),
+
       el('div', { class: 'pf-info' },
         nameEl,
         bioEl,
@@ -192,13 +202,6 @@ export async function render(container) {
           figure(fmt(meState.coins), 'coins', 'gold'),
           el('span', { class: 'pf-fig-sep' }),
           charFigure,
-          el('button', {
-            class: 'pf-id',
-            type: 'button',
-            title: 'Copy player ID',
-            'aria-label': 'Copy player ID',
-            onclick: () => copyPlayerId(meState),
-          }, icon('tag'), el('span', { text: String(meState.id) })),
         ),
         socialRow,
       ),

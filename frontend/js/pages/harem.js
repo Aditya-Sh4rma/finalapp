@@ -56,6 +56,8 @@ function savedView() {
 
 export async function render(container) {
   container.classList.add('hm-page');
+  document.body.classList.add('perf-list-page');
+  onCleanup(() => document.body.classList.remove('perf-list-page'));
 
   let rarity = null;
   let sort = 'recent';
