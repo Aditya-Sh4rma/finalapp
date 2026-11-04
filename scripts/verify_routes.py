@@ -125,7 +125,7 @@ def main():
         "text": "<img src=x onerror=alert(1)> hi from U2 <script>alert(2)</script>"})
 
     ROUTES = [
-        ("#/", "Coin Balance"),
+        ("#/", "Your Harem"),
         ("#/harem", "Sort:"),
         ("#/search", "sel:.search-bar input"),
         ("#/spin", "SPIN"),
@@ -182,7 +182,7 @@ def main():
         )
         pg.wait_for_timeout(2200)
         if assert_clean("initial-load(tg-fragment)") and \
-                "coin balance" in body_text().lower():
+                "your harem" in body_text().lower():
             ok("initial load w/ Telegram fragment -> Home")
         else:
             fail("initial load w/ Telegram fragment",
@@ -191,7 +191,7 @@ def main():
         # reload must stay Home
         pg.reload(timeout=25000)
         pg.wait_for_timeout(1800)
-        if "coin balance" in body_text().lower():
+        if "your harem" in body_text().lower():
             ok("reload stays on Home")
         else:
             fail("reload stays on Home", body_text().replace("\n", " ")[:100])

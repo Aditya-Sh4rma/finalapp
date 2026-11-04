@@ -27,13 +27,6 @@ function sectionHead(title, href, label = 'View all') {
   );
 }
 
-function walletStat(ic, valueEl, label) {
-  return el('span', { class: 'wallet-stat' },
-    el('span', { class: 'ws-ic' }, icon(ic)),
-    el('span', { class: 'ws-copy' }, valueEl, el('span', { text: label })),
-  );
-}
-
 function homeEmpty(ic, title, sub, ctaLabel, onAction) {
   return el('div', { class: 'home-empty' },
     el('span', { class: 'he-ic' }, icon(ic)),
@@ -93,9 +86,59 @@ function auctionMini(a) {
   return mini;
 }
 
+function buildHero(c, userChip) {
+  const hero = el('section', { class: 'home-hero' });
+  if (c?.rarity_color) hero.style.setProperty('--hh-rc', c.rarity_color);
+
+  if (c) hero.append(artImg(c, 'hh-art'));
+
+  hero.append(
+    el('div', { class: 'hh-shade' }),
+    el('div', { class: 'hh-top' },
+      userChip,
+      el('span', { class: 'hh-tag', text: c?.event ? 'EVENT DROP' : 'FEATURED' }),
+    ),
+    el('div', { class: 'hh-body' },
+      el('div', { class: 'hh-kicker' },
+        c
+          ? el('span', {
+              class: 'hh-rarity',
+              style: `color:${c.rarity_color || 'var(--gold)'}`,
+              text: `${c.rarity_emoji || ''} ${c.rarity_name || 'Character'}`.trim(),
+            })
+          : el('span', { class: 'hh-rarity', text: 'WELCOME' }),
+        c?.anime ? el('span', { class: 'hh-dot', text: '·' }) : null,
+        c?.anime ? el('span', { class: 'hh-anime', text: c.anime }) : null,
+      ),
+      el('h1', { class: 'hh-name', text: c ? c.name : 'Start your collection' }),
+      el('p', {
+        class: 'hh-sub',
+        text: c
+          ? (c.event ? `Active event: ${c.event}` : 'Fresh drop — now in the spin pool')
+          : 'Spin a character and start building your harem.',
+      }),
+      el('div', { class: 'hh-actions' },
+        el('button', {
+          class: 'btn btn-primary btn-sm hh-spin',
+          type: 'button',
+          onclick: () => { haptic(); navigate('/spin'); },
+        }, icon('zap'), el('span', { text: 'Spin now' })),
+        c
+          ? el('button', {
+              class: 'btn btn-sm hh-view',
+              type: 'button',
+              onclick: () => { haptic(); navigate(`/char/${c.id}`); },
+            }, el('span', { text: 'View card' }), icon('chevron'))
+          : null,
+      ),
+    ),
+  );
+  return hero;
+}
+
 export async function render(container) {
   container.append(el('div', {},
-    el('div', { class: 'skeleton', style: 'height:46px;width:70%' }),
+    el('div', { class: 'skeleton', style: 'height:320px;width:100%;border-radius:24px' }),
   ));
   const me = store.me || await store.refreshMe();
   store.refreshMe();
@@ -106,67 +149,28 @@ export async function render(container) {
     return;
   }
 
-  /* Greeting */
   const meName = me.first_name || `Player ${me.id}`;
-  container.append(
-    el('div', { class: 'hero-greeting' },
-      avatarEl(meName, me.photo_url || null, 46),
-      el('div', { class: 'hero-hi grow' },
-        el('p', { text: greeting() }),
-        el('h1', { text: meName }),
-      ),
+  const userChip = el('div', { class: 'hh-user' },
+    avatarEl(meName, me.photo_url || null, 38),
+    el('div', { class: 'hh-user-copy' },
+      el('p', { text: greeting() }),
+      el('b', { text: meName }),
     ),
   );
 
-  /* Wallet */
-  const balanceAmount = el('span', { class: 'amount' }, fmt(me.coins));
-  const charValue = el('b', { text: '—' });
-  const streakValue = el('b', { text: fmt(me.streak_count || 0) });
-  const balance = el('div', { class: 'balance-card home-wallet' },
-    el('div', { class: 'row-between wallet-head' },
-      el('div', {},
-        el('div', { class: 'balance-label', text: 'Coin Balance' }),
-        el('div', { class: 'balance-value' },
-          el('span', { class: 'coin-big' }),
-          balanceAmount,
-        ),
-      ),
-      el('button', {
-        class: 'btn btn-sm btn-gold',
-        type: 'button',
-        onclick: () => { haptic(); navigate('/spin'); },
-      }, el('span', { text: 'Earn more' })),
-    ),
-    el('div', { class: 'wallet-stats' },
-      walletStat('crown', charValue, 'characters'),
-      walletStat('fire', streakValue, 'day streak'),
-    ),
+  /* Hero — fills in as soon as the latest character arrives. */
+  const heroHost = el('div', { class: 'home-hero-host' },
+    el('div', { class: 'skeleton', style: 'height:320px;border-radius:24px' }),
   );
-  container.append(balance);
+  container.append(heroHost);
 
-  /* Quick actions */
+  /* Quick dock */
   container.append(
     el('div', { class: 'quick-actions' },
       qaItem('search', 'Search', () => navigate('/search')),
       qaItem('swap', 'Trades', () => navigate('/trades')),
       qaItem('trophy', 'Ranks', () => navigate('/leaderboard')),
       qaItem('gavel', 'Auctions', () => navigate('/auction')),
-    ),
-  );
-
-  /* Spin CTA */
-  container.append(
-    el('button', {
-      class: 'spin-banner',
-      type: 'button',
-      onclick: () => { haptic(); navigate('/spin'); },
-    },
-      el('span', { class: 'sb-orb' }),
-      el('div', { class: 'sb-copy' },
-        el('div', { class: 'sb-title', text: 'Feeling lucky?' }),
-        el('div', { class: 'sb-sub', text: 'Spin a character · 500 coins' }),
-      ),
-      el('span', { class: 'sb-cta' }, icon('zap'), el('span', { text: 'Spin now' })),
     ),
   );
 
@@ -179,18 +183,16 @@ export async function render(container) {
     if (seq !== haremSeq || !container.isConnected) return;
     if (!res) {
       collectionSection.replaceChildren(
-        sectionHead('Your Collection', '#/market?tab=harem'),
-        homeEmpty('x', 'Could not load collection', 'Check your connection and try again.', 'Retry', syncHarem),
+        sectionHead('Your Harem', '#/market?tab=harem'),
+        homeEmpty('x', 'Could not load your harem', 'Check your connection and try again.', 'Retry', syncHarem),
       );
       return;
     }
     const items = (res.items || []).slice(0, 6);
-    const unique = res.stats?.characters !== undefined ? res.stats.characters : res.total;
-    if (unique !== undefined) charValue.textContent = fmt(unique);
     if (!items.length) {
       collectionSection.replaceChildren(
-        sectionHead('Your Collection', '#/market?tab=harem'),
-        homeEmpty('crown', 'Your collection is empty', 'Catch your first character and start building.', 'Spin now', () => navigate('/spin')),
+        sectionHead('Your Harem', '#/market?tab=harem'),
+        homeEmpty('crown', 'Your harem is empty', 'Catch your first character and start building.', 'Spin now', () => navigate('/spin')),
       );
       return;
     }
@@ -200,20 +202,27 @@ export async function render(container) {
 
   container.append(renderStreakCard({
     onClaim: (r) => {
-      if (typeof r?.balance === 'number') balanceAmount.textContent = fmt(r.balance);
-      if (typeof r?.day === 'number') streakValue.textContent = fmt(r.day);
       if (r?.waifu) syncHarem();
     },
   }));
 
-  /* Collection rail */
+  /* Your Harem */
   const collectionRail = el('div', { class: 'hscroll home-rail' });
   fillLoadingRail(collectionRail, 150, 228);
   const collectionSection = el('div', {},
-    sectionHead('Your Collection', '#/market?tab=harem'),
+    sectionHead('Your Harem', '#/market?tab=harem'),
     collectionRail,
   );
   container.append(collectionSection);
+
+  /* Fresh Drops */
+  const dropsRail = el('div', { class: 'hscroll home-rail' });
+  fillLoadingRail(dropsRail, 150, 228);
+  const dropsSection = el('div', {},
+    sectionHead('Fresh Drops', '#/search'),
+    dropsRail,
+  );
+  container.append(dropsSection);
 
   /* Ending Soon */
   const endingRail = el('div', { class: 'hscroll' });
@@ -233,22 +242,25 @@ export async function render(container) {
   );
   container.append(listedSection);
 
-  /* Load the rails independently so one slow request never blocks another. */
-  syncHarem();
-
-  api.get('/characters/latest', { limit: 30 }).then((latest) => {
+  /* Load independently so one request never blocks the rest. */
+  api.get('/characters/latest', { limit: 30 }).then((res) => {
     if (!container.isConnected) return;
-    const evChar = (latest.items || []).find((c) => c.event);
-    if (!evChar) return;
-    const strip = el('div', { class: 'event-strip' },
-      el('div', { class: 'es-dot' }, icon('gavel')),
-      el('div', { class: 'grow' },
-        el('div', { class: 'fw-800 fs-14', text: `Active Event: ${evChar.event}` }),
-        el('div', { class: 'fs-12 muted', text: `${evChar.name} and other event characters are in the pool — sell value boosted!` }),
-      ),
-    );
-    container.insertBefore(strip, collectionSection);
-  }).catch(() => {});
+    const items = res.items || [];
+    const featured = items.find((c) => c.event) || items[0] || null;
+    heroHost.replaceChildren(buildHero(featured, userChip));
+
+    const drops = items.filter((c) => c.id !== featured?.id).slice(0, 8);
+    if (!drops.length) {
+      dropsSection.remove();
+      return;
+    }
+    dropsRail.innerHTML = '';
+    drops.forEach((c) => dropsRail.append(homeCharCard(c)));
+  }).catch(() => {
+    if (container.isConnected) heroHost.replaceChildren(buildHero(null, userChip));
+  });
+
+  syncHarem();
 
   function loadEnding() {
     api.get('/auctions', { status: 'active', sort: 'ending', limit: 10 }).then((res) => {
