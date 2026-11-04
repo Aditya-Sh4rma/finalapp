@@ -49,7 +49,7 @@ export async function render(container) {
     subpageBar('Settings', '/profile'),
     el('div', { class: 'set-card' },
       setRow('sun', 'Theme', currentTheme.name, () => { haptic(); navigate('/settings/theme'); }),
-      setRow('coins', 'Transaction History', '', () => { haptic(); navigate('/transactions'); }),
+      setRow('coins', 'History', 'Coins, spins & rewards', () => { haptic(); navigate('/transactions'); }),
       setRow('chat', 'Support Chat', '', () => {
         if (supportUrl) window.open(supportUrl, '_blank');
       }),

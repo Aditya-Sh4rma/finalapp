@@ -31,26 +31,86 @@
   box-shadow: inset 0 -3px 5px rgba(120,60,0,.25), 0 4px 14px rgba(255,190,80,.15);
 }
 
-.quick-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+.quick-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .qa-item {
-  background: var(--card);
+  background: linear-gradient(180deg, var(--card-2), var(--card));
   border: 1px solid var(--stroke);
-  border-radius: 16px;
-  padding: 13px 6px;
+  border-radius: 17px;
+  padding: 12px 4px;
   display: flex; flex-direction: column; align-items: center; gap: 7px;
-  font-size: 11px; font-weight: 700; color: var(--muted);
-  transition: transform .15s ease;
+  font-size: 10.5px; font-weight: 800; color: var(--muted);
+  transition: transform .15s ease, border-color .15s ease;
 }
 .qa-item:active { transform: scale(.94); }
 .qa-item svg {
-  width: 34px; height: 34px;
+  width: 33px; height: 33px;
   padding: 7px;
-  border-radius: 12px;
+  border-radius: 11px;
   color: var(--accent);
   background: var(--accent-soft);
   border: 1px solid rgba(var(--accent-rgb), 0.22);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
 }
+
+/* Home wallet + rails */
+.home-wallet { padding: 18px 18px 16px; }
+.wallet-head { align-items: flex-start; }
+.wallet-head .btn { flex-shrink: 0; margin-top: 2px; }
+.home-wallet .balance-value .amount { font-size: 36px; }
+.wallet-stats { display: flex; gap: 8px; margin-top: 15px; }
+.wallet-stat {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 9px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  border: 1px solid var(--stroke);
+  background: rgba(127,127,127,.06);
+}
+.ws-ic {
+  width: 28px; height: 28px; flex-shrink: 0;
+  border-radius: 9px;
+  display: grid; place-items: center;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.ws-ic svg { width: 15px; height: 15px; }
+.ws-copy { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.ws-copy b {
+  font-family: var(--font-display);
+  font-size: 15px; font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.ws-copy > span:last-child {
+  margin-top: 2px;
+  font-size: 9.5px; font-weight: 800; letter-spacing: .6px;
+  text-transform: uppercase; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.home-rail .char-card { flex: 0 0 150px; width: 150px; }
+.home-rail .char-info { padding: 9px 10px 11px; }
+.home-rail .char-name { font-size: 12.5px; }
+.home-rail .char-sub { font-size: 10px; margin-top: 4px; }
+.home-rail .count-chip { top: 7px; right: 7px; }
+.home-empty {
+  display: flex; flex-direction: column; align-items: center;
+  text-align: center; gap: 5px;
+  padding: 22px 16px;
+  border-radius: 18px;
+  border: 1px dashed var(--stroke-strong);
+  background: var(--card);
+}
+.he-ic {
+  width: 44px; height: 44px;
+  border-radius: 14px;
+  display: grid; place-items: center;
+  color: var(--accent);
+  background: var(--accent-soft);
+  margin-bottom: 2px;
+}
+.he-ic svg { width: 22px; height: 22px; }
+.he-title { font-size: 14px; font-weight: 800; }
+.he-sub { max-width: 270px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.home-empty .btn { margin-top: 9px; }
 
 .spin-banner {
   margin-top: 16px;
@@ -66,9 +126,13 @@
   position: relative;
 }
 .spin-banner:active { transform: scale(.98); }
+.spin-banner .sb-copy { min-width: 0; position: relative; z-index: 1; }
 .spin-banner .sb-title { color: var(--on-accent); font-size: 17px; font-weight: 800; }
 .spin-banner .sb-sub { color: var(--on-accent); opacity: .82; font-size: 12.5px; font-weight: 600; margin-top: 3px; }
 .spin-banner .sb-cta {
+  position: relative; z-index: 1;
+  display: inline-flex; align-items: center; gap: 5px;
+  flex-shrink: 0;
   background: rgba(11,10,20,.55);
   backdrop-filter: blur(4px);
   color: #fff;
@@ -78,6 +142,7 @@
   font-size: 12.5px; font-weight: 800;
   white-space: nowrap;
 }
+.spin-banner .sb-cta svg { width: 14px; height: 14px; }
 .sb-orb {
   position: absolute; right: 118px; top: -26px;
   width: 74px; height: 74px; border-radius: 50%;

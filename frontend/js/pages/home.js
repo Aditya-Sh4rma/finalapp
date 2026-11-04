@@ -1,14 +1,9 @@
 import { api } from '../api.js?v=20261102c';
 import { store } from '../store.js?v=20261102c';
 import { navigate, onCleanup } from '../router.js?v=20261102c';
-import { el, icon, fmt, charCard, skeletonGrid, emptyState, timeAgo, avatarEl, artImg } from '../ui.js?v=20261102c';
+import { el, icon, fmt, charCard, emptyState, avatarEl, artImg } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 import { renderStreakCard } from '../../streak/card.js?v=20261102c';
-
-function characterLabel(n) {
-  const count = Number(n) || 0;
-  return `${fmt(count)} ${count === 1 ? 'character' : 'characters'}`;
-}
 
 function greeting() {
   let h;
@@ -23,6 +18,52 @@ function greeting() {
   if (h < 12) return 'Good morning';
   if (h < 18) return 'Good afternoon';
   return 'Good evening';
+}
+
+function sectionHead(title, href, label = 'View all') {
+  return el('div', { class: 'section-head' },
+    el('h2', { text: title }),
+    href ? el('a', { class: 'section-link', href }, label) : null,
+  );
+}
+
+function walletStat(ic, valueEl, label) {
+  return el('span', { class: 'wallet-stat' },
+    el('span', { class: 'ws-ic' }, icon(ic)),
+    el('span', { class: 'ws-copy' }, valueEl, el('span', { text: label })),
+  );
+}
+
+function homeEmpty(ic, title, sub, ctaLabel, onAction) {
+  return el('div', { class: 'home-empty' },
+    el('span', { class: 'he-ic' }, icon(ic)),
+    el('div', { class: 'he-title', text: title }),
+    el('div', { class: 'he-sub', text: sub }),
+    ctaLabel
+      ? el('button', {
+          class: 'btn btn-primary btn-sm',
+          type: 'button',
+          onclick: () => { haptic(); onAction(); },
+        }, ctaLabel)
+      : null,
+  );
+}
+
+function homeCharCard(c) {
+  return charCard(c, {
+    count: Number(c.owned) > 1 ? c.owned : null,
+    onClick: () => { haptic(); navigate(`/char/${c.id}`); },
+  });
+}
+
+function fillLoadingRail(rail, width, height) {
+  rail.innerHTML = '';
+  for (let i = 0; i < 3; i += 1) {
+    rail.append(el('div', {
+      class: 'skeleton',
+      style: `width:${width}px;height:${height}px;border-radius:18px`,
+    }));
+  }
 }
 
 function auctionMini(a) {
@@ -77,12 +118,12 @@ export async function render(container) {
     ),
   );
 
-  /* Balance card */
+  /* Wallet */
   const balanceAmount = el('span', { class: 'amount' }, fmt(me.coins));
-  const streakCount = el('span', {}, `${me.streak_count || 0} day streak`);
-  const characterCount = el('span', {}, characterLabel(me.character_count));
-  const balance = el('div', { class: 'balance-card' },
-    el('div', { class: 'row-between' },
+  const charValue = el('b', { text: '—' });
+  const streakValue = el('b', { text: fmt(me.streak_count || 0) });
+  const balance = el('div', { class: 'balance-card home-wallet' },
+    el('div', { class: 'row-between wallet-head' },
       el('div', {},
         el('div', { class: 'balance-label', text: 'Coin Balance' }),
         el('div', { class: 'balance-value' },
@@ -92,12 +133,13 @@ export async function render(container) {
       ),
       el('button', {
         class: 'btn btn-sm btn-gold',
-        onclick: () => navigate('/spin'),
-      }, '+ Earn more'),
+        type: 'button',
+        onclick: () => { haptic(); navigate('/spin'); },
+      }, el('span', { text: 'Earn more' })),
     ),
-    el('div', { class: 'row mt-12', style: 'gap:16px;font-size:12px;color:var(--muted);font-weight:700' },
-      characterCount,
-      streakCount,
+    el('div', { class: 'wallet-stats' },
+      walletStat('crown', charValue, 'characters'),
+      walletStat('fire', streakValue, 'day streak'),
     ),
   );
   container.append(balance);
@@ -108,101 +150,142 @@ export async function render(container) {
       qaItem('search', 'Search', () => navigate('/search')),
       qaItem('swap', 'Trades', () => navigate('/trades')),
       qaItem('trophy', 'Ranks', () => navigate('/leaderboard')),
-      qaItem('coins', 'History', () => navigate('/transactions')),
+      qaItem('gavel', 'Auctions', () => navigate('/auction')),
+    ),
+  );
+
+  /* Spin CTA */
+  container.append(
+    el('button', {
+      class: 'spin-banner',
+      type: 'button',
+      onclick: () => { haptic(); navigate('/spin'); },
+    },
+      el('span', { class: 'sb-orb' }),
+      el('div', { class: 'sb-copy' },
+        el('div', { class: 'sb-title', text: 'Feeling lucky?' }),
+        el('div', { class: 'sb-sub', text: 'Spin a character · 500 coins' }),
+      ),
+      el('span', { class: 'sb-cta' }, icon('zap'), el('span', { text: 'Spin now' })),
     ),
   );
 
   /* Daily streak card (with claim) */
+  let haremSeq = 0;
+
+  async function syncHarem() {
+    const seq = ++haremSeq;
+    const res = await api.get('/harem', { limit: 6, sort: 'rarity' }).catch(() => null);
+    if (seq !== haremSeq || !container.isConnected) return;
+    if (!res) {
+      collectionSection.replaceChildren(
+        sectionHead('Your Collection', '#/market?tab=harem'),
+        homeEmpty('x', 'Could not load collection', 'Check your connection and try again.', 'Retry', syncHarem),
+      );
+      return;
+    }
+    const items = (res.items || []).slice(0, 6);
+    const unique = res.stats?.characters !== undefined ? res.stats.characters : res.total;
+    if (unique !== undefined) charValue.textContent = fmt(unique);
+    if (!items.length) {
+      collectionSection.replaceChildren(
+        sectionHead('Your Collection', '#/market?tab=harem'),
+        homeEmpty('crown', 'Your collection is empty', 'Catch your first character and start building.', 'Spin now', () => navigate('/spin')),
+      );
+      return;
+    }
+    collectionRail.innerHTML = '';
+    items.forEach((c) => collectionRail.append(homeCharCard(c)));
+  }
+
   container.append(renderStreakCard({
     onClaim: (r) => {
       if (typeof r?.balance === 'number') balanceAmount.textContent = fmt(r.balance);
-      if (typeof r?.day === 'number') streakCount.textContent = `${r.day} day streak`;
-      if (r?.waifu) {
-        me.character_count = (Number(me.character_count) || 0) + 1;
-        characterCount.textContent = characterLabel(me.character_count);
-      }
+      if (typeof r?.day === 'number') streakValue.textContent = fmt(r.day);
+      if (r?.waifu) syncHarem();
     },
   }));
 
-  /* Active event strip (derived from characters having events) */
-  try {
-    const latest = await api.get('/characters/latest', { limit: 30 });
-    const evChar = latest.items.find((c) => c.event);
-    if (evChar) {
-      container.append(
-        el('div', { class: 'event-strip' },
-          el('div', { class: 'es-dot' }, icon('gavel')),
-          el('div', { class: 'grow' },
-            el('div', { class: 'fw-800 fs-14', text: `Active Event: ${evChar.event}` }),
-            el('div', { class: 'fs-12 muted', text: `${evChar.name} and other event characters are in the pool — sell value boosted!` }),
-          ),
-        ),
-      );
-    }
-  } catch (_) {}
-
-  /* Live auctions rail */
-  const liveSection = el('div', {},
-    el('div', { class: 'section-head' },
-      el('h2', { text: 'Ending Soon' }),
-      el('a', { class: 'section-link', href: '#/auction' }, 'View all'),
-    ),
-    el('div', { class: 'hscroll' },
-      el('div', { class: 'skeleton', style: 'width:168px;height:150px' }),
-      el('div', { class: 'skeleton', style: 'width:168px;height:150px' }),
-      el('div', { class: 'skeleton', style: 'width:168px;height:150px' }),
-    ),
+  /* Collection rail */
+  const collectionRail = el('div', { class: 'hscroll home-rail' });
+  fillLoadingRail(collectionRail, 150, 228);
+  const collectionSection = el('div', {},
+    sectionHead('Your Collection', '#/market?tab=harem'),
+    collectionRail,
   );
-  container.append(liveSection);
+  container.append(collectionSection);
 
-  const liveRail = liveSection.querySelector('.hscroll');
-  try {
-    const res = await api.get('/auctions', { status: 'active', sort: 'ending', limit: 10 });
-    liveRail.innerHTML = '';
-    if (!res.items.length) {
-      liveSection.replaceChildren(
-        el('div', { class: 'section-head' },
-          el('h2', { text: 'Live Auctions' }),
-          el('a', { class: 'section-link', href: '#/auction' }, 'View all'),
-        ),
-        emptyState('gavel', 'No auctions yet',
-          'Be the first! List a character from your harem.',
-          el('button', { class: 'btn btn-primary mt-12', onclick: () => navigate('/create-auction'), text: 'Create Auction' })),
-      );
-    } else {
-      res.items.forEach((a) => liveRail.append(auctionMini(a)));
-    }
-  } catch (e) {
-    liveRail.innerHTML = '';
-    liveRail.append(el('p', { class: 'muted fs-13', text: 'Failed to load auctions.' }));
-  }
+  /* Ending Soon */
+  const endingRail = el('div', { class: 'hscroll' });
+  fillLoadingRail(endingRail, 168, 168);
+  const endingSection = el('div', {},
+    sectionHead('Ending Soon', '#/auction'),
+    endingRail,
+  );
+  container.append(endingSection);
 
-  /* Just listed rail */
+  /* Just Listed */
+  const listedRail = el('div', { class: 'hscroll' });
+  fillLoadingRail(listedRail, 168, 168);
   const listedSection = el('div', {},
-    el('div', { class: 'section-head' },
-      el('h2', { text: 'Just Listed' }),
-      el('a', { class: 'section-link', href: '#/auction?sort=newest' }, 'View all'),
-    ),
-    el('div', { class: 'hscroll' },
-      el('div', { class: 'skeleton', style: 'width:168px;height:150px' }),
-      el('div', { class: 'skeleton', style: 'width:168px;height:150px' }),
-      el('div', { class: 'skeleton', style: 'width:168px;height:150px' }),
-    ),
+    sectionHead('Just Listed', '#/auction?sort=newest'),
+    listedRail,
   );
   container.append(listedSection);
 
-  const listRail = listedSection.querySelector('.hscroll');
-  try {
-    const res = await api.get('/auctions', { sort: 'newest', limit: 10 });
-    listRail.innerHTML = '';
-    if (!res.items.length) {
-      listedSection.remove();
-    } else {
-      res.items.forEach((a) => listRail.append(auctionMini(a)));
-    }
-  } catch (e) {
-    listRail.innerHTML = '';
+  /* Load the rails independently so one slow request never blocks another. */
+  syncHarem();
+
+  api.get('/characters/latest', { limit: 30 }).then((latest) => {
+    if (!container.isConnected) return;
+    const evChar = (latest.items || []).find((c) => c.event);
+    if (!evChar) return;
+    const strip = el('div', { class: 'event-strip' },
+      el('div', { class: 'es-dot' }, icon('gavel')),
+      el('div', { class: 'grow' },
+        el('div', { class: 'fw-800 fs-14', text: `Active Event: ${evChar.event}` }),
+        el('div', { class: 'fs-12 muted', text: `${evChar.name} and other event characters are in the pool — sell value boosted!` }),
+      ),
+    );
+    container.insertBefore(strip, collectionSection);
+  }).catch(() => {});
+
+  function loadEnding() {
+    api.get('/auctions', { status: 'active', sort: 'ending', limit: 10 }).then((res) => {
+      if (!container.isConnected) return;
+      const items = res.items || [];
+      if (!items.length) {
+        endingSection.replaceChildren(
+          sectionHead('Auction House', '#/auction'),
+          homeEmpty('gavel', 'No live auctions', 'List a character and start the bidding.', 'Create Auction', () => navigate('/create-auction')),
+        );
+        return;
+      }
+      endingRail.innerHTML = '';
+      items.forEach((a) => endingRail.append(auctionMini(a)));
+    }).catch(() => {
+      if (!container.isConnected) return;
+      endingSection.replaceChildren(
+        sectionHead('Auction House', '#/auction'),
+        homeEmpty('x', 'Could not load auctions', 'Check your connection and try again.', 'Retry', loadEnding),
+      );
+    });
   }
+
+  api.get('/auctions', { sort: 'newest', limit: 10 }).then((res) => {
+    if (!container.isConnected) return;
+    const items = res.items || [];
+    if (!items.length) {
+      listedSection.remove();
+      return;
+    }
+    listedRail.innerHTML = '';
+    items.forEach((a) => listedRail.append(auctionMini(a)));
+  }).catch(() => {
+    if (container.isConnected) listedSection.remove();
+  });
+
+  loadEnding();
 
   startTimerLoop();
   onCleanup(() => {
