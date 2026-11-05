@@ -2,7 +2,7 @@ import { api } from '../api.js?v=20261102c';
 import { store } from '../store.js?v=20261102c';
 import { navigate, onCleanup } from '../router.js?v=20261102c';
 import {
-  el, icon, fmt, toast, emptyState, coinDot, artImg,
+  el, icon, fmt, toast, emptyState, coinDot, artImg, rarityGem,
 } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 
@@ -23,12 +23,12 @@ const TAB_SORT = { browse: 'ending', mine: 'newest', bids: 'ending' };
 
 const RARITIES = [
   { v: null, label: 'All', color: '#9691AE' },
-  { v: 1, label: '🔵 Common', color: '#5B8DEF' },
-  { v: 2, label: '🟠 Rare', color: '#FF9E45' },
-  { v: 3, label: '🟡 Legendary', color: '#FFD166' },
-  { v: 4, label: '💠 Mythic', color: '#5EE7F7' },
-  { v: 5, label: '🌌 Astral', color: '#B18CFF' },
-  { v: 6, label: '🪽 Seraphic', color: '#FF9ECF' },
+  { v: 1, label: 'Common', color: '#5B8DEF' },
+  { v: 2, label: 'Rare', color: '#FF9E45' },
+  { v: 3, label: 'Legendary', color: '#FFD166' },
+  { v: 4, label: 'Mythic', color: '#5EE7F7' },
+  { v: 5, label: 'Astral', color: '#B18CFF' },
+  { v: 6, label: 'Seraphic', color: '#FF9ECF' },
 ];
 
 const STATUS_LABEL = {
@@ -120,9 +120,11 @@ export async function render(container, params, query = {}) {
       class: 'chip au-rarity' + (rarity === r.v ? ' active' : ''),
       type: 'button',
       'data-rarity': String(r.v),
-      text: r.label,
       onclick: () => setRarity(r.v),
-    })),
+    },
+      r.v !== null ? rarityGem(r.color, 8) : null,
+      el('span', { text: r.label }),
+    )),
   );
 
   const toolbar = el('div', { class: 'au-toolbar' },
@@ -214,8 +216,10 @@ export async function render(container, params, query = {}) {
           el('span', {
             class: 'au-rarity-pill',
             style: `--rc:${ch.rarity_color || '#9691AE'}`,
-            text: `${ch.rarity_emoji || ''} ${ch.rarity_name || ''}`.trim(),
-          }),
+          },
+            rarityGem(ch.rarity_color, 7),
+            el('span', { text: ch.rarity_name || '' }),
+          ),
           ownFlag(a, mine, leading),
           a.buy_now_price && active
             ? el('span', { class: 'au-flag buy', text: 'Buy Now' })

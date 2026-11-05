@@ -1,4 +1,4 @@
-import { el, icon, fmt } from './ui.js?v=20261102c';
+import { el, icon, fmt, brandMark } from './ui.js?v=20261102c';
 import { store } from './store.js?v=20261102c';
 import { navigate, startRouter, registerRoutes } from './router.js?v=20261102c';
 import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome } from './tg.js?v=20261102c';
@@ -40,7 +40,8 @@ function renderTopbar() {
     'aria-label': 'Waifu Realm home',
     onclick: () => navigate('/'),
   },
-    el('div', {},
+    brandMark(30),
+    el('div', { class: 'brand-copy' },
       el('span', { text: 'Waifu Realm' }),
       el('small', { text: 'COLLECT · TRADE · WIN' }),
     ),
@@ -169,7 +170,7 @@ function renderGate(devId = '') {
 
   app.append(
     el('div', { class: 'gate' },
-      el('div', { class: 'g-logo', text: 'WR' }),
+      el('div', { class: 'g-logo' }, brandMark(76)),
       el('h1', { style: 'font-size:22px', text: 'Open Waifu Realm in Telegram' }),
       el('p', {
         class: 'muted gate-copy',

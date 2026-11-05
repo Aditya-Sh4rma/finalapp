@@ -41,7 +41,7 @@ export async function render(container, params) {
       el('div', { class: 'hero-body' },
         el('h1', { text: c.name || '', style: 'font-size:20px' }),
         el('div', { class: 'hero-tags' },
-          rarityBadge(c),
+          rarityBadge(c.rarity_name, c.rarity_emoji, c.rarity_color),
           el('span', { class: 'chip',
             style: 'padding:2px 8px;font-size:10.5px',
             text: `ID #${a.character_id}` }),
@@ -85,7 +85,6 @@ export async function render(container, params) {
   function renderInfo() {
     infoCard.innerHTML = '';
     const price = a.current_bid ?? null;
-    const minNext = minBid(price ?? a.starting_bid - 1, a.starting_bid);
 
     infoCard.append(
       el('div', { class: 'row-between' },
@@ -112,6 +111,7 @@ export async function render(container, params) {
       ),
     );
   }
+  renderInfo();
 
   /* ---- actions ---- */
   const actionWrap = el('div', { class: 'mt-12' });
@@ -119,8 +119,6 @@ export async function render(container, params) {
   renderActions();
 
   /* ---- bid history ---- */
-  renderHistory();
-
   function renderHistory() {
     const hist = a.bids || [];
     const card = el('div', { class: 'card mt-12' },
@@ -168,14 +166,15 @@ export async function render(container, params) {
     }
 
     /* manual bid entry */
-    const minNext = minBid(a.current_bid ?? a.starting_bid - 1, a.starting_bid);
+    const minNext = a.min_next_bid
+      ?? minBid(a.current_bid ?? a.starting_bid - 1, a.starting_bid);
 
     const input = el('input', {
       type: 'number', min: String(minNext), value: String(minNext),
       inputmode: 'numeric', placeholder: 'Enter amount',
     });
     const inputAffix = el('div', { class: 'input-affix' }, input);
-    inputAffix.append(el('span', { class: 'affix' }, coinDot(11), 'coins'));
+    inputAffix.append(el('span', { class: 'affix', text: 'coins' }));
 
     const placeBtn = el('button', {
       class: 'btn btn-primary btn-block mt-10',
@@ -186,7 +185,7 @@ export async function render(container, params) {
       el('div', { class: 'form-label', text: 'Your Bid' }),
       inputAffix,
       el('p', { class: 'form-hint',
-        text: `Minimum bid: ${fmt(minBid(a.current_bid ?? a.starting_bid - 1, a.starting_bid))} coins` }),
+        text: `Minimum bid: ${fmt(minNext)} coins` }),
       placeBtn,
     );
 
@@ -252,26 +251,10 @@ export async function render(container, params) {
     }, 4000);
   }
 
-  function rarityBadge(c) {
-    return el('span', {
-      class: 'rarity-badge',
-      style: `--rc:${c.rarity_color}`,
-      text: `${c.rarity_emoji} ${c.rarity_name}`,
-    });
-  }
-
   function minBid(currentBidOrBase, startingBid) {
     const base = currentBidOrBase;
     const inc = Math.ceil(base * 0.05);
     return base + Math.max(inc, 1);
-  }
-
-  function coinDot(size) {
-    return el('span', {
-      style: `width:${size}px;height:${size}px;border-radius:50%;flex-shrink:0;`
-           + 'background:radial-gradient(circle at 32% 30%,#FFE7A8,#F5B93E 70%);'
-           + 'box-shadow:inset 0 -1px 2px rgba(120,60,0,.35);display:inline-block',
-    });
   }
 
   onCleanup(() => pollIv && clearInterval(pollIv));

@@ -36,9 +36,11 @@
 .lg-tab svg { width: 15px; height: 15px; }
 
 .lg-tab.active {
-  background: var(--lg-tab-active, linear-gradient(135deg, #8E44AD, #6C3483));
-  color: #fff;
-  box-shadow: 0 4px 14px rgba(142,68,173,.35);
+  background: var(--lg-tab-active, var(--gradient));
+  color: var(--on-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.24),
+    0 4px 14px -7px rgba(var(--accent-b-rgb), .55);
 }
 
 .lg-tab:active { transform: scale(.97); }
@@ -133,19 +135,25 @@
    ============================================================ */
 
 [data-theme="ivory"] .lg-tabs , [data-theme="soda"] .lg-tabs , [data-theme="light"] .lg-tabs {
-  background: #F4F1F8;
-  border-color: rgba(120,90,160,.2);
-  box-shadow: 0 4px 14px rgba(130,100,170,.1);
+  background:
+    var(--sheen-soft),
+    var(--card);
+  border-color: var(--border);
+  box-shadow: var(--rim-1), var(--elev-1);
 }
 
 [data-theme="ivory"] .lg-tab , [data-theme="soda"] .lg-tab , [data-theme="light"] .lg-tab {
-  color: rgba(80,60,100,.6);
+  color: var(--text-muted);
 }
 
 [data-theme="ivory"] .lg-tab.active , [data-theme="soda"] .lg-tab.active , [data-theme="light"] .lg-tab.active {
-  background: linear-gradient(135deg, #8E44AD, #7D3C98);
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(142,68,173,.25);
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.18), transparent 55%),
+    var(--gradient);
+  color: var(--on-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.32),
+    0 4px 12px -7px rgba(var(--accent-b-rgb), .45);
 }
 
 [data-theme="ivory"] .lg-disc , [data-theme="soda"] .lg-disc , [data-theme="light"] .lg-disc {

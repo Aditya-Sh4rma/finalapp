@@ -848,13 +848,18 @@ button.pf-social-stat:active { background: var(--hover-soft); }
   gap: 14px;
 }
 .gate .g-logo {
+  display: grid; place-items: center;
+  background: none;
+  box-shadow: none;
+}
+.gate .g-logo .brand-mark {
   width: 76px; height: 76px;
   border-radius: 26px;
-  background: var(--gradient);
-  display: grid; place-items: center;
-  font-size: 36px;
-  color: #fff;
-  box-shadow: var(--glow-purple), var(--shadow);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .24),
+    inset 0 -3px 7px rgba(0, 0, 0, .4),
+    0 18px 38px -18px rgba(0, 0, 0, .8),
+    0 6px 16px -8px color-mix(in srgb, var(--accent) 42%, transparent);
 }
 .gate-copy {
   max-width: 290px;
@@ -1518,11 +1523,15 @@ body.no-topbar .tabbar {
 .top-search-btn { width: 38px; height: 38px; border-radius: 13px; }
 .top-search-btn svg { width: 18px; height: 18px; }
 
+@media (max-width: 420px) {
+  .brand small { display: none; }
+}
+
 @media (max-width: 380px) {
   .topbar { padding-left: 10px; padding-right: 10px; gap: 8px; }
-  .brand { min-width: 0; gap: 0; font-size: 15.5px; }
-  .brand > div { min-width: 0; }
-  .brand span {
+  .brand { min-width: 0; gap: 7px; font-size: 15.5px; }
+  .brand-copy { min-width: 0; }
+  .brand-copy span {
     display: block; max-width: 118px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
@@ -1538,8 +1547,9 @@ body.no-topbar .tabbar {
 
 @media (max-width: 340px) {
   .topbar { padding-left: 8px; padding-right: 8px; }
-  .brand { font-size: 15px; }
-  .brand span { max-width: 102px; }
+  .brand { font-size: 14.2px; letter-spacing: 0; gap: 6px; }
+  .brand-copy span { max-width: 104px; }
+  .top-actions { gap: 5px; }
   .coin-pill { padding-right: 8px; font-size: 12px; }
 }
 

@@ -1,7 +1,7 @@
 import { api } from '../api.js?v=20261102c';
 import { store } from '../store.js?v=20261102c';
 import { navigate, onCleanup } from '../router.js?v=20261102c';
-import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js?v=20261102c';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261102c';
 import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261102c';
@@ -11,15 +11,15 @@ let spinning = false;
 let rotation = 0;
 
 const SEGMENTS = [
-  { outcome: 'common',    emoji: '🔵', top: 'COMMON',    bg: '#3157D6', fg: '#C3D7FF' },
-  { outcome: 'coins_50',  emoji: '🪙', top: '+50',  bottom: 'COINS', bg: '#109B6E', fg: '#9CFFD8' },
-  { outcome: 'rare',      emoji: '🟠', top: 'RARE',      bg: '#B02E85', fg: '#FFC0E2' },
-  { outcome: 'coins_100', emoji: '🪙', top: '+100', bottom: 'COINS', bg: '#1E86D6', fg: '#A5EBFF' },
-  { outcome: 'legendary', emoji: '🟡', top: 'LEGENDARY', bg: '#C08A1A', fg: '#FFF0B8' },
-  { outcome: 'mythic',    emoji: '💠', top: 'MYTHIC',    bg: '#5A2BD8', fg: '#DFC2FF' },
-  { outcome: 'coins_200', emoji: '🪙', top: '+200', bottom: 'COINS', bg: '#0FA476', fg: '#A6FFE4' },
-  { outcome: 'astral',    emoji: '🌌', top: 'ASTRAL',    bg: '#6C2FD1', fg: '#EAC8FF' },
-  { outcome: 'seraphic',  emoji: '🪽', top: 'SERAPHIC',  bg: '#C21D52', fg: '#FFC0D2' },
+  { outcome: 'common',    color: '#5B8DEF', top: 'COMMON',    bg: '#3157D6', fg: '#C3D7FF' },
+  { outcome: 'coins_50',  coin: true, top: '+50',  bottom: 'COINS', bg: '#109B6E', fg: '#9CFFD8' },
+  { outcome: 'rare',      color: '#FF9E45', top: 'RARE',      bg: '#B02E85', fg: '#FFC0E2' },
+  { outcome: 'coins_100', coin: true, top: '+100', bottom: 'COINS', bg: '#1E86D6', fg: '#A5EBFF' },
+  { outcome: 'legendary', color: '#FFD166', top: 'LEGENDARY', bg: '#C08A1A', fg: '#FFF0B8' },
+  { outcome: 'mythic',    color: '#5EE7F7', top: 'MYTHIC',    bg: '#5A2BD8', fg: '#DFC2FF' },
+  { outcome: 'coins_200', coin: true, top: '+200', bottom: 'COINS', bg: '#0FA476', fg: '#A6FFE4' },
+  { outcome: 'astral',    color: '#B18CFF', top: 'ASTRAL',    bg: '#6C2FD1', fg: '#EAC8FF' },
+  { outcome: 'seraphic',  color: '#FF9ECF', top: 'SERAPHIC',  bg: '#C21D52', fg: '#FFC0D2' },
 ];
 const SEG = 360 / SEGMENTS.length;
 const SEG_IDX = Object.fromEntries(SEGMENTS.map((s, i) => [s.outcome, i]));
@@ -286,7 +286,7 @@ function wheelLayers(size) {
       class: 'wheel-label',
       style: `transform:translate(-50%,-50%) rotate(${a}deg) translateY(-${R * 0.68}px) rotate(${-a}deg);color:${s.fg}`,
     },
-      el('i', { class: 'wl-ic', text: s.emoji }),
+      el('i', { class: 'wl-ic' }, s.coin ? coinIcon(12) : rarityGem(s.color, 11)),
       el('b', { class: 'wl-tx wl-strong', text: s.top }),
       s.bottom ? el('b', { class: 'wl-tx', text: s.bottom }) : null,
     ));

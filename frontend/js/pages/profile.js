@@ -245,6 +245,7 @@ export async function render(container) {
 
   function setCover(profile) {
     coverArtHost.innerHTML = '';
+    cover.classList.toggle('pf-cover-empty', !profile.banner_url);
     if (!profile.banner_url) return;
     const img = el('img', {
       class: 'pf-cover-art pf-cover-banner',

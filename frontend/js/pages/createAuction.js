@@ -2,7 +2,7 @@ import { api } from '../api.js?v=20261102c';
 import { navigate, onCleanup } from '../router.js?v=20261102c';
 import {
   el, icon, fmt, toast, confirmDialog, emptyState, openSheet,
-  buildCharArt, artImg, coinDot,
+  buildCharArt, artImg, rarityGem,
 } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 
@@ -16,12 +16,12 @@ const DURATIONS = [
 
 const RARITIES = [
   { v: null, label: 'All', color: '#9691AE' },
-  { v: 1, label: '🔵 Common', color: '#5B8DEF' },
-  { v: 2, label: '🟠 Rare', color: '#FF9E45' },
-  { v: 3, label: '🟡 Legendary', color: '#FFD166' },
-  { v: 4, label: '💠 Mythic', color: '#5EE7F7' },
-  { v: 5, label: '🌌 Astral', color: '#B18CFF' },
-  { v: 6, label: '🪽 Seraphic', color: '#FF9ECF' },
+  { v: 1, label: 'Common', color: '#5B8DEF' },
+  { v: 2, label: 'Rare', color: '#FF9E45' },
+  { v: 3, label: 'Legendary', color: '#FFD166' },
+  { v: 4, label: 'Mythic', color: '#5EE7F7' },
+  { v: 5, label: 'Astral', color: '#B18CFF' },
+  { v: 6, label: 'Seraphic', color: '#FF9ECF' },
 ];
 
 const PICKER_SORTS = [
@@ -128,8 +128,10 @@ export async function render(container, params, query) {
               el('span', {
                 class: 'ca-rarity-pill',
                 style: `--rc:${selected.rarity_color || '#9691AE'}`,
-                text: `${selected.rarity_emoji || ''} ${selected.rarity_name || ''}`.trim(),
-              }),
+              },
+                rarityGem(selected.rarity_color, 7),
+                el('span', { text: selected.rarity_name || '' }),
+              ),
               el('span', { class: 'ca-avail-pill',
                 text: selected.available > 0
                   ? `${selected.available} available`
@@ -172,7 +174,7 @@ export async function render(container, params, query) {
     'aria-label': 'Starting bid',
   });
   const startWrap = el('div', { class: 'input-affix ca-input' }, startInput);
-  startWrap.append(el('span', { class: 'affix' }, coinDot(11), 'coins'));
+  startWrap.append(el('span', { class: 'affix', text: 'coins' }));
 
   const buyInput = el('input', {
     type: 'number',
@@ -182,7 +184,7 @@ export async function render(container, params, query) {
     'aria-label': 'Buy now price',
   });
   const buyWrap = el('div', { class: 'input-affix ca-input' }, buyInput);
-  buyWrap.append(el('span', { class: 'affix' }, coinDot(11), 'coins'));
+  buyWrap.append(el('span', { class: 'affix', text: 'coins' }));
 
   const valueHint = el('div', { class: 'ca-value-hint' });
 
@@ -497,8 +499,10 @@ export async function render(container, params, query) {
             el('span', {
               class: 'ca-rarity-pill',
               style: `--rc:${c.rarity_color || '#9691AE'}`,
-              text: `${c.rarity_emoji || ''} ${c.rarity_name || ''}`.trim(),
-            }),
+            },
+              rarityGem(c.rarity_color, 7),
+              el('span', { text: c.rarity_name || '' }),
+            ),
             el('span', { text: `${c.owned} owned` }),
             el('span', { text: `ID #${c.id}` }),
           ),

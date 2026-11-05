@@ -1,7 +1,7 @@
 import { api } from '../api.js?v=20261102c';
 import { store } from '../store.js?v=20261102c';
 import { navigate, onCleanup } from '../router.js?v=20261102c';
-import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt } from '../ui.js?v=20261102c';
+import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt, rarityGem } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 import { idText } from '../usernames.js?v=20261102c';
 
@@ -212,7 +212,10 @@ export async function render(container, params, query = {}) {
             el('div', { class: 'char-name', text: c.name }),
             el('div', { class: 'char-sub' },
               el('span', { text: `ID #${c.id}` }),
-              el('span', { text: `${c.rarity_emoji} ${c.rarity_name}` }),
+              el('span', { class: 'char-rarity' },
+                rarityGem(c.rarity_color, 7),
+                el('span', { text: c.rarity_name }),
+              ),
             ),
           ),
         ));

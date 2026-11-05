@@ -3,7 +3,7 @@ import { store } from '../store.js?v=20261102c';
 import { navigate, onCleanup } from '../router.js?v=20261102c';
 import {
   el, icon, fmt, toast, charCard, skeletonGrid, emptyState,
-  openSheet, artImg,
+  openSheet, artImg, rarityGem,
 } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 
@@ -212,8 +212,10 @@ export async function render(container) {
           el('span', {
             class: 'hm-mini-rarity',
             style: `--rc:${c.rarity_color || '#9691AE'}`,
-            text: `${c.rarity_emoji || ''} ${c.rarity_name || ''}`.trim(),
-          }),
+          },
+            rarityGem(c.rarity_color, 7),
+            el('span', { text: c.rarity_name || '' }),
+          ),
           el('span', { text: `${c.owned} owned` }),
           el('span', { text: `ID #${c.id}` }),
         ),

@@ -106,15 +106,56 @@ export function countdownParts(msLeft) {
 }
 
 export function coinIcon(size = 18) {
-  return el('span', { class: 'coin-dot', style: `width:${size}px;height:${size}px;display:inline-block;border-radius:50%;background:radial-gradient(circle at 32% 30%,#FFE7A8,#F5B93E 70%);box-shadow:inset 0 -1px 2px rgba(120,60,0,.35);flex-shrink:0` });
+  return el('span', {
+    class: 'coin-dot',
+    style: `--cs:${size}px`,
+    'aria-hidden': 'true',
+  });
+}
+
+/* Hand-cut gem used everywhere rarity is shown. Keeps the colour coding
+   but replaces the mixed-platform emoji with one crisp vector mark. */
+export function rarityGem(color, size = 10) {
+  const gem = el('span', {
+    class: 'rarity-gem',
+    style: `--rc:${color || '#9691AE'};--rg:${size}px`,
+    'aria-hidden': 'true',
+  });
+  gem.innerHTML = '<svg viewBox="0 0 12 12" fill="none">'
+    + '<path d="M6 1.05 10.95 6 6 10.95 1.05 6Z" fill="currentColor"/>'
+    + '<path d="M6 1.05 10.95 6 6 10.95 1.05 6Z" stroke="rgba(255,255,255,.55)" stroke-width=".7"/>'
+    + '<path d="M3.35 6h5.3M6 3.35v5.3" stroke="rgba(255,255,255,.55)" stroke-width=".65" stroke-linecap="round"/>'
+    + '</svg>';
+  return gem;
 }
 
 export function rarityBadge(rarityName, rarityEmoji, rarityColor) {
   return el('span', {
     class: 'rarity-badge',
-    style: `--rc:${rarityColor}`,
-    text: `${rarityEmoji} ${rarityName}`,
+    style: `--rc:${rarityColor || '#9691AE'}`,
+  },
+    rarityGem(rarityColor, 9),
+    el('span', { text: rarityName }),
+  );
+}
+
+/* Compact crest used by the topbar and the launch gate. */
+export function brandMark(size = 32) {
+  const mark = el('span', {
+    class: 'brand-mark',
+    style: `--bm:${size}px`,
+    'aria-hidden': 'true',
   });
+  mark.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    + 'stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M6.4 8.1 5.2 3.6l4.3 2.5"/>'
+    + '<path d="M17.6 8.1l1.2-4.5-4.3 2.5"/>'
+    + '<path d="M5.45 9.15c.12 4.9 2.72 8.35 6.55 11.15 3.83-2.8 6.43-6.25 6.55-11.15-2.02-.86-4.2-1.29-6.55-1.29s-4.53.43-6.55 1.29Z"/>'
+    + '<path d="M8.2 11.65c.82-.53 1.72-.53 2.42 0M13.38 11.65c.82-.53 1.72-.53 2.42 0"/>'
+    + '<path d="m12 13.55.9 1.35h-1.8z" fill="currentColor" stroke="none"/>'
+    + '<path d="M8.85 16.25c1.9 1.18 4.4 1.18 6.3 0"/>'
+    + '</svg>';
+  return mark;
 }
 
 export function charCard(c, { count = null, onClick = null, sub = null } = {}) {
@@ -135,7 +176,13 @@ export function charCard(c, { count = null, onClick = null, sub = null } = {}) {
     el('div', { class: 'char-name', title: c.name, text: c.name }),
     el('div', { class: 'char-sub' },
       el('span', { text: `ID #${c.id}` }),
-      el('span', { text: `${c.rarity_emoji} ${c.rarity_name}` }),
+      el('span', {
+        class: 'char-rarity',
+        style: `--rc:${c.rarity_color || '#9691AE'}`,
+      },
+        rarityGem(c.rarity_color, 8),
+        el('span', { text: c.rarity_name || '' }),
+      ),
     ),
     el('div', { class: 'char-sub' },
       el('span', { class: 'char-anime', text: c.anime || '' }),
@@ -479,7 +526,9 @@ export function confirmDialog({ title, body, confirmText = 'Confirm', danger = f
 
 export function coinDot(size = 16) {
   return el('span', {
-    style: `width:${size}px;height:${size}px;border-radius:50%;flex-shrink:0;background:radial-gradient(circle at 32% 30%,#FFE7A8,#F5B93E 70%);box-shadow:inset 0 -1px 2px rgba(120,60,0,.35);display:inline-block`,
+    class: 'coin-dot',
+    style: `--cs:${size}px`,
+    'aria-hidden': 'true',
   });
 }
 

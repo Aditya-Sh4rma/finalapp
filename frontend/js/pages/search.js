@@ -1,15 +1,15 @@
 import { api } from '../api.js?v=20261102c';
 import { navigate, onCleanup } from '../router.js?v=20261102c';
-import { el, icon, charCard, skeletonGrid, emptyState } from '../ui.js?v=20261102c';
+import { el, icon, charCard, skeletonGrid, emptyState, rarityGem } from '../ui.js?v=20261102c';
 
 const RARITIES = [
   { v: null, label: 'All' },
-  { v: 1, label: '🔵 Common' },
-  { v: 2, label: '🟠 Rare' },
-  { v: 3, label: '🟡 Legendary' },
-  { v: 4, label: '💠 Mythic' },
-  { v: 5, label: '🌌 Astral' },
-  { v: 6, label: '🪽 Seraphic' },
+  { v: 1, label: 'Common', color: '#5B8DEF' },
+  { v: 2, label: 'Rare', color: '#FF9E45' },
+  { v: 3, label: 'Legendary', color: '#FFD166' },
+  { v: 4, label: 'Mythic', color: '#5EE7F7' },
+  { v: 5, label: 'Astral', color: '#B18CFF' },
+  { v: 6, label: 'Seraphic', color: '#FF9ECF' },
 ];
 
 export async function render(container) {
@@ -35,14 +35,17 @@ export async function render(container) {
   RARITIES.forEach((r) => chipsRow.append(
     el('button', {
       class: `chip${r.v === null ? ' active' : ''}`,
-      text: r.label,
+      type: 'button',
       onclick: (e) => {
         rarity = r.v;
         chipsRow.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
         e.currentTarget.classList.add('active');
         reload();
       },
-    }),
+    },
+      r.color ? rarityGem(r.color, 9) : null,
+      el('span', { text: r.label }),
+    ),
   ));
 
   container.append(searchBar, chipsRow);

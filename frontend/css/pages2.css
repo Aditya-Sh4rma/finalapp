@@ -1017,7 +1017,7 @@ button.game-card:active {
   display: flex; align-items: center; gap: 5px;
   color: var(--gold); font-weight: 800; font-size: 13px;
 }
-.input-affix .affix::before { content:''; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 32% 30%, #FFE7A8, #F5B93E 70%); }
+.input-affix .affix::before { content:''; width: 12px; height: 12px; flex: 0 0 auto; border-radius: 50%; background: var(--coin-asset) center / contain no-repeat; }
 
 .duration-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .dur-btn {

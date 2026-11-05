@@ -1,7 +1,7 @@
 import { api } from '../api.js?v=20261102c';
 import { store } from '../store.js?v=20261102c';
 import { navigate, onCleanup } from '../router.js?v=20261102c';
-import { el, icon, fmt, charCard, emptyState, avatarEl, artImg } from '../ui.js?v=20261102c';
+import { el, icon, fmt, charCard, emptyState, avatarEl, artImg, rarityGem } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 import { renderStreakCard } from '../../streak/card.js?v=20261102c';
 
@@ -104,8 +104,10 @@ function buildHero(c, userChip) {
           ? el('span', {
               class: 'hh-rarity',
               style: `color:${c.rarity_color || 'var(--gold)'}`,
-              text: `${c.rarity_emoji || ''} ${c.rarity_name || 'Character'}`.trim(),
-            })
+            },
+              rarityGem(c.rarity_color, 9),
+              el('span', { text: c.rarity_name || 'Character' }),
+            )
           : el('span', { class: 'hh-rarity', text: 'WELCOME' }),
         c?.anime ? el('span', { class: 'hh-dot', text: '·' }) : null,
         c?.anime ? el('span', { class: 'hh-anime', text: c.anime }) : null,

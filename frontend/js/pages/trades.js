@@ -1,7 +1,7 @@
 import { api } from '../api.js?v=20261102c';
 import { store } from '../store.js?v=20261102c';
 import { navigate } from '../router.js?v=20261102c';
-import { el, icon, fmt, toast, confirmDialog, emptyState, timeAgo, artImg } from '../ui.js?v=20261102c';
+import { el, icon, fmt, toast, confirmDialog, emptyState, timeAgo, artImg, rarityGem } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 
 export async function render(container) {
@@ -141,7 +141,11 @@ export async function render(container) {
           el('span', {},
             el('span', {}, c ? c.name : `#${it.character_id}`),
             el('b', { class: 'cyan-text', text: ` ×${it.quantity}` }),
-            c ? el('span', { class: 'muted fs-10', html: `<br>${c.rarity_emoji} ${c.rarity_name}` }) : null,
+            c ? el('span', { class: 'muted fs-10 titem-rarity' },
+              el('br'),
+              rarityGem(c.rarity_color, 6),
+              el('span', { text: c.rarity_name }),
+            ) : null,
           ),
         ),
       );
