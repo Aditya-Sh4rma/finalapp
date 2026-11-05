@@ -29,10 +29,25 @@ import * as mines from '../mines/game.js?v=20261102c';
 import * as musicLobby from '../music/lobby.js?v=20261102c';
 import * as musicRoom from '../music/room.js?v=20261102c';
 
+/* Keep native copy/save menus out of the app. Text fields stay editable so
+   paste and normal keyboard editing still work. */
+function lockNativeMenus() {
+  const isEditable = (target) => target instanceof Element
+    && !!target.closest('input, textarea, [contenteditable=""], [contenteditable="true"]');
+
+  document.addEventListener('contextmenu', (e) => {
+    if (!isEditable(e.target)) e.preventDefault();
+  }, { capture: true });
+
+  document.addEventListener('dragstart', (e) => {
+    const target = e.target;
+    if (target instanceof Element && target.closest('img, a')) e.preventDefault();
+  });
+}
+
 function renderTopbar() {
   const bar = document.getElementById('topbar');
   bar.innerHTML = '';
-  bar.oncontextmenu = (e) => e.preventDefault();
 
   const brand = el('button', {
     class: 'brand',
@@ -40,7 +55,6 @@ function renderTopbar() {
     'aria-label': 'Waifu Realm home',
     onclick: () => navigate('/'),
   },
-    brandMark(30),
     el('div', { class: 'brand-copy' },
       el('span', { text: 'Waifu Realm' }),
       el('small', { text: 'COLLECT · TRADE · WIN' }),
@@ -83,7 +97,6 @@ function coinIconSpan() {
 function renderTabbar() {
   const bar = document.getElementById('tabbar');
   bar.innerHTML = '';
-  bar.oncontextmenu = (e) => e.preventDefault();
 
   const mk = (key, path, ic, label) =>
     el('button', {
@@ -264,4 +277,5 @@ async function bootstrap() {
   setInterval(() => store.refreshMe(), 30000);
 }
 
+lockNativeMenus();
 bootstrap();

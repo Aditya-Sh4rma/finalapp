@@ -1,24 +1,9 @@
 import { api } from '../api.js?v=20261102c';
 import { store } from '../store.js?v=20261102c';
 import { navigate, onCleanup } from '../router.js?v=20261102c';
-import { el, icon, fmt, charCard, emptyState, avatarEl, artImg, rarityGem } from '../ui.js?v=20261102c';
+import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 import { renderStreakCard } from '../../streak/card.js?v=20261102c';
-
-function greeting() {
-  let h;
-  try {
-    h = parseInt(new Intl.DateTimeFormat('en-IN',
-      { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }
-    ).format(new Date()), 10);
-  } catch (_) {
-    h = new Date().getHours();
-  }
-  if (h < 5) return 'Up late?';
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
-}
 
 function sectionHead(title, href, label = 'View all') {
   return el('div', { class: 'section-head' },
@@ -86,7 +71,7 @@ function auctionMini(a) {
   return mini;
 }
 
-function buildHero(c, userChip) {
+function buildHero(c) {
   const hero = el('section', { class: 'home-hero' });
   if (c?.rarity_color) hero.style.setProperty('--hh-rc', c.rarity_color);
 
@@ -95,7 +80,6 @@ function buildHero(c, userChip) {
   hero.append(
     el('div', { class: 'hh-shade' }),
     el('div', { class: 'hh-top' },
-      userChip,
       el('span', { class: 'hh-tag', text: c?.event ? 'EVENT DROP' : 'FEATURED' }),
     ),
     el('div', { class: 'hh-body' },
@@ -150,15 +134,6 @@ export async function render(container) {
     container.append(emptyState('x', 'Could not load profile', 'Please reopen the app.'));
     return;
   }
-
-  const meName = me.first_name || `Player ${me.id}`;
-  const userChip = el('div', { class: 'hh-user' },
-    avatarEl(meName, me.photo_url || null, 38),
-    el('div', { class: 'hh-user-copy' },
-      el('p', { text: greeting() }),
-      el('b', { text: meName }),
-    ),
-  );
 
   /* Hero — fills in as soon as the latest character arrives. */
   const heroHost = el('div', { class: 'home-hero-host' },
@@ -249,7 +224,7 @@ export async function render(container) {
     if (!container.isConnected) return;
     const items = res.items || [];
     const featured = items.find((c) => c.event) || items[0] || null;
-    heroHost.replaceChildren(buildHero(featured, userChip));
+    heroHost.replaceChildren(buildHero(featured));
 
     const drops = items.filter((c) => c.id !== featured?.id).slice(0, 8);
     if (!drops.length) {
@@ -259,7 +234,7 @@ export async function render(container) {
     dropsRail.innerHTML = '';
     drops.forEach((c) => dropsRail.append(homeCharCard(c)));
   }).catch(() => {
-    if (container.isConnected) heroHost.replaceChildren(buildHero(null, userChip));
+    if (container.isConnected) heroHost.replaceChildren(buildHero(null));
   });
 
   syncHarem();
