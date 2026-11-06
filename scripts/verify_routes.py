@@ -217,6 +217,19 @@ def main():
             else:
                 fail(route, f"marker missing: {marker}")
 
+            # No content image may expose a real URL to native long-press
+            # menus; the media shield swaps every src for a transparent SVG.
+            img_srcs = pg.evaluate(
+                "() => [...document.querySelectorAll('img')]"
+                ".map(i => i.getAttribute('src') || '')")
+            if img_srcs:
+                leaked = [s for s in img_srcs
+                          if not s.startswith("data:image/svg+xml")]
+                if leaked:
+                    fail(route + " image-shield", str(leaked[:2]))
+                else:
+                    ok(route + " image-shield")
+
         # ---------- 3. harem images: painted background OR graceful fallback ----------
         goto("#/harem")
         imgs_ok = False
