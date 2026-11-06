@@ -231,6 +231,7 @@
 
 .auc-mini {
   width: 168px;
+  text-align: left;
   background: var(--card);
   border: 1px solid var(--stroke);
   border-radius: 16px;

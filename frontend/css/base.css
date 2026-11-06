@@ -157,7 +157,15 @@ html, body {
   -webkit-user-select: none;
   user-select: none;
 }
-img, a, picture, canvas {
+img {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  user-select: none;
+  /* The image must never be the touch target: iOS/Telegram otherwise still
+     offers “Copy Image/Link” for it. Taps land on the surrounding card/button. */
+  pointer-events: none;
+}
+a, picture, canvas {
   -webkit-touch-callout: none;
   -webkit-user-drag: none;
   user-select: none;

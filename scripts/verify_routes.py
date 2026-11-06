@@ -217,13 +217,13 @@ def main():
             else:
                 fail(route, f"marker missing: {marker}")
 
-        # ---------- 3. harem images: real img OR graceful fallback ----------
+        # ---------- 3. harem images: painted background OR graceful fallback ----------
         goto("#/harem")
         imgs_ok = False
         for _ in range(24):
             imgs_ok = pg.evaluate(
                 "() => { const i=[...document.querySelectorAll('#page .char-art img')];"
-                " return i.some(x=>x.naturalWidth>0 && x.complete) ||"
+                " return i.some(x=>getComputedStyle(x).backgroundImage.includes('url(')) ||"
                 " document.querySelectorAll('#page .art-fallback').length>0; }")
             if imgs_ok:
                 break
@@ -231,8 +231,9 @@ def main():
         if imgs_ok:
             detail = pg.evaluate(
                 "() => [...document.querySelectorAll('#page .char-art')].slice(0,6)"
-                ".map(a => (a.querySelector('img') ? 'img:' + (a.querySelector('img')"
-                ".naturalWidth>0 ? 'ok' : 'err') : 'fallback'))")
+                ".map(a => { const img=a.querySelector('img');"
+                " return img ? 'img:' + (getComputedStyle(img).backgroundImage"
+                ".includes('url(') ? 'ok' : 'err') : 'fallback'; })")
             ok(f"harem images render or fall back gracefully {detail}")
         else:
             fail("harem images", "neither images nor fallbacks")

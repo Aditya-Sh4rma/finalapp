@@ -5,6 +5,7 @@ import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic,
 import { initTheme, syncFromServer } from './theme.js?v=20261102c';
 import { api, devAuth } from './api.js?v=20261102c';
 import { openUserSearch } from './userDirectory.js?v=20261102c';
+import { initMediaShield } from './mediaShield.js?v=20261102c';
 
 import * as home from './pages/home.js?v=20261102c';
 import * as lounge from './pages/lounge.js?v=20261102c';
@@ -141,10 +142,12 @@ function devKeyUrl(devId, key) {
 
 function renderGate(devId = '') {
   const app = document.getElementById('app');
-  const open = el('a', {
+  let openUrl = '';
+  const open = el('button', {
     class: 'btn btn-primary gate-open',
-    href: '#',
+    type: 'button',
     hidden: true,
+    onclick: () => { if (openUrl) location.href = openUrl; },
   }, 'Open Mini App');
   const retry = el('button', {
     class: 'btn btn-ghost gate-retry',
@@ -204,7 +207,7 @@ function renderGate(devId = '') {
       const bot = String((cfg && cfg.bot_username) || '').replace(/^@/, '').trim();
       const shortName = String((cfg && cfg.mini_app_short_name) || 'app').trim() || 'app';
       if (!bot) return;
-      open.href = `https://t.me/${encodeURIComponent(bot)}/${encodeURIComponent(shortName)}`;
+      openUrl = `https://t.me/${encodeURIComponent(bot)}/${encodeURIComponent(shortName)}`;
       open.hidden = false;
     })
     .catch(() => {});
@@ -278,4 +281,5 @@ async function bootstrap() {
 }
 
 lockNativeMenus();
+initMediaShield();
 bootstrap();

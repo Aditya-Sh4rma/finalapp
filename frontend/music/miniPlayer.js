@@ -1,6 +1,7 @@
 import { api } from '../js/api.js?v=20261102c';
 import { el } from '../js/ui.js?v=20261102c';
 import { navigate } from '../js/router.js?v=20261102c';
+import { mediaSource } from '../js/mediaShield.js?v=20261102c';
 import { haptic, isTelegram, initData } from '../js/tg.js?v=20261102c';
 import { playSong, stopAudio, pauseLocal, resumeLocal, isPlaying,
          getCurrentPosition, syncServerTime } from './audio.js?v=20261102c';
@@ -374,7 +375,7 @@ function applyState(room) {
   } else if (!session.localPaused) {
     resumeLocal(cur);
   }
-  if (cur.thumbnail && thumbEl && thumbEl.getAttribute('src') !== cur.thumbnail) {
+  if (cur.thumbnail && thumbEl && mediaSource(thumbEl) !== cur.thumbnail) {
     thumbEl.src = cur.thumbnail;
   }
   if (titleEl) titleEl.textContent = cur.title || '';

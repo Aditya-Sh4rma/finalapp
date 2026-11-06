@@ -169,7 +169,9 @@ export async function render(container, params) {
     try { if (!videoEl.paused) videoEl.pause(); } catch (_) {}
   }
 
-  thumbEl.addEventListener('click', () => {
+  // Artwork is pointer-events:none, so the screen itself receives the tap.
+  screen.addEventListener('click', (e) => {
+    if (e.target !== screen) return;
     haptic('light');
     if (lastState && lastState.current && lastState.current.mode === 'video') {
       startVideo();

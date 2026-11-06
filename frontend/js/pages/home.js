@@ -8,7 +8,11 @@ import { renderStreakCard } from '../../streak/card.js?v=20261102c';
 function sectionHead(title, href, label = 'View all') {
   return el('div', { class: 'section-head' },
     el('h2', { text: title }),
-    href ? el('a', { class: 'section-link', href }, label) : null,
+    href ? el('button', {
+      class: 'section-link',
+      type: 'button',
+      onclick: () => navigate(href.replace(/^#/, '')),
+    }, label) : null,
   );
 }
 
@@ -46,7 +50,11 @@ function fillLoadingRail(rail, width, height) {
 
 function auctionMini(a) {
   const c = a.character || {};
-  const mini = el('a', { class: 'auc-mini', href: `#/auction/${a.id}` });
+  const mini = el('button', {
+    class: 'auc-mini',
+    type: 'button',
+    onclick: () => { haptic(); navigate(`/auction/${a.id}`); },
+  });
   const art = el('div', { class: 'art' });
   art.append(artImg(c));
   const price = a.status === 'active'
