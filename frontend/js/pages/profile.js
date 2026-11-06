@@ -326,16 +326,18 @@ export async function render(container) {
 
   function mediaControl(kind, label) {
     const isAvatar = kind === 'avatar';
-    const thumb = el('div', { class: `pf-media-thumb${isAvatar ? ' round' : ''}` });
-    const status = el('span', { class: 'pf-media-status' });
-    const changeLabel = el('span', { text: 'Change' });
+    const preview = el('div', {
+      class: `pf-photo-preview ${isAvatar ? 'is-avatar' : 'is-banner'}`,
+    });
+    const defaultLabel = isAvatar ? 'Change' : 'Change banner';
+    const changeLabel = el('span', { text: defaultLabel });
     const changeBtn = el('button', {
-      class: 'pf-media-btn',
+      class: 'pf-photo-btn',
       type: 'button',
       'aria-label': `Change ${label.toLowerCase()}`,
-    }, icon('camera'), changeLabel);
+    }, icon(isAvatar ? 'camera' : 'image'), changeLabel);
     const removeBtn = el('button', {
-      class: 'pf-media-btn danger',
+      class: 'pf-photo-remove',
       type: 'button',
       text: 'Remove',
       'aria-label': `Remove ${label.toLowerCase()}`,
@@ -360,8 +362,14 @@ export async function render(container) {
       changeBtn.classList.toggle('is-busy', busy);
     }
 
+    function placeholder() {
+      preview.innerHTML = '';
+      preview.append(el('span', { class: 'pf-photo-ph' },
+        icon(isAvatar ? 'user-round' : 'image')));
+    }
+
     function paint(previewUrl = null) {
-      thumb.innerHTML = '';
+      preview.innerHTML = '';
       const showUrl = previewUrl || url();
       if (showUrl) {
         const img = el('img', {
@@ -371,34 +379,18 @@ export async function render(container) {
           decoding: 'async',
           referrerpolicy: 'no-referrer',
         });
-        img.addEventListener('error', () => {
-          thumb.innerHTML = '';
-          thumb.append(el('span', { class: 'pf-media-ph' },
-            icon(isAvatar ? 'user' : 'image')));
-        });
-        thumb.append(img);
+        img.addEventListener('error', placeholder);
+        preview.append(img);
       } else {
-        thumb.append(el('span', { class: 'pf-media-ph' },
-          icon(isAvatar ? 'user' : 'image')));
+        placeholder();
       }
-      const custom = isCustom();
-      if (isAvatar && !custom && showUrl) {
-        status.textContent = 'Telegram photo';
-        status.dataset.state = 'telegram';
-      } else if (custom) {
-        status.textContent = 'Custom image';
-        status.dataset.state = 'custom';
-      } else {
-        status.textContent = 'No image';
-        status.dataset.state = 'none';
-      }
-      removeBtn.hidden = !custom;
+      removeBtn.hidden = !isCustom();
     }
 
     function sync() {
       paint();
       removeBtn.disabled = false;
-      setChangeState('Change', false);
+      setChangeState(defaultLabel, false);
     }
 
     changeBtn.addEventListener('click', () => input.click());
@@ -445,15 +437,27 @@ export async function render(container) {
       }
     });
 
-    const row = el('div', { class: 'pf-media-row' },
-      thumb,
-      el('div', { class: 'pf-media-body' },
-        el('b', { text: label }),
-        status,
-      ),
-      el('div', { class: 'pf-media-actions' }, changeBtn, removeBtn),
-      input,
-    );
+    let row;
+    if (isAvatar) {
+      row = el('div', { class: 'pf-photo-row' },
+        preview,
+        el('div', { class: 'pf-photo-main' },
+          el('span', { class: 'pf-photo-label', text: 'Profile photo' }),
+          el('div', { class: 'pf-photo-actions' }, changeBtn, removeBtn),
+        ),
+        input,
+      );
+    } else {
+      row = el('div', { class: 'pf-photo-block' },
+        el('div', { class: 'pf-photo-head' },
+          el('span', { class: 'pf-photo-label', text: 'Banner' }),
+          removeBtn,
+        ),
+        preview,
+        el('div', { class: 'pf-photo-actions' }, changeBtn),
+        input,
+      );
+    }
     paint();
     row.sync = sync;
     return row;
@@ -486,14 +490,15 @@ export async function render(container) {
       type: 'button',
       'aria-label': 'Close editor',
     }, icon('x'));
-    const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancel' });
+    const cancelBtn = el('button', { class: 'btn pf-btn-cancel', type: 'button', text: 'Cancel' });
     const saveLabel = el('span', { text: 'Save' });
-    const saveBtn = el('button', { class: 'btn btn-primary', type: 'button' },
+    const saveBtn = el('button', { class: 'btn pf-btn-save', type: 'button' },
       icon('check'), saveLabel);
 
     const setSaving = (busy) => {
       saveBtn.disabled = busy || !nameInput.value.trim();
       saveBtn.classList.toggle('is-busy', busy);
+      saveBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
       saveLabel.textContent = busy ? 'Saving…' : 'Save';
     };
 
@@ -523,33 +528,21 @@ export async function render(container) {
 
     const content = el('div', { class: 'pf-edit-sheet' },
       el('header', { class: 'pf-edit-head' },
-        el('div', {},
-          el('h2', { class: 'pf-edit-title', text: 'Make it yours' }),
-          el('p', { class: 'pf-edit-sub', text: 'Update your photos, name and bio. Changes are visible to everyone.' }),
-        ),
+        el('h2', { class: 'pf-edit-title', text: 'Edit profile' }),
         closeBtn,
       ),
 
       el('div', { class: 'pf-edit-body' },
-        el('section', { class: 'pf-edit-sec' },
-          el('div', { class: 'pf-edit-sec-head' },
-            el('span', { class: 'pf-edit-sec-title', text: 'Photos' }),
-            el('span', { class: 'pf-edit-sec-hint', text: 'Tap change to replace' }),
-          ),
-          el('div', { class: 'pf-media' },
-            mediaRows,
-            el('p', { class: 'pf-media-note', text: 'JPG, PNG or WebP · up to 8 MB. Images are optimized automatically.' }),
-          ),
-        ),
+        el('section', { class: 'pf-edit-photos' }, mediaRows),
 
-        el('section', { class: 'pf-edit-sec' },
+        el('section', { class: 'pf-edit-fields' },
           el('div', { class: 'pf-field' },
             el('div', { class: 'pf-field-head' },
               el('label', { class: 'pf-field-label', for: 'pf-edit-name', text: 'Display name' }),
               nameCount,
             ),
             el('div', { class: 'pf-input-shell' },
-              el('span', { class: 'pf-input-ic' }, icon('user')),
+              el('span', { class: 'pf-input-ic' }, icon('user-round')),
               nameInput,
             ),
           ),
@@ -560,14 +553,9 @@ export async function render(container) {
               bioCount,
             ),
             el('div', { class: 'pf-input-shell area' },
-              el('span', { class: 'pf-input-ic' }, icon('edit')),
+              el('span', { class: 'pf-input-ic' }, icon('notebook-pen')),
               bioInput,
             ),
-          ),
-
-          el('p', { class: 'pf-edit-help' },
-            icon('lock'),
-            el('span', { text: 'Your name and bio are visible to everyone in the Mini App.' }),
           ),
         ),
       ),

@@ -104,24 +104,19 @@ function renderTabbar() {
       class: 'tab-item',
       type: 'button',
       'data-key': key,
+      'aria-label': label,
       onclick: () => navigate(path),
-    }, icon(ic), label);
+    },
+      el('span', { class: 'tab-ic' }, icon(ic)),
+      el('span', { class: 'tab-label', text: label }),
+    );
 
   bar.append(
-    mk('/', '/', 'home', 'Home'),
+    mk('/', '/', 'house', 'Home'),
     mk('/lounge', '/lounge', 'sofa', 'Lounge'),
-    (() => {
-      const wrap = el('div', { class: 'tab-spin-wrap' });
-      wrap.append(el('button', {
-        class: 'tab-spin',
-        type: 'button',
-        'aria-label': 'Spin',
-        onclick: () => { haptic(); navigate('/spin'); },
-      }, icon('zap')));
-      return wrap;
-    })(),
-    mk('/market', '/market', 'market', 'Market'),
-    mk('/profile', '/profile', 'user', 'Profile'),
+    mk('/spin', '/spin', 'gamepad-2', 'Game'),
+    mk('/market', '/market', 'shopping-cart', 'Market'),
+    mk('/profile', '/profile', 'user-round', 'Profile'),
   );
 }
 

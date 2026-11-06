@@ -117,7 +117,10 @@ function runCleanups() {
 }
 
 function setActiveTab(path) {
-  document.querySelectorAll('.tab-item').forEach((t) => t.classList.remove('active'));
+  document.querySelectorAll('.tab-item').forEach((t) => {
+    t.classList.remove('active');
+    t.removeAttribute('aria-current');
+  });
   let key = '/';
   if (path.startsWith('/lounge') || path.startsWith('/chat') || path.startsWith('/music')) key = '/lounge';
   else if (path.startsWith('/spin') || path.startsWith('/brickstacker') || path.startsWith('/mines')) key = '/spin';
@@ -125,7 +128,10 @@ function setActiveTab(path) {
   else if (path.startsWith('/profile') || path.startsWith('/settings') || path.startsWith('/transactions') || path.startsWith('/user/')) key = '/profile';
   else if (path === '/') key = '/';
   const tab = document.querySelector(`.tab-item[data-key="${key}"]`);
-  if (tab) tab.classList.add('active');
+  if (tab) {
+    tab.classList.add('active');
+    tab.setAttribute('aria-current', 'page');
+  }
 }
 
 /* ============================================================

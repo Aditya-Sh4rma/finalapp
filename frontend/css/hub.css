@@ -300,7 +300,7 @@
 
 /* Fixed dock over long lists: drop the per-frame backdrop blur. */
 body.perf-list-page .tabbar {
-  background: var(--bg);
+  background: var(--card);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

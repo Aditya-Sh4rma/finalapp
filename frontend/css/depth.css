@@ -33,13 +33,13 @@ body::before {
 
 /* ---------- tactile press: everything settles into the page ---------- */
 .btn, .chip, .qa-item, .action-btn, .char-card, .auc-mini,
-.tab-spin, .icon-btn, .seg-btn, .theme-card, .menu-item,
+.icon-btn, .seg-btn, .theme-card, .menu-item,
 .pill-tab, .lg-tab, .hm-row, .au-row {
   transition: transform .12s ease, box-shadow .18s ease, filter .18s ease,
               background .18s ease, border-color .18s ease;
 }
 .btn:active, .chip:active, .qa-item:active, .action-btn:active,
-.char-card:active, .auc-mini:active, .tab-spin:active,
+.char-card:active, .auc-mini:active,
 .icon-btn:active, .theme-card:active, .menu-item:active,
 .pill-tab:active, .lg-tab:active, .hm-row:active, .au-row:active {
   transform: translateY(1px) scale(.985);
@@ -54,7 +54,7 @@ body::before {
     0 1px 2px rgba(0, 0, 0, .18),
     0 8px 18px -10px rgba(0, 0, 0, .48);
 }
-.btn-primary, .tab-spin, .chip.active {
+.btn-primary, .chip.active {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .34),
     inset 0 -3px 6px rgba(0, 0, 0, .18),
@@ -131,30 +131,9 @@ body::before {
     0 12px 30px -20px rgba(0, 0, 0, .55);
 }
 .tabbar {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, .045), transparent 46%),
-    var(--nav-bg);
-  box-shadow:
-    inset 0 1px 0 var(--edge-light),
-    inset 0 -1px 0 rgba(0, 0, 0, .16),
-    0 2px 4px rgba(0, 0, 0, .18),
-    0 22px 46px -18px rgba(0, 0, 0, .65);
-  border-radius: 24px;
-}
-.tabbar::before {
-  content: '';
-  position: absolute; inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(70% 60% at 50% 0%, rgba(255, 255, 255, .055), transparent 70%);
-}
-.tab-spin {
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, .34),
-    inset 0 -5px 9px rgba(0, 0, 0, .22),
-    0 2px 4px rgba(0, 0, 0, .22),
-    0 12px 26px -10px rgba(var(--accent-b-rgb), .55),
-    0 0 0 5px color-mix(in srgb, var(--bg) 78%, transparent);
+  background: var(--card);
+  box-shadow: var(--elev-2);
+  border-radius: 20px;
 }
 
 /* ---------- bottom sheets ---------- */
@@ -682,7 +661,6 @@ body::after {
 
 /* kitsune: dark text on gold gradient needs a light crown, not a dark one */
 [data-theme="kitsune"] .btn-primary,
-[data-theme="kitsune"] .tab-spin,
 [data-theme="kitsune"] .chip.active {
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
 }
