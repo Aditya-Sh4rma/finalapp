@@ -1,4 +1,4 @@
-import { api } from '../js/api.js?v=20261102c';
+import { api, devAuth } from '../js/api.js?v=20261102c';
 import { store } from '../js/store.js?v=20261102c';
 import { el, toast } from '../js/ui.js?v=20261102c';
 import { navigate, onCleanup } from '../js/router.js?v=20261102c';
@@ -7,6 +7,7 @@ import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
          syncServerTime, pauseLocal, nowMs, isPlaying, isUnlocked } from './audio.js?v=20261102c';
 import { miniPlayer } from './miniPlayer.js?v=20261102c';
+import { openInviteSheet } from '../js/musicRooms.js?v=20261102c';
 
 let viewGen = 0;
 
@@ -24,6 +25,7 @@ const P_FS = '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2
 const P_CHAT = '<path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 21l1.6-4.2A8.5 8.5 0 1 1 21 12z"/>';
 const P_BACK = '<path d="M15 18l-6-6 6-6"/>';
 const P_SEND = '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>';
+const P_INVITE = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>';
 
 const tsOf = (m) => (m && m.ts ? (new Date(m.ts).getTime() || 0) : 0);
 
@@ -86,6 +88,21 @@ export async function render(container, params) {
   const codeVal = el('span', { class: 'mr-code-val', text: '—' });
   const listenersEl = el('span', { class: 'mr-online-num', text: '0' });
 
+  const inviteBtn = el('button', {
+    class: 'mr-hdr-btn mr-invite-btn',
+    type: 'button',
+    'aria-label': 'Invite friends',
+    title: 'Invite friends',
+    onclick: () => {
+      haptic('light');
+      openInviteSheet({
+        roomId,
+        roomName: (lastState && lastState.room_name) || 'Music Room',
+      });
+    },
+  }, svgIcon(P_INVITE));
+  inviteBtn.style.display = 'none';
+
   const header = el('div', { class: 'mr-header' },
     el('button', {
       class: 'mr-hdr-btn', 'aria-label': 'Back',
@@ -103,6 +120,7 @@ export async function render(container, params) {
           } catch (_) { toast('Code: ' + codeVal.textContent); }
         },
       }, codeVal, svgIcon('<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>'))),
+    inviteBtn,
     el('div', { class: 'mr-online-wrap' },
       el('div', { class: 'mr-online-dot' }),
       listenersEl));
@@ -443,6 +461,7 @@ export async function render(container, params) {
     listenersEl.textContent = String((room.members || []).length);
 
     endB.style.display = (myId == null || room.host_id === myId) ? '' : 'none';
+    inviteBtn.style.display = (myId != null && room.host_id === myId) ? '' : 'none';
 
     renderQueue(room.queue || []);
     syncChat(room.chat || []);
@@ -666,8 +685,9 @@ export async function render(container, params) {
     let auth;
     if (isTelegram()) auth = 'token=' + encodeURIComponent(initData());
     else {
-      const dev = new URLSearchParams(location.search).get('dev_id');
-      auth = 'dev_id=' + encodeURIComponent(dev || '');
+      const dev = devAuth();
+      auth = 'dev_id=' + encodeURIComponent(dev?.id || '')
+        + '&dev_key=' + encodeURIComponent(dev?.key || '');
     }
     return proto + '//' + location.host + '/api/v1/music/ws?room=' + roomId + '&' + auth;
   }

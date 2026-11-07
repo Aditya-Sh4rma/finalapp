@@ -1,4 +1,4 @@
-import { api } from '../js/api.js?v=20261102c';
+import { api, devAuth } from '../js/api.js?v=20261102c';
 import { el } from '../js/ui.js?v=20261102c';
 import { navigate } from '../js/router.js?v=20261102c';
 import { mediaSource } from '../js/mediaShield.js?v=20261102c';
@@ -279,8 +279,9 @@ function wsUrl() {
   let auth;
   if (isTelegram()) auth = 'token=' + encodeURIComponent(initData());
   else {
-    const dev = new URLSearchParams(location.search).get('dev_id');
-    auth = 'dev_id=' + encodeURIComponent(dev || '');
+    const dev = devAuth();
+    auth = 'dev_id=' + encodeURIComponent(dev?.id || '')
+      + '&dev_key=' + encodeURIComponent(dev?.key || '');
   }
   return proto + '//' + location.host + '/api/v1/music/ws?room=' + session.roomId + '&' + auth;
 }

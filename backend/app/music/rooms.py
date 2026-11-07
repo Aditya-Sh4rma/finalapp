@@ -16,6 +16,7 @@ CHAT_MAX = 200
 LUMINE_ID = 0
 LUMINE_NAME = "Lumine Music"
 GRACE_TTL = 45.0
+INVITE_MAX = 20
 
 ROOMS: dict[str, dict] = {}
 CONNS: dict[str, dict[int, set]] = {}
@@ -48,12 +49,17 @@ def _default_name(host: dict) -> str:
     return (f"{base}'s Room" if base else "Music Room")[:40]
 
 
-def _new_room(rid: str, host: dict, name: str | None) -> dict:
+def _new_room(rid: str, host: dict, name: str | None,
+              visibility: str = "public") -> dict:
     return {
         "id": rid,
         "code": _code(),
         "name": (name or "").strip()[:40] or _default_name(host),
         "host_id": host["id"],
+        "visibility": ("private"
+                       if str(visibility or "").strip().lower() == "private"
+                       else "public"),
+        "invites": {},
         "members": {},
         "queue": [],
         "current": None,
@@ -97,7 +103,8 @@ def _member(user: dict) -> dict:
     }
 
 
-async def create(host: dict, name: str | None = None) -> dict:
+async def create(host: dict, name: str | None = None,
+                 visibility: str = "public") -> dict:
     live = [r for r in ROOMS.values() if len(r["members"]) > 0]
     if len(live) >= MAX_ROOMS:
         raise RoomError(503, "ROOMS_BUSY", "Too many rooms right now, try again soon")
@@ -105,10 +112,82 @@ async def create(host: dict, name: str | None = None) -> dict:
         if r["host_id"] == host["id"] and len(r["members"]) > 0:
             return r
     rid = f"mr{random.randint(10**11, 10**12 - 1)}"
-    room = _new_room(rid, host, name)
+    room = _new_room(rid, host, name, visibility)
     room["members"][host["id"]] = _member(host)
     ROOMS[rid] = room
     return room
+
+
+async def invite(room: dict, inviter_id: int, user_ids: list[int]) -> list[int]:
+    if room["host_id"] != inviter_id:
+        raise RoomError(403, "HOST_ONLY", "Only the host can invite players")
+    added = []
+    invites = room.setdefault("invites", {})
+    for raw in (user_ids or [])[:INVITE_MAX]:
+        try:
+            uid = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if uid == inviter_id or uid in room["members"] or uid in invites:
+            continue
+        invites[uid] = {"invited_at": utcnow().isoformat()}
+        added.append(uid)
+    if added:
+        from backend.app.services.harem import create_notification
+        host_name = room["members"].get(inviter_id, {}).get("name") or "The host"
+        for uid in added:
+            try:
+                await create_notification(
+                    uid, "music_invite",
+                    f"{host_name} invited you to a music room",
+                    room.get("name") or "Music Room",
+                    {"room_id": room["id"], "code": room["code"]},
+                )
+            except Exception:
+                logger.exception("music invite notification failed")
+    return added
+
+
+def list_rooms(viewer_id: int) -> dict:
+    items = []
+    for room in ROOMS.values():
+        members = room["members"]
+        if not members:
+            continue
+        private = room.get("visibility", "public") == "private"
+        is_member = viewer_id in members
+        invited = viewer_id in room.get("invites", {})
+        if private and not is_member and not invited:
+            continue
+        cur = room.get("current") or {}
+        host = members.get(room["host_id"]) or {}
+        items.append({
+            "room_id": room["id"],
+            "room_name": room.get("name", "Music Room"),
+            "visibility": "private" if private else "public",
+            "host_id": room["host_id"],
+            "host_name": host.get("name") or "Host",
+            "listeners": len(members),
+            "online": sum(1 for m in members.values() if m.get("connected")),
+            "now_playing": cur.get("title"),
+            "paused": bool(cur.get("paused")),
+            "is_member": is_member,
+            "is_host": room["host_id"] == viewer_id,
+            "is_private": private,
+            "created_at": room["created_at"].isoformat(),
+        })
+    items.sort(key=lambda r: r["created_at"], reverse=True)
+    return {"items": items, "total": len(items)}
+
+
+async def join_room(room_id: str, user: dict) -> dict:
+    room = get(room_id)
+    if user["id"] in room["members"]:
+        return room
+    if (room.get("visibility") == "private"
+            and user["id"] not in room.get("invites", {})):
+        raise RoomError(403, "PRIVATE_ROOM", "This room is invite-only")
+    return await join(room["code"], user)
 
 
 async def join(code: str, user: dict) -> dict:
@@ -118,6 +197,9 @@ async def join(code: str, user: dict) -> dict:
                         "Room not found. Check the code — it may have expired.")
     if user["id"] in room["members"]:
         return room
+    if (room.get("visibility") == "private"
+            and user["id"] not in room.get("invites", {})):
+        raise RoomError(403, "PRIVATE_ROOM", "This room is invite-only")
     if len(room["members"]) >= MAX_MEMBERS:
         raise RoomError(400, "ROOM_FULL", "That room is full")
     room["members"][user["id"]] = _member(user)
@@ -327,6 +409,7 @@ def serialize(room: dict, viewer_id: int) -> dict:
         "code": room["code"],
         "room_name": room.get("name", "Music Room"),
         "host_id": room["host_id"],
+        "visibility": room.get("visibility", "public"),
         "you_id": viewer_id,
         "members": members_out,
         "current": current_out,
@@ -341,6 +424,9 @@ def stats() -> dict:
     return {
         "rooms_live": len(live),
         "listeners": sum(len(r["members"]) for r in live),
+        "online": sum(
+            1 for r in live for m in r["members"].values()
+            if m.get("connected")),
     }
 
 

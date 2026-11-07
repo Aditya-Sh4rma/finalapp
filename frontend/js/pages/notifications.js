@@ -16,11 +16,13 @@ const TYPE_META = {
   trade_declined: { ic: 'x', color: '#F43F5E' },
   trade_cancelled: { ic: 'x', color: '#9691AE' },
   new_message: { ic: 'chat', color: '#0899B8' },
+  music_invite: { ic: 'music-2', color: '#7C5CD6' },
 };
 
 function routeFor(n) {
   const d = n.data || {};
   if (n.type === 'new_message' && d.conversation_id) return `/chat/${d.conversation_id}`;
+  if (n.type === 'music_invite' && d.room_id) return `/music/room/${d.room_id}`;
   if (n.type === 'trade_request' && d.trade_id) return '/trades';
   if ((n.type || '').startsWith('trade_')) return '/trades';
   if ((n.type || '').startsWith('auction') || n.type === 'buy_now') {

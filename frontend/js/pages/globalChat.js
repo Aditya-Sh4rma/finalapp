@@ -4,6 +4,7 @@ import { onCleanup, navigate } from '../router.js?v=20261102c';
 import { el, icon, fmtTime, toast } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 import { idText } from '../usernames.js?v=20261102c';
+import { openCreateRoom } from '../musicRooms.js?v=20261102c';
 
 let CHAT_MAX = 2000;
 const GROUP_WINDOW_MS = 180000;
@@ -39,9 +40,17 @@ export async function render(container) {
   }
 
   const onlineNum = el('span', {});
-  const chatHeader = el('div', { class: 'row-between mb-8' },
-    el('h2', { class: 'fs-18 fw-800', text: 'Global Chat' }),
-    el('span', { class: 'row', style: 'gap:5px;font-size:11px;font-weight:700;color:var(--success)' },
+  const menuBtn = el('button', {
+    class: 'gc-menu-btn',
+    type: 'button',
+    'aria-label': 'Open rooms',
+    'aria-expanded': 'false',
+    'aria-controls': 'rooms-drawer',
+  }, icon('menu'));
+  const chatHeader = el('div', { class: 'row-between mb-8 gc-head' },
+    el('div', { class: 'gc-head-left' }, menuBtn,
+      el('h2', { class: 'gc-title', text: 'Global Chat' })),
+    el('span', { class: 'gc-presence' },
       el('div', { class: 'online-dot' }), onlineNum));
 
   const scrollEl = el('div', { class: 'chat-scroll' });
@@ -62,6 +71,282 @@ export async function render(container) {
   const sendBtn = el('button', { class: 'send-btn' }, icon('send'));
   const composerWrap = el('div', { class: 'chat-composer' },
     stickerToggleBtn, composerInput, sendBtn);
+
+  /* ---------- Rooms drawer ---------- */
+  let roomsLayer = null;
+  let roomsDrawer = null;
+  let roomsScrim = null;
+  let roomsListEl = null;
+  let roomsOnlineEl = null;
+  let roomsOpen = false;
+  let roomsTimer = null;
+  let roomsSeq = 0;
+  let roomsDrag = null;
+  let roomsSwiped = false;
+  let roomsFocusBefore = null;
+
+  function setRoomsOnline(count) {
+    if (!roomsOnlineEl) return;
+    roomsOnlineEl.textContent = `${Number(count) || 0} online`;
+  }
+
+  function roomsNote(text, retry = false) {
+    roomsListEl.innerHTML = '';
+    const box = el('div', { class: 'rooms-note' },
+      el('span', { text }));
+    if (retry) {
+      box.append(el('button', {
+        class: 'rooms-retry',
+        type: 'button',
+        onclick: () => loadRooms(),
+      }, 'Retry'));
+    }
+    roomsListEl.append(box);
+  }
+
+  function renderRooms(items) {
+    if (!roomsListEl) return;
+    roomsListEl.innerHTML = '';
+    if (!items.length) {
+      roomsNote('No active rooms');
+      return;
+    }
+    for (const room of items) {
+      const listeners = Number(room.listeners) || 0;
+      const row = el('button', {
+        class: 'rooms-item',
+        type: 'button',
+        'data-room-id': room.room_id,
+        onclick: () => joinRoomFromDrawer(room, row),
+      },
+        el('span', { class: 'rooms-dot', 'aria-hidden': 'true' }),
+        el('span', { class: 'rooms-item-main' },
+          el('span', { class: 'rooms-item-name',
+            text: room.room_name || 'Music Room' }),
+          el('span', { class: 'rooms-item-meta',
+            text: `${listeners} ${listeners === 1 ? 'member' : 'members'}`
+              + (room.is_private ? ' · Private' : '') })));
+      roomsListEl.append(row);
+    }
+  }
+
+  async function joinRoomFromDrawer(room, row) {
+    if (row.dataset.busy === '1') return;
+    row.dataset.busy = '1';
+    row.disabled = true;
+    row.classList.add('is-busy');
+    haptic('light');
+    try {
+      if (!room.is_member) {
+        await api.post(`/music/rooms/${room.room_id}/join`, {},
+          { timeout: 15000 });
+      }
+      closeRooms(false);
+      navigate(`/music/room/${room.room_id}`);
+    } catch (e) {
+      row.dataset.busy = '';
+      row.disabled = false;
+      row.classList.remove('is-busy');
+      toast(e.message || 'Could not join room', 'error');
+      loadRooms();
+    }
+  }
+
+  async function loadRooms() {
+    if (!roomsListEl) return;
+    const seq = ++roomsSeq;
+    if (!roomsListEl.querySelector('.rooms-item')) {
+      roomsListEl.innerHTML = '';
+      roomsListEl.append(el('div', { class: 'rooms-note' },
+        el('div', { class: 'spinner rooms-spinner' })));
+    }
+    const [list, stats] = await Promise.allSettled([
+      api.get('/music/rooms'),
+      api.get('/music/rooms/stats'),
+    ]);
+    if (seq !== roomsSeq || !roomsOpen) return;
+    if (stats.status === 'fulfilled') {
+      const s = stats.value || {};
+      setRoomsOnline(s.online ?? s.listeners ?? 0);
+    }
+    if (list.status === 'fulfilled') {
+      renderRooms(list.value.items || []);
+    } else {
+      roomsNote((list.reason && list.reason.message) || 'Could not load rooms', true);
+    }
+  }
+
+  function openCreateFromDrawer() {
+    haptic('light');
+    openCreateRoom({
+      onCreated: (res) => {
+        closeRooms(false);
+        navigate(`/music/room/${res.room_id}`);
+      },
+    });
+  }
+
+  function onDrawerPointerDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    roomsDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false };
+  }
+
+  function onDrawerPointerMove(e) {
+    if (!roomsDrag || e.pointerId !== roomsDrag.id) return;
+    const dx = e.clientX - roomsDrag.x;
+    const dy = e.clientY - roomsDrag.y;
+    if (!roomsDrag.active) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dy) > Math.abs(dx)) { roomsDrag = null; return; }
+      roomsDrag.active = true;
+      roomsDrawer.classList.add('is-dragging');
+      try { roomsDrawer.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    const offset = dx < 0 ? dx : dx * .12;
+    roomsDrawer.style.transform = `translateX(${offset}px)`;
+    roomsScrim.style.opacity = String(Math.max(0, 1 + offset / 320));
+    if (e.cancelable) e.preventDefault();
+  }
+
+  function onDrawerPointerUp(e) {
+    if (!roomsDrag || e.pointerId !== roomsDrag.id) return;
+    const dx = e.clientX - roomsDrag.x;
+    const active = roomsDrag.active;
+    roomsDrag = null;
+    if (!active) return;
+    roomsSwiped = true;
+    setTimeout(() => { roomsSwiped = false; }, 80);
+    roomsDrawer.classList.remove('is-dragging');
+    roomsDrawer.style.transform = '';
+    roomsScrim.style.opacity = '';
+    if (dx < -64) closeRooms();
+  }
+
+  function buildRoomsDrawer() {
+    if (roomsLayer) return;
+    const closeBtn = el('button', {
+      class: 'rooms-close',
+      type: 'button',
+      'aria-label': 'Close rooms',
+    }, icon('x'));
+    const plusBtn = el('button', {
+      class: 'rooms-add',
+      type: 'button',
+      'aria-label': 'Create music room',
+      onclick: openCreateFromDrawer,
+    }, icon('plus'));
+    const createBtn = el('button', {
+      class: 'rooms-create',
+      type: 'button',
+      onclick: openCreateFromDrawer,
+    }, icon('plus-circle'), el('span', { text: 'Create Room' }));
+
+    roomsListEl = el('div', { class: 'rooms-list' });
+    roomsOnlineEl = el('span', { text: '0 online' });
+
+    roomsDrawer = el('aside', {
+      class: 'rooms-drawer',
+      id: 'rooms-drawer',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': 'rooms-title',
+    },
+      el('div', { class: 'rooms-head' },
+        el('h2', { class: 'rooms-title', id: 'rooms-title', text: 'Rooms' }),
+        closeBtn),
+      el('div', { class: 'rooms-body' },
+        el('div', { class: 'rooms-section-head' },
+          el('span', { class: 'rooms-section-title' },
+            icon('music-2'), el('span', { text: 'Music Rooms' })),
+          plusBtn),
+        roomsListEl,
+        createBtn),
+      el('div', { class: 'rooms-foot' },
+        icon('users'), roomsOnlineEl),
+    );
+    roomsScrim = el('div', { class: 'rooms-scrim', 'aria-hidden': 'true' });
+    roomsLayer = el('div', {
+      class: 'rooms-layer',
+      'aria-hidden': 'true',
+    }, roomsScrim, roomsDrawer);
+    roomsDrawer.inert = true;
+    closeBtn.onclick = () => closeRooms();
+    roomsScrim.addEventListener('click', () => closeRooms());
+    roomsDrawer.addEventListener('pointerdown', onDrawerPointerDown);
+    roomsDrawer.addEventListener('pointermove', onDrawerPointerMove);
+    roomsDrawer.addEventListener('pointerup', onDrawerPointerUp);
+    roomsDrawer.addEventListener('pointercancel', onDrawerPointerUp);
+    roomsDrawer.addEventListener('click', (e) => {
+      if (!roomsSwiped) return;
+      roomsSwiped = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+    document.body.append(roomsLayer);
+  }
+
+  function openRooms() {
+    if (roomsOpen) return;
+    buildRoomsDrawer();
+    roomsOpen = true;
+    roomsFocusBefore = document.activeElement;
+    roomsLayer.classList.add('is-open');
+    roomsLayer.removeAttribute('aria-hidden');
+    roomsDrawer.inert = false;
+    menuBtn.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('rooms-open');
+    loadRooms();
+    clearInterval(roomsTimer);
+    roomsTimer = setInterval(loadRooms, 15000);
+    setTimeout(() => {
+      if (!roomsOpen) return;
+      const btn = roomsDrawer && roomsDrawer.querySelector('.rooms-close');
+      if (btn) btn.focus({ preventScroll: true });
+    }, 240);
+  }
+
+  function closeRooms(restoreFocus = true) {
+    if (!roomsOpen) return;
+    roomsOpen = false;
+    clearInterval(roomsTimer);
+    roomsTimer = null;
+    if (roomsDrawer) {
+      roomsDrawer.classList.remove('is-dragging');
+      roomsDrawer.style.transform = '';
+      roomsDrawer.inert = true;
+    }
+    if (roomsScrim) roomsScrim.style.opacity = '';
+    roomsLayer.classList.remove('is-open');
+    roomsLayer.setAttribute('aria-hidden', 'true');
+    menuBtn.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('rooms-open');
+    if (restoreFocus && roomsFocusBefore && roomsFocusBefore.focus) {
+      try { roomsFocusBefore.focus({ preventScroll: true }); } catch (_) {}
+    }
+  }
+
+  function onRoomsKeydown(e) {
+    if (e.key !== 'Escape' || !roomsOpen) return;
+    if (document.querySelector('#overlay-root .overlay')) return;
+    e.preventDefault();
+    closeRooms();
+  }
+
+  menuBtn.addEventListener('click', () => {
+    haptic('light');
+    openRooms();
+  });
+  document.addEventListener('keydown', onRoomsKeydown);
+  onCleanup(() => {
+    clearInterval(roomsTimer);
+    document.removeEventListener('keydown', onRoomsKeydown);
+    document.body.classList.remove('rooms-open');
+    if (roomsLayer) roomsLayer.remove();
+    roomsLayer = null;
+    roomsDrawer = null;
+    roomsListEl = null;
+    roomsOnlineEl = null;
+  });
 
   let lastMeta = null;
 

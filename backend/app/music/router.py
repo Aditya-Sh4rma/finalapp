@@ -12,7 +12,7 @@ from backend.app.auth import (
 )
 from backend.app.config import settings
 from backend.app.music import rooms
-from backend.app.utils import ApiError, clean_username
+from backend.app.utils import ApiError, clean_username, utcnow
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/music", tags=["music"])
@@ -37,16 +37,50 @@ async def rooms_stats():
 
 class CreateBody(BaseModel):
     name: str = ""
+    visibility: str = "public"
+    invite_ids: list[int] = []
 
 
 @router.post("/rooms")
 async def create_room(body: CreateBody, tg: TgUser = Depends(get_current_user)):
-    room = await rooms.create(tg.to_dict(), body.name or None)
+    room = await rooms.create(tg.to_dict(), body.name or None, body.visibility)
+    if body.invite_ids:
+        try:
+            await rooms.invite(room, tg.id, body.invite_ids)
+        except rooms.RoomError:
+            pass
     return {
         "room_id": room["id"],
         "code": room["code"],
         "room": rooms.serialize(room, tg.id),
     }
+
+
+@router.get("/rooms")
+async def list_rooms(tg: TgUser = Depends(get_current_user)):
+    return rooms.list_rooms(tg.id)
+
+
+@router.post("/rooms/{rid}/join")
+async def join_room_by_id(rid: str, tg: TgUser = Depends(get_current_user)):
+    room = await rooms.join_room(rid, tg.to_dict())
+    return {
+        "room_id": room["id"],
+        "code": room["code"],
+        "room": rooms.serialize(room, tg.id),
+    }
+
+
+class InviteBody(BaseModel):
+    user_ids: list[int] = []
+
+
+@router.post("/rooms/{rid}/invite")
+async def invite_players(rid: str, body: InviteBody,
+                         tg: TgUser = Depends(get_current_user)):
+    room = rooms.get(rid)
+    added = await rooms.invite(room, tg.id, body.user_ids)
+    return {"invited": added, "count": len(added)}
 
 
 class JoinBody(BaseModel):
@@ -97,7 +131,7 @@ async def room_state(rid: str, tg: TgUser = Depends(get_current_user)):
             }
             room["last_activity"] = utcnow()
         else:
-            raise ApiError(403, "NOT_IN_ROOM", "You are not in this room")
+            room = await rooms.join_room(rid, tg.to_dict())
     rooms._revoke_grace(room, tg.id)
     return {"room": rooms.serialize(room, tg.id)}
 
