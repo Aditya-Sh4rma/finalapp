@@ -19,6 +19,9 @@ export async function render(container) {
   let replyingTo = null;
   let userScrolledUp = false;
   let loadingOlder = false;
+  let stickerTypingAtOpen = false;
+  let stickerFocusTimer = null;
+  let stickerScrollTimer = null;
   const seen = new Set();
 
   onCleanup(() => {
@@ -29,6 +32,11 @@ export async function render(container) {
     if (tb) tb.style.display = '';
     clearInterval(roomsTimer);
     roomsTimer = null;
+    clearTimeout(stickerFocusTimer);
+    clearTimeout(stickerScrollTimer);
+    stickerFocusTimer = null;
+    stickerScrollTimer = null;
+    stickerTypingAtOpen = false;
     roomsOpen = false;
     if (roomsLayer) {
       roomsLayer.remove();
@@ -76,11 +84,15 @@ export async function render(container) {
     type: 'button',
     'aria-label': 'Close stickers',
   }, icon('x'));
-  const stickerPanel = el('div', { class: 'sticker-panel', style: 'display:none' },
+  const stickerPanel = el('div', {
+    class: 'sticker-panel',
+    'aria-hidden': 'true',
+  },
     el('div', { class: 'sticker-head' },
       el('span', { class: 'sticker-title', text: 'Stickers' }),
       stickerCloseBtn),
     packTabsRow, stickerGrid);
+  stickerPanel.inert = true;
 
   const composerInput = el('input', {
     type: 'text',
@@ -658,18 +670,22 @@ export async function render(container) {
     stickerGrid.innerHTML = '';
     if (!pk) return;
     for (const s of pk.stickers || []) {
-      const common = { loading: 'lazy', alt: '',
-        style: 'width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;cursor:pointer;',
+      const cell = el('button', {
+        class: 'sticker-cell',
+        type: 'button',
+        'aria-label': 'Send sticker',
         onclick() {
           sendStickerMessage(s.id, pk.id);
-          setStickerPanel(false);
-        }};
-      let node;
+          closeStickerPanel();
+        },
+      });
+      const common = { loading: 'lazy', alt: '',
+        style: 'width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;' };
       if (s.is_video && s.preview_url === s.url)
-        node = el('video', { ...common, src: s.url, muted: true, playsinline: true, preload: 'metadata' });
+        cell.append(el('video', { ...common, src: s.url, muted: true, playsinline: true, preload: 'metadata' }));
       else
-        node = el('img', { ...common, src: s.preview_url || s.url });
-      stickerGrid.append(node);
+        cell.append(el('img', { ...common, src: s.preview_url || s.url }));
+      stickerGrid.append(cell);
     }
   }
 
@@ -680,28 +696,67 @@ export async function render(container) {
   }
 
   function setStickerPanel(open) {
-    stickerPanel.style.display = open ? '' : 'none';
+    stickerPanel.classList.toggle('is-open', open);
+    stickerPanel.setAttribute('aria-hidden', String(!open));
+    stickerPanel.inert = !open;
     stickerToggleBtn.classList.toggle('is-active', open);
     stickerToggleBtn.setAttribute('aria-expanded', String(open));
     if (open && !packsLoaded) loadAndShowPacks();
   }
 
-  function doSend() {
+  function openStickerPanel() {
+    /* Keep the pointerdown snapshot if the button already took focus. */
+    stickerTypingAtOpen = stickerTypingAtOpen
+      || document.activeElement === composerInput;
+    setStickerPanel(true);
+    /* Dismiss the keyboard once and leave it down — refocusing the input
+       here is what made the keyboard bounce back up behind the panel. */
+    composerInput.blur();
+    clearTimeout(stickerScrollTimer);
+    stickerScrollTimer = setTimeout(() => {
+      if (!userScrolledUp) scrollEl.scrollTop = scrollEl.scrollHeight;
+    }, 300);
+  }
+
+  function closeStickerPanel({ restoreKeyboard = false } = {}) {
+    setStickerPanel(false);
+    clearTimeout(stickerFocusTimer);
+    if (!restoreKeyboard || !stickerTypingAtOpen) {
+      stickerTypingAtOpen = false;
+      return;
+    }
+    stickerTypingAtOpen = false;
+    /* Let the panel finish collapsing before the keyboard slides back in. */
+    stickerFocusTimer = setTimeout(() => {
+      const ae = document.activeElement;
+      if (stickerPanel.classList.contains('is-open')) return;
+      if (ae && ae !== document.body && ae !== composerInput
+          && ae !== stickerToggleBtn && ae !== stickerCloseBtn) return;
+      composerInput.focus({ preventScroll: true });
+    }, 180);
+  }
+
+  async function doSend() {
     const text = composerInput.value.trim().slice(0, CHAT_MAX);
     if (!text) return;
     composerInput.value = '';
     syncComposer();
     haptic();
+    sendBtn.setAttribute('disabled', '');
     try {
-      sendBtn.setAttribute('disabled', '');
       const body = { text };
       if (replyingTo) body.reply_to_message_id = replyingTo.id;
-      const m = api.post('/chat/global', body).then(msg => {
-        appendMsg(msg); lastTs = msg.created_at; scrollToBottom(true);
-        closeReplyBar(); api.post('/chat/global/read').catch(() => {});
-      }).catch(e => { throw e; });
-      m.finally(() => sendBtn.removeAttribute('disabled'));
-    } catch (e) { toast(e.message, 'error'); composerInput.value = text; syncComposer(); }
+      const m = await api.post('/chat/global', body);
+      appendMsg(m); lastTs = m.created_at; scrollToBottom(true);
+      closeReplyBar(); api.post('/chat/global/read').catch(() => {});
+    } catch (e) {
+      toast(e.message, 'error');
+      composerInput.value = text;
+      syncComposer();
+      composerInput.focus({ preventScroll: true });
+    } finally {
+      sendBtn.removeAttribute('disabled');
+    }
   }
 
   function startReplyFn(m) {
@@ -734,15 +789,22 @@ export async function render(container) {
   composerInput.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
   });
+  /* Remember typing focus before the button can steal it on touch. */
+  stickerToggleBtn.addEventListener('pointerdown', () => {
+    stickerTypingAtOpen = document.activeElement === composerInput;
+  });
+  stickerToggleBtn.addEventListener('mousedown', e => e.preventDefault());
   stickerToggleBtn.addEventListener('click', () => {
     haptic();
-    setStickerPanel(stickerPanel.style.display === 'none');
-    setTimeout(() => composerInput.focus(), 50);
+    if (stickerPanel.classList.contains('is-open')) closeStickerPanel({ restoreKeyboard: true });
+    else openStickerPanel();
   });
   stickerCloseBtn.addEventListener('click', () => {
     haptic('light');
-    setStickerPanel(false);
-    composerInput.focus();
+    closeStickerPanel({ restoreKeyboard: true });
+  });
+  composerInput.addEventListener('focus', () => {
+    if (stickerPanel.classList.contains('is-open')) closeStickerPanel();
   });
   replyCloseBtn.addEventListener('click', closeReplyBar);
 

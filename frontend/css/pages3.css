@@ -952,12 +952,45 @@ button.pf-social-stat:active { background: var(--hover-soft); }
 
 /* ===== Sticker picker ===== */
 .sticker-panel {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  margin-bottom: 8px;
+  max-height: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  margin-bottom: 0;
   overflow: hidden;
+  background: var(--card);
+  border: 1px solid transparent;
+  border-radius: 16px;
+  box-shadow: none;
+  transition:
+    max-height .26s cubic-bezier(.2,.75,.25,1),
+    opacity .18s ease,
+    transform .26s cubic-bezier(.2,.75,.25,1),
+    margin-bottom .26s cubic-bezier(.2,.75,.25,1),
+    border-color .18s ease,
+    box-shadow .18s ease,
+    visibility 0s linear .26s;
+}
+.sticker-panel.is-open {
+  max-height: 320px;
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  margin-bottom: 8px;
+  border-color: var(--border);
   box-shadow: var(--shadow-soft);
+  transition:
+    max-height .26s cubic-bezier(.2,.75,.25,1),
+    opacity .18s ease,
+    transform .26s cubic-bezier(.2,.75,.25,1),
+    margin-bottom .26s cubic-bezier(.2,.75,.25,1),
+    border-color .18s ease,
+    box-shadow .18s ease,
+    visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sticker-panel,
+  .sticker-panel.is-open { transition: none; }
 }
 .sticker-head {
   display: flex; align-items: center; justify-content: space-between;
@@ -997,11 +1030,23 @@ button.pf-social-stat:active { background: var(--hover-soft); }
   display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
   gap: 6px; padding: 10px 12px 12px; max-height: 190px; overflow-y: auto;
 }
-.sticker-cell { cursor: pointer; transition: transform .12s ease; }
+.sticker-cell {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  transition: transform .12s ease;
+}
 .sticker-cell:hover { transform: scale(1.08); }
-.sticker-cell img {
+.sticker-cell:active { transform: scale(.96); }
+.sticker-cell img,
+.sticker-cell video {
   width: 100%; aspect-ratio: 1; object-fit: contain;
   border-radius: 8px;
+  pointer-events: none;
 }
 
 /* ===== Reply bar ===== */
