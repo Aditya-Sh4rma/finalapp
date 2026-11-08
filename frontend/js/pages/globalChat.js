@@ -20,7 +20,6 @@ export async function render(container) {
   let userScrolledUp = false;
   let loadingOlder = false;
   let stickerTypingAtOpen = false;
-  let stickerFocusTimer = null;
   let stickerScrollTimer = null;
   const seen = new Set();
 
@@ -32,9 +31,7 @@ export async function render(container) {
     if (tb) tb.style.display = '';
     clearInterval(roomsTimer);
     roomsTimer = null;
-    clearTimeout(stickerFocusTimer);
     clearTimeout(stickerScrollTimer);
-    stickerFocusTimer = null;
     stickerScrollTimer = null;
     stickerTypingAtOpen = false;
     roomsOpen = false;
@@ -93,6 +90,9 @@ export async function render(container) {
       stickerCloseBtn),
     packTabsRow, stickerGrid);
   stickerPanel.inert = true;
+  /* Tapping any sticker control must not steal focus from the composer —
+     the keyboard should stay open the whole time. */
+  stickerPanel.addEventListener('mousedown', e => e.preventDefault());
 
   const composerInput = el('input', {
     type: 'text',
@@ -709,31 +709,22 @@ export async function render(container) {
     stickerTypingAtOpen = stickerTypingAtOpen
       || document.activeElement === composerInput;
     setStickerPanel(true);
-    /* Dismiss the keyboard once and leave it down — refocusing the input
-       here is what made the keyboard bounce back up behind the panel. */
-    composerInput.blur();
+    /* The keyboard stays up; only the chat area makes room for the panel. */
+    if (stickerTypingAtOpen) composerInput.focus({ preventScroll: true });
     clearTimeout(stickerScrollTimer);
     stickerScrollTimer = setTimeout(() => {
       if (!userScrolledUp) scrollEl.scrollTop = scrollEl.scrollHeight;
     }, 300);
   }
 
-  function closeStickerPanel({ restoreKeyboard = false } = {}) {
+  function closeStickerPanel() {
+    const keepKeyboard = stickerTypingAtOpen;
     setStickerPanel(false);
-    clearTimeout(stickerFocusTimer);
-    if (!restoreKeyboard || !stickerTypingAtOpen) {
-      stickerTypingAtOpen = false;
-      return;
-    }
+    clearTimeout(stickerScrollTimer);
+    stickerScrollTimer = null;
     stickerTypingAtOpen = false;
-    /* Let the panel finish collapsing before the keyboard slides back in. */
-    stickerFocusTimer = setTimeout(() => {
-      const ae = document.activeElement;
-      if (stickerPanel.classList.contains('is-open')) return;
-      if (ae && ae !== document.body && ae !== composerInput
-          && ae !== stickerToggleBtn && ae !== stickerCloseBtn) return;
+    if (keepKeyboard && document.activeElement !== composerInput)
       composerInput.focus({ preventScroll: true });
-    }, 180);
   }
 
   async function doSend() {
@@ -785,7 +776,13 @@ export async function render(container) {
 
   sendBtn.addEventListener('mousedown', e => e.preventDefault());
   sendBtn.addEventListener('click', () => doSend());
-  composerInput.addEventListener('input', syncComposer);
+  composerInput.addEventListener('input', () => {
+    syncComposer();
+    if (stickerPanel.classList.contains('is-open')) closeStickerPanel();
+  });
+  composerInput.addEventListener('pointerdown', () => {
+    if (stickerPanel.classList.contains('is-open')) closeStickerPanel();
+  });
   composerInput.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
   });
@@ -796,12 +793,12 @@ export async function render(container) {
   stickerToggleBtn.addEventListener('mousedown', e => e.preventDefault());
   stickerToggleBtn.addEventListener('click', () => {
     haptic();
-    if (stickerPanel.classList.contains('is-open')) closeStickerPanel({ restoreKeyboard: true });
+    if (stickerPanel.classList.contains('is-open')) closeStickerPanel();
     else openStickerPanel();
   });
   stickerCloseBtn.addEventListener('click', () => {
     haptic('light');
-    closeStickerPanel({ restoreKeyboard: true });
+    closeStickerPanel();
   });
   composerInput.addEventListener('focus', () => {
     if (stickerPanel.classList.contains('is-open')) closeStickerPanel();

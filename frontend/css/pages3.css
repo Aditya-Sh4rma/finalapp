@@ -973,6 +973,7 @@ button.pf-social-stat:active { background: var(--hover-soft); }
 }
 .sticker-panel.is-open {
   max-height: 320px;
+  max-height: min(320px, 56dvh);
   opacity: 1;
   visibility: visible;
   transform: none;
@@ -1028,7 +1029,9 @@ button.pf-social-stat:active { background: var(--hover-soft); }
 }
 .sticker-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-  gap: 6px; padding: 10px 12px 12px; max-height: 190px; overflow-y: auto;
+  gap: 6px; padding: 10px 12px 12px; overflow-y: auto;
+  max-height: 190px;
+  max-height: min(190px, 30dvh);
 }
 .sticker-cell {
   display: block;
