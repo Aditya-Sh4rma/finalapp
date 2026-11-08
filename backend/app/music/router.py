@@ -37,7 +37,7 @@ async def rooms_stats():
 
 class CreateBody(BaseModel):
     name: str = ""
-    visibility: str = "public"
+    visibility: str = "private"
     invite_ids: list[int] = []
 
 

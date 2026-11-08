@@ -143,17 +143,21 @@ export function openCreateRoom({ onCreated = null } = {}) {
     type: 'button',
   }, icon('plus-circle'), submitLabel);
 
-  let visibility = 'public';
+  let visibility = 'private';
+  const visHint = el('p', {
+    class: 'rm-vis-hint',
+    text: 'Only invited friends or people with the code can join.',
+  });
   const publicBtn = el('button', {
-    class: 'rm-vis-btn active',
-    type: 'button',
-    'aria-pressed': 'true',
-    onclick: () => setVisibility('public'),
-  }, icon('globe'), el('span', { text: 'Public' }));
-  const privateBtn = el('button', {
     class: 'rm-vis-btn',
     type: 'button',
     'aria-pressed': 'false',
+    onclick: () => setVisibility('public'),
+  }, icon('globe'), el('span', { text: 'Public' }));
+  const privateBtn = el('button', {
+    class: 'rm-vis-btn active',
+    type: 'button',
+    'aria-pressed': 'true',
     onclick: () => setVisibility('private'),
   }, icon('lock'), el('span', { text: 'Private' }));
 
@@ -164,6 +168,9 @@ export function openCreateRoom({ onCreated = null } = {}) {
     privateBtn.classList.toggle('active', !isPublic);
     publicBtn.setAttribute('aria-pressed', String(isPublic));
     privateBtn.setAttribute('aria-pressed', String(!isPublic));
+    visHint.textContent = isPublic
+      ? 'Anyone can find and join this room from the Rooms drawer.'
+      : 'Only invited friends or people with the code can join.';
   }
 
   const closeBtn = closeButton();
@@ -175,6 +182,7 @@ export function openCreateRoom({ onCreated = null } = {}) {
     el('div', { class: 'rm-field' }, nameInput),
     el('span', { class: 'rm-field-label', text: 'Visibility' }),
     el('div', { class: 'rm-vis-seg' }, publicBtn, privateBtn),
+    visHint,
     el('span', { class: 'rm-field-label', text: 'Invite friends' }),
     picker.node,
     errorEl,
@@ -282,5 +290,88 @@ export function openInviteSheet({ roomId, roomName = 'Music Room', onSent = null
       submitBtn.classList.remove('is-busy');
       submitLabel.textContent = 'Send invites';
     }
+  });
+}
+
+export function openJoinRoom({ onJoined = null } = {}) {
+  const codeInput = el('input', {
+    class: 'rm-field-input rm-code-input',
+    type: 'text',
+    maxlength: '6',
+    placeholder: 'ABC12',
+    autocomplete: 'off',
+    autocapitalize: 'characters',
+    spellcheck: 'false',
+    'aria-label': 'Room code',
+  });
+  const errorEl = el('div', { class: 'rm-modal-error', role: 'alert', hidden: true });
+  const submitLabel = el('span', { text: 'Join Room' });
+  const submitBtn = el('button', {
+    class: 'rm-modal-primary',
+    type: 'button',
+  }, icon('key'), submitLabel);
+  const closeBtn = closeButton();
+
+  const content = el('div', { class: 'rm-modal' },
+    el('div', { class: 'rm-modal-head' },
+      el('div', {},
+        el('h2', { class: 'rm-modal-title', text: 'Join a room' }),
+        el('p', { class: 'rm-modal-sub', text: 'Enter the code shared by the host.' })),
+      closeBtn),
+    el('span', { class: 'rm-field-label', text: 'Room code' }),
+    el('div', { class: 'rm-field' }, codeInput),
+    errorEl,
+    submitBtn,
+  );
+
+  const ov = openSheet(content, { sheetClass: 'rm-modal-sheet' });
+  if (!ov) return;
+  /* Above the fixed music room page (z-index 100). */
+  ov.style.zIndex = '150';
+  closeBtn.onclick = () => ov.close();
+  setTimeout(() => codeInput.focus(), 260);
+
+  codeInput.addEventListener('input', () => {
+    const upper = codeInput.value.toUpperCase();
+    if (codeInput.value !== upper) codeInput.value = upper;
+  });
+
+  let busy = false;
+  async function submit() {
+    if (busy) return;
+    const code = codeInput.value.trim().toUpperCase();
+    if (!code) {
+      errorEl.textContent = 'Enter a room code';
+      errorEl.hidden = false;
+      codeInput.focus();
+      return;
+    }
+    busy = true;
+    errorEl.hidden = true;
+    submitBtn.disabled = true;
+    submitBtn.classList.add('is-busy');
+    submitLabel.textContent = 'Joining…';
+    haptic('medium');
+    try {
+      const res = await api.post('/music/rooms/join', { code }, { timeout: 15000 });
+      haptic('success');
+      toast(`Joined ${res.room?.room_name || 'the room'}`);
+      ov.close();
+      if (onJoined) setTimeout(() => onJoined(res), 220);
+    } catch (e) {
+      errorEl.textContent = e.message || 'Could not join room';
+      errorEl.hidden = false;
+      haptic('error');
+    } finally {
+      busy = false;
+      submitBtn.disabled = false;
+      submitBtn.classList.remove('is-busy');
+      submitLabel.textContent = 'Join Room';
+    }
+  }
+
+  submitBtn.addEventListener('click', submit);
+  codeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submit(); }
   });
 }

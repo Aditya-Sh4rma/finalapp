@@ -4,7 +4,7 @@ import { onCleanup, navigate } from '../router.js?v=20261102c';
 import { el, icon, fmtTime, toast } from '../ui.js?v=20261102c';
 import { haptic } from '../tg.js?v=20261102c';
 import { idText } from '../usernames.js?v=20261102c';
-import { openCreateRoom } from '../musicRooms.js?v=20261102c';
+import { openCreateRoom, openJoinRoom } from '../musicRooms.js?v=20261102c';
 
 let CHAT_MAX = 2000;
 const GROUP_WINDOW_MS = 180000;
@@ -27,6 +27,14 @@ export async function render(container) {
     replyingTo = null;
     const tb = document.getElementById('topbar');
     if (tb) tb.style.display = '';
+    clearInterval(roomsTimer);
+    roomsTimer = null;
+    roomsOpen = false;
+    if (roomsLayer) {
+      roomsLayer.remove();
+      roomsLayer = null;
+    }
+    document.body.classList.remove('rooms-open');
   });
 
   function dn(m) {
@@ -63,13 +71,35 @@ export async function render(container) {
 
   const packTabsRow = el('div', { class: 'pack-tabs' });
   const stickerGrid = el('div', { class: 'sticker-grid' });
+  const stickerCloseBtn = el('button', {
+    class: 'sticker-close',
+    type: 'button',
+    'aria-label': 'Close stickers',
+  }, icon('x'));
   const stickerPanel = el('div', { class: 'sticker-panel', style: 'display:none' },
+    el('div', { class: 'sticker-head' },
+      el('span', { class: 'sticker-title', text: 'Stickers' }),
+      stickerCloseBtn),
     packTabsRow, stickerGrid);
 
-  const composerInput = el('input', { type: 'text', placeholder: 'Message…' });
-  const stickerToggleBtn = el('button', { class: 'attach-btn' }, icon('sticker'));
-  const sendBtn = el('button', { class: 'send-btn' }, icon('send'));
-  const composerWrap = el('div', { class: 'chat-composer' },
+  const composerInput = el('input', {
+    type: 'text',
+    placeholder: 'Message',
+    'aria-label': 'Message',
+    autocomplete: 'off',
+  });
+  const stickerToggleBtn = el('button', {
+    class: 'attach-btn',
+    type: 'button',
+    'aria-label': 'Stickers',
+    'aria-expanded': 'false',
+  }, icon('smile'));
+  const sendBtn = el('button', {
+    class: 'send-btn is-empty',
+    type: 'button',
+    'aria-label': 'Send message',
+  }, icon('arrowUp'));
+  const composerWrap = el('div', { class: 'chat-composer is-empty' },
     stickerToggleBtn, composerInput, sendBtn);
 
   /* ---------- Rooms drawer ---------- */
@@ -78,6 +108,7 @@ export async function render(container) {
   let roomsScrim = null;
   let roomsListEl = null;
   let roomsOnlineEl = null;
+  let roomsLiveEl = null;
   let roomsOpen = false;
   let roomsTimer = null;
   let roomsSeq = 0;
@@ -90,9 +121,17 @@ export async function render(container) {
     roomsOnlineEl.textContent = `${Number(count) || 0} online`;
   }
 
+  function setRoomsLive(count) {
+    if (!roomsLiveEl) return;
+    const n = Number(count) || 0;
+    roomsLiveEl.textContent = `${n} live`;
+    roomsLiveEl.classList.toggle('is-empty', n === 0);
+  }
+
   function roomsNote(text, retry = false) {
     roomsListEl.innerHTML = '';
     const box = el('div', { class: 'rooms-note' },
+      icon('music-2'),
       el('span', { text }));
     if (retry) {
       box.append(el('button', {
@@ -107,25 +146,38 @@ export async function render(container) {
   function renderRooms(items) {
     if (!roomsListEl) return;
     roomsListEl.innerHTML = '';
+    setRoomsLive(items.length);
     if (!items.length) {
       roomsNote('No active rooms');
       return;
     }
     for (const room of items) {
       const listeners = Number(room.listeners) || 0;
+      const privateRoom = !!room.is_private;
+      const invited = room.is_invited ?? (privateRoom && !room.is_member);
+      const host = room.host_name || 'Host';
+      const metaText = `${listeners} ${listeners === 1 ? 'listener' : 'listeners'} · ${host}`;
+      const tag = privateRoom
+        ? el('span', {
+            class: 'rooms-tag' + (invited ? ' is-invited' : ''),
+            text: invited ? 'Invited' : 'Private',
+          })
+        : null;
       const row = el('button', {
         class: 'rooms-item',
         type: 'button',
         'data-room-id': room.room_id,
+        'aria-label': `${room.room_name || 'Music Room'} — ${metaText}`,
         onclick: () => joinRoomFromDrawer(room, row),
       },
-        el('span', { class: 'rooms-dot', 'aria-hidden': 'true' }),
+        el('span', { class: 'rooms-thumb', 'aria-hidden': 'true' },
+          icon('music-2'),
+          el('span', { class: 'rooms-dot' })),
         el('span', { class: 'rooms-item-main' },
           el('span', { class: 'rooms-item-name',
             text: room.room_name || 'Music Room' }),
-          el('span', { class: 'rooms-item-meta',
-            text: `${listeners} ${listeners === 1 ? 'member' : 'members'}`
-              + (room.is_private ? ' · Private' : '') })));
+          el('span', { class: 'rooms-item-meta', text: metaText, title: metaText })),
+        el('span', { class: 'rooms-item-end' }, tag, icon('chevron')));
       roomsListEl.append(row);
     }
   }
@@ -186,6 +238,16 @@ export async function render(container) {
     });
   }
 
+  function openJoinFromDrawer() {
+    haptic('light');
+    openJoinRoom({
+      onJoined: (res) => {
+        closeRooms(false);
+        navigate(`/music/room/${res.room_id}`);
+      },
+    });
+  }
+
   function onDrawerPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     roomsDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false };
@@ -240,9 +302,16 @@ export async function render(container) {
       type: 'button',
       onclick: openCreateFromDrawer,
     }, icon('plus-circle'), el('span', { text: 'Create Room' }));
+    const joinBtn = el('button', {
+      class: 'rooms-join',
+      type: 'button',
+      onclick: openJoinFromDrawer,
+    }, icon('key'), el('span', { text: 'Join with code' }));
 
     roomsListEl = el('div', { class: 'rooms-list' });
     roomsOnlineEl = el('span', { text: '0 online' });
+    roomsLiveEl = el('span', { class: 'rooms-live', text: '0 live' });
+    const roomsActions = el('div', { class: 'rooms-actions' }, createBtn, joinBtn);
 
     roomsDrawer = el('aside', {
       class: 'rooms-drawer',
@@ -258,9 +327,10 @@ export async function render(container) {
         el('div', { class: 'rooms-section-head' },
           el('span', { class: 'rooms-section-title' },
             icon('music-2'), el('span', { text: 'Music Rooms' })),
+          roomsLiveEl,
           plusBtn),
-        roomsListEl,
-        createBtn),
+        roomsListEl),
+      roomsActions,
       el('div', { class: 'rooms-foot' },
         icon('users'), roomsOnlineEl),
     );
@@ -592,7 +662,7 @@ export async function render(container) {
         style: 'width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;cursor:pointer;',
         onclick() {
           sendStickerMessage(s.id, pk.id);
-          stickerPanel.style.display = 'none';
+          setStickerPanel(false);
         }};
       let node;
       if (s.is_video && s.preview_url === s.url)
@@ -603,10 +673,24 @@ export async function render(container) {
     }
   }
 
+  function syncComposer() {
+    const empty = !composerInput.value.trim();
+    composerWrap.classList.toggle('is-empty', empty);
+    sendBtn.classList.toggle('is-empty', empty);
+  }
+
+  function setStickerPanel(open) {
+    stickerPanel.style.display = open ? '' : 'none';
+    stickerToggleBtn.classList.toggle('is-active', open);
+    stickerToggleBtn.setAttribute('aria-expanded', String(open));
+    if (open && !packsLoaded) loadAndShowPacks();
+  }
+
   function doSend() {
     const text = composerInput.value.trim().slice(0, CHAT_MAX);
     if (!text) return;
     composerInput.value = '';
+    syncComposer();
     haptic();
     try {
       sendBtn.setAttribute('disabled', '');
@@ -617,7 +701,7 @@ export async function render(container) {
         closeReplyBar(); api.post('/chat/global/read').catch(() => {});
       }).catch(e => { throw e; });
       m.finally(() => sendBtn.removeAttribute('disabled'));
-    } catch (e) { toast(e.message, 'error'); composerInput.value = text; }
+    } catch (e) { toast(e.message, 'error'); composerInput.value = text; syncComposer(); }
   }
 
   function startReplyFn(m) {
@@ -646,14 +730,19 @@ export async function render(container) {
 
   sendBtn.addEventListener('mousedown', e => e.preventDefault());
   sendBtn.addEventListener('click', () => doSend());
+  composerInput.addEventListener('input', syncComposer);
   composerInput.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
   });
   stickerToggleBtn.addEventListener('click', () => {
     haptic();
-    stickerPanel.style.display = stickerPanel.style.display === 'none' ? '' : 'none';
-    if (!packsLoaded) loadAndShowPacks();
+    setStickerPanel(stickerPanel.style.display === 'none');
     setTimeout(() => composerInput.focus(), 50);
+  });
+  stickerCloseBtn.addEventListener('click', () => {
+    haptic('light');
+    setStickerPanel(false);
+    composerInput.focus();
   });
   replyCloseBtn.addEventListener('click', closeReplyBar);
 

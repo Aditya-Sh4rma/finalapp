@@ -50,7 +50,7 @@ def _default_name(host: dict) -> str:
 
 
 def _new_room(rid: str, host: dict, name: str | None,
-              visibility: str = "public") -> dict:
+              visibility: str = "private") -> dict:
     return {
         "id": rid,
         "code": _code(),
@@ -104,7 +104,7 @@ def _member(user: dict) -> dict:
 
 
 async def create(host: dict, name: str | None = None,
-                 visibility: str = "public") -> dict:
+                 visibility: str = "private") -> dict:
     live = [r for r in ROOMS.values() if len(r["members"]) > 0]
     if len(live) >= MAX_ROOMS:
         raise RoomError(503, "ROOMS_BUSY", "Too many rooms right now, try again soon")
@@ -174,6 +174,7 @@ def list_rooms(viewer_id: int) -> dict:
             "is_member": is_member,
             "is_host": room["host_id"] == viewer_id,
             "is_private": private,
+            "is_invited": invited,
             "created_at": room["created_at"].isoformat(),
         })
     items.sort(key=lambda r: r["created_at"], reverse=True)
@@ -197,9 +198,7 @@ async def join(code: str, user: dict) -> dict:
                         "Room not found. Check the code — it may have expired.")
     if user["id"] in room["members"]:
         return room
-    if (room.get("visibility") == "private"
-            and user["id"] not in room.get("invites", {})):
-        raise RoomError(403, "PRIVATE_ROOM", "This room is invite-only")
+    # A matching room code is the access key, so it also opens private rooms.
     if len(room["members"]) >= MAX_MEMBERS:
         raise RoomError(400, "ROOM_FULL", "That room is full")
     room["members"][user["id"]] = _member(user)
