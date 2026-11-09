@@ -34,6 +34,18 @@ let pos = { x: 0, y: 0 };
 let expanded = false;
 let idleTimer = null;
 let progTimer = null;
+let safeBottom = 0;
+
+function refreshSafeBottom() {
+  try {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;bottom:0;height:0;visibility:hidden;'
+      + 'pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)';
+    document.body.append(probe);
+    safeBottom = parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+    probe.remove();
+  } catch (_) { safeBottom = 0; }
+}
 
 let ws = null, pingTimer = null, reconnectTimer = null, pollTimer = null;
 let lastWsMsg = 0;
@@ -42,7 +54,7 @@ let beaconBound = false, routeBound = false, resizeBound = false;
 
 function clampPos(p) {
   const maxX = Math.max(8, window.innerWidth - SIZE - 8);
-  const maxY = Math.max(8, window.innerHeight - SIZE - 8);
+  const maxY = Math.max(8, window.innerHeight - SIZE - safeBottom - 8);
   return { x: Math.min(Math.max(8, p.x), maxX), y: Math.min(Math.max(8, p.y), maxY) };
 }
 
@@ -56,7 +68,7 @@ function defaultPos() {
   } catch (_) {}
   return clampPos({
     x: window.innerWidth - SIZE - 14,
-    y: window.innerHeight - SIZE - lift,
+    y: window.innerHeight - SIZE - lift - safeBottom,
   });
 }
 
@@ -115,6 +127,7 @@ function stopProgTimer() {
 
 function buildBubble() {
   if (bubbleEl) return;
+  refreshSafeBottom();
 
   thumbEl = el('img', { class: 'mr-bub-thumb', alt: '', referrerpolicy: 'no-referrer' });
   noteEl = el('span', { class: 'mr-bub-note', text: '♪' });
@@ -143,6 +156,7 @@ function buildBubble() {
   if (!resizeBound) {
     resizeBound = true;
     window.addEventListener('resize', () => {
+      refreshSafeBottom();
       if (session && bubbleEl) { pos = clampPos(pos); setTransform(pos); }
     });
   }
@@ -169,6 +183,13 @@ function onOutside(e) {
 }
 
 let pStart = null, pBase = null, pMoved = 0, downT = 0;
+let pressTimer = null, longPressed = false;
+
+function clearPressTimer() {
+  if (!pressTimer) return;
+  clearTimeout(pressTimer);
+  pressTimer = null;
+}
 
 function bindPointer() {
   bubbleEl.addEventListener('pointerdown', (e) => {
@@ -180,21 +201,32 @@ function bindPointer() {
     pBase = { ...pos };
     pMoved = 0;
     downT = performance.now();
+    longPressed = false;
+    clearPressTimer();
     bubbleEl.classList.add('grab');
     bubbleEl.classList.remove('idle');
     clearTimeout(idleTimer);
+    /* Long-press keeps the pause/song panel; a normal tap opens the room. */
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      if (!pStart) return;
+      longPressed = true;
+      if (!expanded) toggleExpand();
+    }, 500);
   });
 
   bubbleEl.addEventListener('pointermove', (e) => {
-    if (!pStart) return;
+    if (!pStart || longPressed) return;
     const dx = e.clientX - pStart.x, dy = e.clientY - pStart.y;
     pMoved = Math.max(pMoved, Math.hypot(dx, dy));
+    if (pMoved >= 10) clearPressTimer();
     pos = { x: pBase.x + dx, y: pBase.y + dy };
     setTransform(pos);
   });
 
   bubbleEl.addEventListener('pointerup', (e) => {
     if (!pStart) return;
+    clearPressTimer();
     const dt = Math.max(1, performance.now() - downT);
     const dx = e.clientX - pStart.x, dy = e.clientY - pStart.y;
     const dist = Math.hypot(dx, dy);
@@ -202,11 +234,20 @@ function bindPointer() {
     pStart = null; pBase = null;
     bubbleEl.classList.remove('grab');
 
+    if (longPressed) {
+      longPressed = false;
+      scheduleIdle();
+      return;
+    }
     if (speed > FLING_SPEED && dist > 60) {
       flingOut(dx / (dist || 1), dy / (dist || 1));
       return;
     }
-    if (pMoved < 10) { toggleExpand(); return; }
+    if (pMoved < 10) {
+      haptic('light');
+      if (session) navigate(`/music/room/${session.roomId}`);
+      return;
+    }
     pos = clampPos(pos);
     setTransform(pos);
     savePos(pos);
@@ -215,6 +256,8 @@ function bindPointer() {
 
   bubbleEl.addEventListener('pointercancel', () => {
     if (!pStart) return;
+    clearPressTimer();
+    longPressed = false;
     pStart = null; pBase = null;
     bubbleEl.classList.remove('grab');
     pos = clampPos(pos); setTransform(pos); savePos(pos);
@@ -433,12 +476,31 @@ function start(roomId, song) {
   return true;
 }
 
-function dismiss(roomId) {
+function updateSong(roomId, song) {
+  if (!session || session.roomId !== roomId) return false;
+  if (!song || (song.mode || 'audio') !== 'audio') {
+    session.cur = null;
+    session.key = '';
+    return false;
+  }
+  session.cur = song;
+  session.key = song.video_id + '|' + song.started_at;
+  session.localPaused = false;
+  if (song.thumbnail && thumbEl && mediaSource(thumbEl) !== song.thumbnail) {
+    thumbEl.src = song.thumbnail;
+  }
+  if (titleEl) titleEl.textContent = song.title || '';
+  updatePlayIcon();
+  return true;
+}
+
+function dismiss(roomId, song) {
   if (!session) return;
   if (roomId && session.roomId !== roomId) {
     endSession(true);
     return;
   }
+  if (roomId) updateSong(roomId, song);
   closeWs();
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   stopPolling();
@@ -448,8 +510,10 @@ function dismiss(roomId) {
   removeBubbleDom();
 }
 
-function revive() {
+function revive(song) {
   if (!session || !hidden) return false;
+  if (song) updateSong(session.roomId, song);
+  if (!session.cur) return false;
   hidden = false;
   buildBubble();
   pos = loadPos() || defaultPos();
@@ -465,6 +529,11 @@ function revive() {
 
 function isAlive() {
   return !!(session && (hidden || bubbleEl));
+}
+
+function end() {
+  endSession(true);
+  clearBeacon();
 }
 
 function currentRoom() {
@@ -500,4 +569,6 @@ function ensureRouteWatch() {
   });
 }
 
-export const miniPlayer = { start, dismiss, revive, isAlive, currentRoom, setBeacon, clearBeacon };
+export const miniPlayer = {
+  start, dismiss, revive, updateSong, end, isAlive, currentRoom, setBeacon, clearBeacon,
+};

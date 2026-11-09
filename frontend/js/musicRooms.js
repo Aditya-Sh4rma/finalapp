@@ -143,36 +143,6 @@ export function openCreateRoom({ onCreated = null } = {}) {
     type: 'button',
   }, icon('plus-circle'), submitLabel);
 
-  let visibility = 'private';
-  const visHint = el('p', {
-    class: 'rm-vis-hint',
-    text: 'Only invited friends or people with the code can join.',
-  });
-  const publicBtn = el('button', {
-    class: 'rm-vis-btn',
-    type: 'button',
-    'aria-pressed': 'false',
-    onclick: () => setVisibility('public'),
-  }, icon('globe'), el('span', { text: 'Public' }));
-  const privateBtn = el('button', {
-    class: 'rm-vis-btn active',
-    type: 'button',
-    'aria-pressed': 'true',
-    onclick: () => setVisibility('private'),
-  }, icon('lock'), el('span', { text: 'Private' }));
-
-  function setVisibility(next) {
-    visibility = next;
-    const isPublic = next === 'public';
-    publicBtn.classList.toggle('active', isPublic);
-    privateBtn.classList.toggle('active', !isPublic);
-    publicBtn.setAttribute('aria-pressed', String(isPublic));
-    privateBtn.setAttribute('aria-pressed', String(!isPublic));
-    visHint.textContent = isPublic
-      ? 'Anyone can find and join this room from the Rooms drawer.'
-      : 'Only invited friends or people with the code can join.';
-  }
-
   const closeBtn = closeButton();
   const content = el('div', { class: 'rm-modal' },
     el('div', { class: 'rm-modal-head' },
@@ -180,9 +150,10 @@ export function openCreateRoom({ onCreated = null } = {}) {
       closeBtn),
     el('label', { class: 'rm-field-label', text: 'Room name' }),
     el('div', { class: 'rm-field' }, nameInput),
-    el('span', { class: 'rm-field-label', text: 'Visibility' }),
-    el('div', { class: 'rm-vis-seg' }, publicBtn, privateBtn),
-    visHint,
+    el('p', {
+      class: 'rm-private-hint',
+      text: 'Only people with the room code or an invite can join.',
+    }),
     el('span', { class: 'rm-field-label', text: 'Invite friends' }),
     picker.node,
     errorEl,
@@ -209,7 +180,6 @@ export function openCreateRoom({ onCreated = null } = {}) {
     try {
       const res = await api.post('/music/rooms', {
         name: nameInput.value.trim(),
-        visibility,
         invite_ids: picker.ids(),
       }, { timeout: 15000 });
       haptic('success');
@@ -309,7 +279,7 @@ export function openJoinRoom({ onJoined = null } = {}) {
   const submitBtn = el('button', {
     class: 'rm-modal-primary',
     type: 'button',
-  }, icon('key'), submitLabel);
+  }, icon('key-round'), submitLabel);
   const closeBtn = closeButton();
 
   const content = el('div', { class: 'rm-modal' },

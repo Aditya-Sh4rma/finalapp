@@ -148,33 +148,28 @@ async def invite(room: dict, inviter_id: int, user_ids: list[int]) -> list[int]:
     return added
 
 
-def list_rooms(viewer_id: int) -> dict:
+def list_my_rooms(viewer_id: int) -> dict:
+    """Rooms the viewer created or joined.
+
+    This is intentionally membership-only: no public directory and no
+    invited-but-not-joined rooms. Unrelated rooms are never returned.
+    """
     items = []
     for room in ROOMS.values():
         members = room["members"]
-        if not members:
-            continue
-        private = room.get("visibility", "public") == "private"
-        is_member = viewer_id in members
-        invited = viewer_id in room.get("invites", {})
-        if private and not is_member and not invited:
+        if viewer_id not in members:
             continue
         cur = room.get("current") or {}
-        host = members.get(room["host_id"]) or {}
         items.append({
             "room_id": room["id"],
             "room_name": room.get("name", "Music Room"),
-            "visibility": "private" if private else "public",
             "host_id": room["host_id"],
-            "host_name": host.get("name") or "Host",
             "listeners": len(members),
             "online": sum(1 for m in members.values() if m.get("connected")),
             "now_playing": cur.get("title"),
             "paused": bool(cur.get("paused")),
-            "is_member": is_member,
+            "is_member": True,
             "is_host": room["host_id"] == viewer_id,
-            "is_private": private,
-            "is_invited": invited,
             "created_at": room["created_at"].isoformat(),
         })
     items.sort(key=lambda r: r["created_at"], reverse=True)

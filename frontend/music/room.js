@@ -417,7 +417,7 @@ export async function render(container, params) {
 
     applyState(roomState);
 
-    miniPlayer.dismiss(roomId);
+    miniPlayer.dismiss(roomId, roomState.current);
     miniPlayer.setBeacon(roomId);
     connectWs();
   }
@@ -467,6 +467,7 @@ export async function render(container, params) {
     syncChat(room.chat || []);
 
     const cur = room.current;
+    if (cur) miniPlayer.updateSong(roomId, cur);
 
     if (cur) {
       applyMedia(cur);
@@ -881,17 +882,15 @@ export async function render(container, params) {
     setPending(false);
 
     if (forceStop) {
-      stopAudio();
-      miniPlayer.dismiss();
-      miniPlayer.clearBeacon();
-    } else if (miniPlayer.revive()) {
-    } else if (miniPlayer.isAlive()) {
-    } else if (canContinue && isPlaying()) {
-      miniPlayer.start(roomId, cur);
+      miniPlayer.end();
+    } else if (canContinue) {
+      /* Hand the still-live audio session to the global mini player.
+         This must not depend on isPlaying(): a buffering or paused
+         audio element is still an active room, and killing it here is
+         what made the floating player vanish after navigation. */
+      if (!miniPlayer.revive(cur)) miniPlayer.start(roomId, cur);
     } else {
-      stopAudio();
-      miniPlayer.dismiss();
-      miniPlayer.clearBeacon();
+      miniPlayer.end();
     }
 
     if (chatPanel && chatPanel.parentNode) chatPanel.classList.remove('open');

@@ -58,7 +58,8 @@ async def create_room(body: CreateBody, tg: TgUser = Depends(get_current_user)):
 
 @router.get("/rooms")
 async def list_rooms(tg: TgUser = Depends(get_current_user)):
-    return rooms.list_rooms(tg.id)
+    # Membership-only. There is no public room directory.
+    return rooms.list_my_rooms(tg.id)
 
 
 @router.post("/rooms/{rid}/join")
@@ -99,12 +100,12 @@ async def join_room(body: JoinBody, tg: TgUser = Depends(get_current_user)):
 
 @router.get("/rooms/mine")
 async def my_room(tg: TgUser = Depends(get_current_user)):
+    data = rooms.list_my_rooms(tg.id)
     room = rooms.find_room_of(tg.id)
-    if room is None:
-        return {"room": None}
-    cur = room["current"]
-    return {
-        "room": {
+    resume = None
+    if room is not None:
+        cur = room["current"]
+        resume = {
             "room_id": room["id"],
             "code": room["code"],
             "room_name": room.get("name", "Music Room"),
@@ -114,7 +115,7 @@ async def my_room(tg: TgUser = Depends(get_current_user)):
             "playing": bool(cur),
             "now_playing": (cur or {}).get("title"),
         }
-    }
+    return {"room": resume, "items": data["items"], "total": data["total"]}
 
 
 @router.get("/rooms/{rid}")

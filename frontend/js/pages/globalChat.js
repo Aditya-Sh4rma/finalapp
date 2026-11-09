@@ -120,10 +120,10 @@ export async function render(container) {
   let roomsScrim = null;
   let roomsListEl = null;
   let roomsOnlineEl = null;
-  let roomsLiveEl = null;
   let roomsOpen = false;
   let roomsTimer = null;
   let roomsSeq = 0;
+  let roomsSig = null;
   let roomsDrag = null;
   let roomsSwiped = false;
   let roomsFocusBefore = null;
@@ -133,111 +133,102 @@ export async function render(container) {
     roomsOnlineEl.textContent = `${Number(count) || 0} online`;
   }
 
-  function setRoomsLive(count) {
-    if (!roomsLiveEl) return;
-    const n = Number(count) || 0;
-    roomsLiveEl.textContent = `${n} live`;
-    roomsLiveEl.classList.toggle('is-empty', n === 0);
+  async function loadRoomStats() {
+    try {
+      const s = await api.get('/music/rooms/stats');
+      if (!roomsOpen) return;
+      setRoomsOnline(s.online ?? s.listeners ?? 0);
+    } catch (_) {}
   }
 
-  function roomsNote(text, retry = false) {
+  function renderRoomsEmpty() {
+    if (!roomsListEl) return;
+    roomsSig = 'empty';
     roomsListEl.innerHTML = '';
-    const box = el('div', { class: 'rooms-note' },
-      icon('music-2'),
-      el('span', { text }));
-    if (retry) {
-      box.append(el('button', {
+    roomsListEl.append(el('div', { class: 'rooms-empty' },
+      el('span', { class: 'rooms-empty-ic', 'aria-hidden': 'true' },
+        icon('headphones')),
+      el('div', { class: 'rooms-empty-title', text: 'No rooms yet' }),
+      el('div', {
+        class: 'rooms-empty-text',
+        text: "Create your own listening room or join a friend's room using an invite code.",
+      })));
+  }
+
+  function renderRoomsError(msg) {
+    if (!roomsListEl) return;
+    roomsSig = 'error';
+    roomsListEl.innerHTML = '';
+    roomsListEl.append(el('div', { class: 'rooms-empty' },
+      el('span', { class: 'rooms-empty-ic', 'aria-hidden': 'true' },
+        icon('music-2')),
+      el('div', { class: 'rooms-empty-title', text: 'Could not load your rooms' }),
+      el('div', { class: 'rooms-empty-text', text: msg || 'Please try again.' }),
+      el('button', {
         class: 'rooms-retry',
         type: 'button',
-        onclick: () => loadRooms(),
-      }, 'Retry'));
-    }
-    roomsListEl.append(box);
+        onclick: () => loadMyRooms(),
+      }, 'Retry')));
   }
 
-  function renderRooms(items) {
+  function renderMyRooms(items) {
     if (!roomsListEl) return;
+    const list = items || [];
+    const sig = list
+      .map(r => `${r.room_id}:${r.room_name}:${r.listeners}`)
+      .join('|');
+    if (sig === roomsSig) return;
+    roomsSig = sig;
     roomsListEl.innerHTML = '';
-    setRoomsLive(items.length);
-    if (!items.length) {
-      roomsNote('No active rooms');
+    if (!list.length) {
+      renderRoomsEmpty();
       return;
     }
-    for (const room of items) {
-      const listeners = Number(room.listeners) || 0;
-      const privateRoom = !!room.is_private;
-      const invited = room.is_invited ?? (privateRoom && !room.is_member);
-      const host = room.host_name || 'Host';
-      const metaText = `${listeners} ${listeners === 1 ? 'listener' : 'listeners'} · ${host}`;
-      const tag = privateRoom
-        ? el('span', {
-            class: 'rooms-tag' + (invited ? ' is-invited' : ''),
-            text: invited ? 'Invited' : 'Private',
-          })
-        : null;
-      const row = el('button', {
+    for (const room of list) {
+      const name = room.room_name || 'Music Room';
+      const n = Number(room.listeners) || 0;
+      const meta = `${n} ${n === 1 ? 'member' : 'members'}`;
+      roomsListEl.append(el('button', {
         class: 'rooms-item',
         type: 'button',
         'data-room-id': room.room_id,
-        'aria-label': `${room.room_name || 'Music Room'} — ${metaText}`,
-        onclick: () => joinRoomFromDrawer(room, row),
+        'aria-label': `${name} — ${meta}`,
+        onclick: () => {
+          haptic('light');
+          closeRooms(false);
+          navigate(`/music/room/${room.room_id}`);
+        },
       },
         el('span', { class: 'rooms-thumb', 'aria-hidden': 'true' },
-          icon('music-2'),
-          el('span', { class: 'rooms-dot' })),
+          icon('music-2')),
         el('span', { class: 'rooms-item-main' },
-          el('span', { class: 'rooms-item-name',
-            text: room.room_name || 'Music Room' }),
-          el('span', { class: 'rooms-item-meta', text: metaText, title: metaText })),
-        el('span', { class: 'rooms-item-end' }, tag, icon('chevron')));
-      roomsListEl.append(row);
+          el('span', { class: 'rooms-item-name', text: name }),
+          el('span', { class: 'rooms-item-meta', text: meta })),
+        el('span', { class: 'rooms-item-end' }, icon('chevron'))));
     }
   }
 
-  async function joinRoomFromDrawer(room, row) {
-    if (row.dataset.busy === '1') return;
-    row.dataset.busy = '1';
-    row.disabled = true;
-    row.classList.add('is-busy');
-    haptic('light');
-    try {
-      if (!room.is_member) {
-        await api.post(`/music/rooms/${room.room_id}/join`, {},
-          { timeout: 15000 });
-      }
-      closeRooms(false);
-      navigate(`/music/room/${room.room_id}`);
-    } catch (e) {
-      row.dataset.busy = '';
-      row.disabled = false;
-      row.classList.remove('is-busy');
-      toast(e.message || 'Could not join room', 'error');
-      loadRooms();
-    }
-  }
-
-  async function loadRooms() {
+  async function loadMyRooms() {
     if (!roomsListEl) return;
     const seq = ++roomsSeq;
-    if (!roomsListEl.querySelector('.rooms-item')) {
+    if (!roomsSig) {
       roomsListEl.innerHTML = '';
-      roomsListEl.append(el('div', { class: 'rooms-note' },
+      roomsListEl.append(el('div', { class: 'rooms-loading' },
         el('div', { class: 'spinner rooms-spinner' })));
     }
-    const [list, stats] = await Promise.allSettled([
-      api.get('/music/rooms'),
-      api.get('/music/rooms/stats'),
-    ]);
-    if (seq !== roomsSeq || !roomsOpen) return;
-    if (stats.status === 'fulfilled') {
-      const s = stats.value || {};
-      setRoomsOnline(s.online ?? s.listeners ?? 0);
+    try {
+      const res = await api.get('/music/rooms/mine');
+      if (seq !== roomsSeq || !roomsOpen) return;
+      renderMyRooms(res.items || []);
+    } catch (e) {
+      if (seq !== roomsSeq || !roomsOpen) return;
+      renderRoomsError(e && e.message);
     }
-    if (list.status === 'fulfilled') {
-      renderRooms(list.value.items || []);
-    } else {
-      roomsNote((list.reason && list.reason.message) || 'Could not load rooms', true);
-    }
+  }
+
+  function loadRoomsDrawer() {
+    loadRoomStats();
+    loadMyRooms();
   }
 
   function openCreateFromDrawer() {
@@ -303,12 +294,6 @@ export async function render(container) {
       type: 'button',
       'aria-label': 'Close rooms',
     }, icon('x'));
-    const plusBtn = el('button', {
-      class: 'rooms-add',
-      type: 'button',
-      'aria-label': 'Create music room',
-      onclick: openCreateFromDrawer,
-    }, icon('plus'));
     const createBtn = el('button', {
       class: 'rooms-create',
       type: 'button',
@@ -318,11 +303,10 @@ export async function render(container) {
       class: 'rooms-join',
       type: 'button',
       onclick: openJoinFromDrawer,
-    }, icon('key'), el('span', { text: 'Join with code' }));
+    }, icon('key-round'), el('span', { text: 'Join with Code' }));
 
     roomsListEl = el('div', { class: 'rooms-list' });
     roomsOnlineEl = el('span', { text: '0 online' });
-    roomsLiveEl = el('span', { class: 'rooms-live', text: '0 live' });
     const roomsActions = el('div', { class: 'rooms-actions' }, createBtn, joinBtn);
 
     roomsDrawer = el('aside', {
@@ -338,9 +322,7 @@ export async function render(container) {
       el('div', { class: 'rooms-body' },
         el('div', { class: 'rooms-section-head' },
           el('span', { class: 'rooms-section-title' },
-            icon('music-2'), el('span', { text: 'Music Rooms' })),
-          roomsLiveEl,
-          plusBtn),
+            icon('music-2'), el('span', { text: 'Music Rooms' }))),
         roomsListEl),
       roomsActions,
       el('div', { class: 'rooms-foot' },
@@ -377,9 +359,9 @@ export async function render(container) {
     roomsDrawer.inert = false;
     menuBtn.setAttribute('aria-expanded', 'true');
     document.body.classList.add('rooms-open');
-    loadRooms();
+    loadRoomsDrawer();
     clearInterval(roomsTimer);
-    roomsTimer = setInterval(loadRooms, 15000);
+    roomsTimer = setInterval(loadRoomsDrawer, 15000);
     setTimeout(() => {
       if (!roomsOpen) return;
       const btn = roomsDrawer && roomsDrawer.querySelector('.rooms-close');
@@ -428,6 +410,8 @@ export async function render(container) {
     roomsDrawer = null;
     roomsListEl = null;
     roomsOnlineEl = null;
+    roomsSeq++;
+    roomsSig = null;
   });
 
   let lastMeta = null;
