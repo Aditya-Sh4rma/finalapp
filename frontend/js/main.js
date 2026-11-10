@@ -27,8 +27,8 @@ import * as transactions from './pages/transactions.js?v=20261102c';
 import * as settings from './pages/settings.js?v=20261102c';
 import * as brickStacker from '../brickstacker/game.js?v=20261102c';
 import * as mines from '../mines/game.js?v=20261102c';
-import * as musicLobby from '../music/lobby.js?v=20261110a';
-import * as musicRoom from '../music/room.js?v=20261110a';
+import * as musicLobby from '../music/lobby.js?v=20261110b';
+import * as musicRoom from '../music/room.js?v=20261110b';
 
 /* Keep native copy/save menus out of the app. Text fields stay editable so
    paste and normal keyboard editing still work. */

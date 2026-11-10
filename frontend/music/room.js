@@ -33,7 +33,7 @@ const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
 const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
 const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
 
-const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261110a';
+const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261110b';
 
 function botAvatar(cls = '') {
   return el('img', {
@@ -731,7 +731,7 @@ export async function render(container, params) {
     }
     const body = el('div', { class: 'mr-lumine-body' },
       el('div', { class: 'mr-lumine-meta' },
-        el('span', { class: 'mr-lumine-name', text: m.name || 'Lumine Music' }),
+        el('span', { class: 'mr-lumine-name', text: m.name || 'Lumine' }),
         el('span', { class: 'mr-lumine-tag', text: 'BOT' }),
         el('span', { class: 'mr-lumine-time', text: chatTime(m.ts) })),
       lines);
