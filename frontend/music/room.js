@@ -26,6 +26,26 @@ const P_CHAT = '<path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 21l1.6
 const P_BACK = '<path d="M15 18l-6-6 6-6"/>';
 const P_SEND = '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>';
 const P_INVITE = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>';
+const P_NOTE = '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>';
+const P_QUEUE = '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>';
+const P_HELP = '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2-3 4"/><path d="M12 17h.01"/>';
+const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
+const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
+const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
+
+const LUMINE_ICONS = {
+  searching: P_SEARCH,
+  song: P_NOTE,
+  queue: P_QUEUE,
+  skip: P_SKIP,
+  pause: P_PAUSE,
+  end: P_END,
+  help: P_HELP,
+  welcome: P_SPARK,
+  room: P_INVITE,
+  error: P_INFO,
+  system: P_INFO,
+};
 
 const tsOf = (m) => (m && m.ts ? (new Date(m.ts).getTime() || 0) : 0);
 
@@ -66,9 +86,10 @@ export async function render(container, params) {
   let playKey = null;
   let lastSongKey = null;
 
-  let lastChatTs = 0;
   let chatInitialized = false;
   let unreadChat = 0;
+  let lastChatId = 0;
+  let seenChatKeys = new Set();
 
   let sendingChat = false;
   let actionBusy = false;
@@ -326,10 +347,22 @@ export async function render(container, params) {
     queueEl);
 
   const chatList = el('div', { class: 'mr-chat-list' });
+
+  const chatEmpty = el('div', { class: 'mr-chat-empty' },
+    el('div', { class: 'mr-chat-empty-orb' }, svgIcon(P_NOTE)),
+    el('span', { class: 'mr-chat-empty-title', text: 'Lumine Music' }),
+    el('span', {
+      class: 'mr-chat-empty-text',
+      text: 'Your room DJ. Ask me to play a song, check the queue, or explain how the room works.',
+    }),
+    el('span', { class: 'mr-chat-empty-hint', text: 'Try “play Kesariya”' }));
+  chatList.append(chatEmpty);
+
   const chatInput = el('input', {
     class: 'mr-chat-input', type: 'text',
-    placeholder: 'Message or /play song...', maxlength: '500',
+    placeholder: 'Message or /play a song…', maxlength: '500',
     autocomplete: 'off',
+    enterkeyhint: 'send',
   });
   const chatSend = el('button', { class: 'mr-chat-send', 'aria-label': 'Send' },
     svgIcon(P_SEND));
@@ -337,16 +370,49 @@ export async function render(container, params) {
   const chatEndBar = el('button', {
     class: 'mr-chat-endbar', 'aria-label': 'Close chat',
     onclick: () => { haptic('light'); setChatOpen(false); },
-  }, svgIcon(P_BACK));
+  }, svgIcon(P_BACK), el('span', { text: 'CLOSE CHAT' }));
+
+  function quickChip(label, iconPath, action) {
+    return el('button', {
+      class: 'mr-quick', type: 'button',
+      onclick: () => { haptic('light'); action(); },
+    }, svgIcon(iconPath, 'mr-quick-ic'), el('span', { text: label }));
+  }
+
+  const chatBotAva = el('div', { class: 'mr-chat-bot-ava' },
+    svgIcon(P_NOTE), el('i', { class: 'mr-chat-online-dot' }));
 
   const chatPanel = el('div', { class: 'mr-chat-panel' },
     el('div', { class: 'mr-chat-head' },
-      el('span', { class: 'mr-chat-title', text: 'ROOM CHAT' }),
+      el('div', { class: 'mr-chat-identity' },
+        chatBotAva,
+        el('div', { class: 'mr-chat-head-copy' },
+          el('span', { class: 'mr-chat-title', text: 'Lumine Music' }),
+          el('span', { class: 'mr-chat-sub' },
+            el('i', { class: 'mr-chat-live-dot' }),
+            'Room DJ · always online'))),
       el('button', {
         class: 'mr-chat-close', 'aria-label': 'Close chat',
         onclick: () => setChatOpen(false),
       }, svgIcon(P_BACK))),
     chatList,
+    el('div', { class: 'mr-chat-tools' },
+      quickChip('Play a song', P_NOTE, () => {
+        chatInput.value = '/play ';
+        try { chatInput.focus(); } catch (_) {}
+      }),
+      quickChip('Queue', P_QUEUE, () => sendText('queue')),
+      quickChip('Help', P_HELP, () => sendText('/help')),
+      quickChip('Invite', P_INVITE, () => {
+        if (lastState && lastState.host_id === myId) {
+          openInviteSheet({
+            roomId,
+            roomName: (lastState && lastState.room_name) || 'Music Room',
+          });
+        } else {
+          sendText('room code');
+        }
+      })),
     el('div', { class: 'mr-composer' }, chatInput, chatSend),
     chatEndBar);
 
@@ -622,6 +688,14 @@ export async function render(container, params) {
     });
   }
 
+  function chatTime(iso) {
+    try {
+      const d = new Date(iso);
+      if (!isFinite(d.getTime())) return '';
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch (_) { return ''; }
+  }
+
   function renderMsg(m) {
     if (m.lumine) return renderLumine(m);
     const mine = m.uid === myId;
@@ -631,18 +705,36 @@ export async function render(container, params) {
       style: `--ava-h:${hashHue(m.uid)}`,
     }, initial);
     const body = el('div', { class: 'mr-msg-body' },
-      el('span', { class: 'mr-msg-name', text: m.name || '?' }),
+      el('span', { class: 'mr-msg-meta' },
+        el('span', { class: 'mr-msg-name', text: m.name || '?' }),
+        el('span', { class: 'mr-msg-time', text: chatTime(m.ts) })),
       el('span', { class: 'mr-msg-text', text: m.text || '' }));
     return el('div', { class: 'mr-msg' + (mine ? ' mine' : '') }, ava, body);
   }
 
   function renderLumine(m) {
-    const cls = 'mr-lumine mr-l-' + (m.type || 'system');
-    const ava = el('div', { class: 'mr-ava mr-ava-bot' }, '♪');
+    const type = m.type || 'system';
+    const cls = 'mr-lumine mr-l-' + type;
+    const icon = LUMINE_ICONS[type] || LUMINE_ICONS.system;
+    const ava = el('div', { class: 'mr-lumine-ava' }, svgIcon(icon));
+    const lines = el('div', { class: 'mr-lumine-lines' });
+    (m.text || '').split('\n').forEach((line) => {
+      if (!line.trim()) {
+        lines.append(el('div', { class: 'mr-lumine-gap' }));
+      } else {
+        lines.append(el('div', { class: 'mr-lumine-line', text: line }));
+      }
+    });
+    if (type === 'searching') {
+      lines.append(el('div', { class: 'mr-lumine-typing' },
+        el('i'), el('i'), el('i')));
+    }
     const body = el('div', { class: 'mr-lumine-body' },
-      el('span', { class: 'mr-lumine-badge', text: 'Lumine' }),
-      ...(m.text || '').split('\n').map(line =>
-        el('div', { class: 'mr-lumine-line', text: line })));
+      el('div', { class: 'mr-lumine-meta' },
+        el('span', { class: 'mr-lumine-name', text: m.name || 'Lumine Music' }),
+        el('span', { class: 'mr-lumine-tag', text: 'BOT' }),
+        el('span', { class: 'mr-lumine-time', text: chatTime(m.ts) })),
+      lines);
     return el('div', { class: cls }, ava, body);
   }
 
@@ -651,16 +743,34 @@ export async function render(container, params) {
     const t = m.type;
     if (t === 'searching' || t === 'skip') {
       setPending(true);
-    } else if (t === 'song' || t === 'end' || t === 'system' || t === 'queue') {
+    } else if (t === 'song' || t === 'end' || t === 'system'
+               || t === 'queue' || t === 'error' || t === 'help'
+               || t === 'welcome' || t === 'room') {
       setPending(false);
     }
   }
 
+  function chatKey(m) {
+    if (m.id != null) return 'id:' + m.id;
+    return 'legacy:' + tsOf(m) + ':' + (m.uid ?? '') + ':'
+      + String(m.text || '').slice(0, 40);
+  }
+
   function appendChatMsg(m, quiet) {
     if (!m) return;
-    const t = tsOf(m);
-    if (t && t <= lastChatTs) return;
-    if (t) lastChatTs = t;
+    if (m.id != null) {
+      if (m.id <= lastChatId) return;
+      lastChatId = m.id;
+    } else {
+      const key = chatKey(m);
+      if (seenChatKeys.has(key)) return;
+      seenChatKeys.add(key);
+      if (seenChatKeys.size > 400) {
+        seenChatKeys = new Set([...seenChatKeys].slice(-250));
+      }
+    }
+    const empty = chatList.querySelector('.mr-chat-empty');
+    if (empty) empty.remove();
     chatTypeEffect(m);
     chatList.append(renderMsg(m));
     while (chatList.children.length > 120) chatList.firstChild.remove();
@@ -675,7 +785,10 @@ export async function render(container, params) {
   }
 
   function syncChat(messages) {
-    if (!messages || !messages.length) return;
+    if (!messages || !messages.length) {
+      if (!chatList.querySelector('.mr-chat-empty')) chatList.append(chatEmpty);
+      return;
+    }
     const quiet = !chatInitialized;
     for (const m of messages) appendChatMsg(m, quiet);
     chatInitialized = true;
@@ -767,8 +880,11 @@ export async function render(container, params) {
     sendingChat = true;
     chatInput.value = '';
     haptic('light');
-    const cmd = text.split(' ')[0].toLowerCase();
-    if (cmd === '/play' || cmd === '/vplay') setPending(true);
+    const kickoff = text.split(' ')[0].toLowerCase();
+    if (kickoff === '/play' || kickoff === '/vplay'
+        || /^(play|bajao|chalao|sunao)\b/i.test(text)) {
+      setPending(true);
+    }
     try {
       await api.post(`/music/rooms/${roomId}/chat`, { text },
         { timeout: 10000 });
@@ -778,6 +894,12 @@ export async function render(container, params) {
     } finally {
       sendingChat = false;
     }
+  }
+
+  async function sendText(text) {
+    if (sendingChat) return;
+    chatInput.value = text;
+    await sendChat();
   }
 
   async function sendAction(action) {

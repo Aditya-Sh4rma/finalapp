@@ -1,11 +1,11 @@
 import asyncio
+import json
 import logging
 import os
 import re
 import time
 
 import aiohttp
-from py_yt import VideosSearch
 
 from backend.app.config import settings
 
@@ -15,6 +15,22 @@ CACHE_DIR = settings.MUSIC_CACHE_DIR
 CACHE_MAX_FILES = settings.MUSIC_CACHE_MAX_FILES
 SEARCH_CACHE_TTL = 3600
 SEARCH_CACHE_MAX = 200        # FIX: search cache unbounded tha — cap
+
+# ---------------------------------------------------------------------------
+# YouTube search (InnerTube)
+# ---------------------------------------------------------------------------
+# Pehle `py_yt` package use hota tha, lekin wo PyPI par available nahi hai.
+# Search ab YouTube ke public InnerTube endpoint se seedha hoti hai — koi
+# extra dependency nahi, sirf aiohttp. Agar InnerTube fail ho to HTML
+# results page ka ytInitialData fallback try hota hai.
+YT_SEARCH_URL = "https://www.youtube.com/youtubei/v1/search"
+YT_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player"
+YT_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
+YT_CLIENT_VERSION = "2.20241101.01.00"
+YT_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+         "AppleWebKit/537.36 (KHTML, like Gecko) "
+         "Chrome/124.0.0.0 Safari/537.36")
+YT_TIMEOUT = 20
 
 # FIX 🔴: 300s → 90s per API. Purana 5-min window: /play ka dead-air
 # minutes tak, Race C window giant, queue hanging. 90s me preload
@@ -47,6 +63,169 @@ def _to_seconds(duration: str) -> int:
     return sec
 
 
+def _yt_context() -> dict:
+    return {
+        "client": {
+            "clientName": "WEB",
+            "clientVersion": YT_CLIENT_VERSION,
+            "hl": "en",
+            "gl": "US",
+        }
+    }
+
+
+def _walk_json(node):
+    """Yield every dict inside a nested JSON payload."""
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from _walk_json(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _walk_json(value)
+
+
+def _renderer_track(renderer: dict) -> dict | None:
+    vid = renderer.get("videoId")
+    if not vid or renderer.get("isLive"):
+        return None
+
+    length = ((renderer.get("lengthText") or {}).get("simpleText")
+              or ((renderer.get("lengthText") or {}).get("accessibility") or {})
+              .get("accessibilityData", {}).get("label"))
+    dur = _to_seconds(str(length or ""))
+    if dur <= 0 or dur > 1800:
+        return None
+
+    title = ((renderer.get("title") or {}).get("runs") or [{}])[0].get("text")
+    if not title:
+        title = (renderer.get("title") or {}).get("simpleText")
+    thumbs = ((renderer.get("thumbnail") or {}).get("thumbnails") or [])
+    thumb = (thumbs[-1].get("url", "") if thumbs else "").split("?")[0]
+    return {
+        "video_id": vid,
+        "title": (title or "Unknown")[:80],
+        "duration": dur,
+        "thumbnail": thumb,
+    }
+
+
+def _tracks_from_initial_data(data: dict) -> list[dict]:
+    tracks = []
+    for node in _walk_json(data):
+        renderer = node.get("videoRenderer")
+        if not isinstance(renderer, dict):
+            continue
+        track = _renderer_track(renderer)
+        if track:
+            tracks.append(track)
+    return tracks
+
+
+async def _search_innertube(session: aiohttp.ClientSession, q: str) -> list[dict]:
+    payload = {"context": _yt_context(), "query": q}
+    async with session.post(
+        YT_SEARCH_URL,
+        params={"key": YT_API_KEY},
+        json=payload,
+        timeout=aiohttp.ClientTimeout(total=YT_TIMEOUT),
+    ) as resp:
+        if resp.status != 200:
+            logger.warning("youtube search HTTP %s", resp.status)
+            return []
+        data = await resp.json(content_type=None)
+    return _tracks_from_initial_data(data or {})
+
+
+async def _search_html(session: aiohttp.ClientSession, q: str) -> list[dict]:
+    async with session.get(
+        "https://www.youtube.com/results",
+        params={"search_query": q, "hl": "en", "gl": "US"},
+        timeout=aiohttp.ClientTimeout(total=YT_TIMEOUT),
+    ) as resp:
+        if resp.status != 200:
+            return []
+        html = await resp.text()
+    match = re.search(r"ytInitialData\s*=\s*(\{.*?\})\s*;\s*</script>",
+                      html, re.S)
+    if not match:
+        return []
+    try:
+        data = json.loads(match.group(1))
+    except (ValueError, TypeError):
+        return []
+    return _tracks_from_initial_data(data)
+
+
+def _extract_video_id(text: str) -> str | None:
+    match = re.search(
+        r"(?:v=|youtu\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})", text)
+    if match:
+        return match.group(1)
+    if re.fullmatch(r"[A-Za-z0-9_-]{11}", text.strip()):
+        return text.strip()
+    return None
+
+
+async def _direct_video_track(session: aiohttp.ClientSession,
+                              video_id: str) -> dict | None:
+    payload = {"context": _yt_context(), "videoId": video_id}
+    try:
+        async with session.post(
+            YT_PLAYER_URL,
+            params={"key": YT_API_KEY},
+            json=payload,
+            timeout=aiohttp.ClientTimeout(total=YT_TIMEOUT),
+        ) as resp:
+            if resp.status != 200:
+                return None
+            data = await resp.json(content_type=None)
+    except Exception:
+        return None
+    details = (data or {}).get("videoDetails") or {}
+    if not details.get("videoId"):
+        return None
+    try:
+        dur = int(details.get("lengthSeconds") or 0)
+    except (TypeError, ValueError):
+        dur = 0
+    if dur <= 0 or dur > 1800:
+        return None
+    thumbs = ((details.get("thumbnail") or {}).get("thumbnails") or [])
+    return {
+        "video_id": video_id,
+        "title": (details.get("title") or "Unknown")[:80],
+        "duration": dur,
+        "thumbnail": (thumbs[-1].get("url", "") if thumbs else "")
+                     .split("?")[0],
+    }
+
+
+async def _search_online(q: str) -> list[dict]:
+    headers = {
+        "User-Agent": YT_UA,
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    async with aiohttp.ClientSession(trust_env=True, headers=headers) as session:
+        video_id = _extract_video_id(q)
+        if video_id:
+            direct = await _direct_video_track(session, video_id)
+            if direct:
+                return [direct]
+        try:
+            tracks = await _search_innertube(session, q)
+        except Exception as ex:
+            logger.warning("youtube innertube search failed: %s", ex)
+            tracks = []
+        if not tracks:
+            try:
+                tracks = await _search_html(session, q)
+            except Exception as ex:
+                logger.warning("youtube html search failed: %s", ex)
+                tracks = []
+        return tracks
+
+
 async def search(query: str) -> dict | None:
     q = query.strip()[:100]
     if not q:
@@ -69,48 +248,11 @@ async def search(query: str) -> dict | None:
                 if len(_search_cache) > SEARCH_CACHE_MAX:
                     _search_cache.clear()
 
-            results = await VideosSearch(q, limit=3).next()
-            items = (results or {}).get("result") or []
-            for data in items:
-                dur = _to_seconds(data.get("duration") or "")
-                if dur <= 0 or dur > 1800:
-                    continue
-                track = {
-                    "video_id": data.get("id"),
-                    "title": (data.get("title") or "Unknown")[:80],
-                    "duration": dur,
-                    "thumbnail": (data.get("thumbnails") or [{}])[-1]
-                                    .get("url", "").split("?")[0],
-                }
-                if not track["video_id"]:
-                    continue
-                _search_cache[q] = (time.time() + SEARCH_CACHE_TTL, track)
-                return track
-
-            # ============================================================
-            # FIX 🔴 — DURATION 3:00 GUESS HATA DIYA
-            # PEHLE: metadata missing/unparseable → "3:00" LIE likhi
-            # jaati thi → player ka watcher 3 min par next_song fire
-            # → 10-min ka song BEECH MEIN CUT ("song beech mein kat
-            # jata hai"). AB: fallback sirf tab jab duration SACH me
-            # parse ho (dur>0) aur 30min limit satisfy kare. Bina
-            # duration = "Nothing found" (rare case — sach bolna
-            # jhooth se better).
-            # ============================================================
-            if items:
-                data = items[0]
-                dur = _to_seconds(data.get("duration") or "")
-                if dur > 0 and dur <= 1800:
-                    track = {
-                        "video_id": data.get("id"),
-                        "title": (data.get("title") or "Unknown")[:80],
-                        "duration": dur,
-                        "thumbnail": (data.get("thumbnails") or [{}])[-1]
-                                        .get("url", "").split("?")[0],
-                    }
-                    if track["video_id"]:
-                        _search_cache[q] = (time.time() + SEARCH_CACHE_TTL, track)
-                        return track
+            tracks = await _search_online(q)
+            for track in tracks:
+                if track.get("video_id") and track.get("duration", 0) > 0:
+                    _search_cache[q] = (time.time() + SEARCH_CACHE_TTL, track)
+                    return track
         except Exception as ex:
             logger.warning("music search failed: %s", ex)
     return None
@@ -170,6 +312,31 @@ def _is_error_body(head: bytes) -> bool:
     return False
 
 
+def _valid_cached(path: str, mode: str) -> bool:
+    """Cache-hit ko sirf size se trust mat karo.
+
+    Purane broken API responses (HTML/JSON) `.mp3` ban kar cache me
+    pad gaye the. Aise file par browser ``error`` deta hai aur user
+    ko lagta hai playback hi kaam nahi kar raha. Ab har cache-hit
+    par magic bytes check hota hai; invalid file discard ho jaati hai.
+    """
+    try:
+        if not os.path.exists(path) or os.path.getsize(path) <= 10000:
+            return False
+        with open(path, "rb") as f:
+            head = f.read(16)
+        if _looks_like_media(head, mode):
+            return True
+        logger.warning("discarding invalid cached media: %s", path)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    except OSError:
+        pass
+    return False
+
+
 async def _write_stream(resp, tmp_path: str) -> int:
     """FIX 🟠 — batched writes via executor. Pehle har 128KB chunk
     SYNC write hota tha async loop me → 300MB video = ~2400
@@ -198,6 +365,11 @@ async def _write_stream(resp, tmp_path: str) -> int:
 
 async def _download_from_api(base_url: str, api_key: str,
                              video_id: str, mode: str = "audio") -> bool:
+    base_url = (base_url or "").strip()
+    if not base_url.startswith(("http://", "https://")):
+        # .env me placeholder (<tumhara-url>) ho to request bhejne ka
+        # koi matlab nahi — seedha next provider par jao.
+        return False
     url = f"{base_url.rstrip('/')}/download"
     params = {"url": video_id, "type": mode, "api_key": api_key}
     path = _cache_path(video_id, mode)
@@ -259,7 +431,7 @@ async def _download(video_id: str, mode: str = "audio") -> str | None:
         return None
 
     path = _cache_path(vid, mode)
-    if os.path.exists(path) and os.path.getsize(path) > 10000:
+    if _valid_cached(path, mode):
         _mark_active(path)   # FIX: cache-hit bhi protect (playing file)
         return path
 
@@ -270,7 +442,7 @@ async def _download(video_id: str, mode: str = "audio") -> str | None:
     lock_key = f"{vid}|{mode}"
     lock = _dl_locks.setdefault(lock_key, asyncio.Lock())
     async with lock:
-        if os.path.exists(path) and os.path.getsize(path) > 10000:
+        if _valid_cached(path, mode):
             _mark_active(path)
             return path
 
@@ -311,8 +483,7 @@ async def get_audio(video_id: str, mode: str = "audio") -> str | None:
 
 
 def has_audio(video_id: str, mode: str = "audio") -> bool:
-    path = _cache_path(_clean_id(video_id), mode)
-    return os.path.exists(path) and os.path.getsize(path) > 10000
+    return _valid_cached(_cache_path(_clean_id(video_id), mode), mode)
 
 
 def _evict_if_needed() -> None:

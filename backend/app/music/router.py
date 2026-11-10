@@ -319,9 +319,10 @@ async def stream_media(video_id: str, mode: str = "audio"):
 
     vid = downloader._clean_id(video_id)
     m = "video" if mode == "video" else "audio"
-    path = downloader._cache_path(vid, mode=m)
-    if not (os.path.exists(path) and os.path.getsize(path) > 10000):
+    if not downloader.has_audio(vid, mode=m):
         path = await downloader.get_audio(vid, mode=m)
+    else:
+        path = downloader._cache_path(vid, mode=m)
     if not path or not os.path.exists(path):
         raise HTTPException(status_code=404, detail="Media not available")
 

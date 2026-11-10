@@ -68,6 +68,10 @@ def _new_room(rid: str, host: dict, name: str | None,
         "last_activity": utcnow(),
         "_gen": 0,
         "_pending_play": False,
+        # Monotonic message id — frontend isi se dedupe karta hai.
+        # Pehle sirf timestamp tha; same millisecond ke do Lumine
+        # messages ek doosre ko drop kar dete the.
+        "_msg_seq": 0,
     }
 
 
@@ -115,6 +119,14 @@ async def create(host: dict, name: str | None = None,
     room = _new_room(rid, host, name, visibility)
     room["members"][host["id"]] = _member(host)
     ROOMS[rid] = room
+    host_name = room["members"][host["id"]]["name"]
+    lumine_msg(
+        room, "welcome",
+        f"Hey {host_name}, I'm Lumine Music — your room DJ.\n"
+        "Ask me to play a song, or use:\n"
+        "▶ /play <song>   🎬 /vplay <song>\n"
+        "⏭ /skip   ⏸ /pause   ⏹ /end (host)\n"
+        "Say “help”, “queue”, or “what's playing” anytime.")
     return room
 
 
@@ -241,6 +253,11 @@ async def _leave(room: dict, user_id: int, soft: bool = False) -> bool:
     return False
 
 
+def _next_msg_id(room: dict) -> int:
+    room["_msg_seq"] = int(room.get("_msg_seq", 0)) + 1
+    return room["_msg_seq"]
+
+
 async def chat_message(room: dict, user: dict, text: str) -> dict | None:
     from backend.app.music import commands
 
@@ -249,6 +266,7 @@ async def chat_message(room: dict, user: dict, text: str) -> dict | None:
         raise RoomError(400, "EMPTY_MSG", "Message is empty")
 
     msg = {
+        "id": _next_msg_id(room),
         "uid": user["id"],
         "name": room["members"].get(user["id"], {}).get("name") or "Listener",
         "text": text,
@@ -261,6 +279,11 @@ async def chat_message(room: dict, user: dict, text: str) -> dict | None:
 
     if text.startswith("/"):
         _spawn(commands.handle(room, user, text))
+    else:
+        # Normal chat bhi Lumine samajhti hai: "play kesariya",
+        # "queue", "help", "pause" etc. Random messages par reply
+        # nahi karti (spam se bachne ke liye).
+        _spawn(commands.handle_chat(room, user, text))
 
     return msg
 
@@ -272,6 +295,7 @@ def run_action(room: dict, user: dict, action: str, query: str = "") -> None:
 
 def lumine_msg(room: dict, mtype: str, text: str, data: dict | None = None):
     msg = {
+        "id": _next_msg_id(room),
         "uid": LUMINE_ID,
         "name": LUMINE_NAME,
         "lumine": True,

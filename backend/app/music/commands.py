@@ -1,4 +1,6 @@
+import difflib
 import logging
+import re
 
 from backend.app.utils import utcnow
 from backend.app.music import player, rooms
@@ -6,6 +8,103 @@ from backend.app.music import player, rooms
 logger = logging.getLogger(__name__)
 
 QUEUE_MAX = 15
+
+COMMANDS = ("/play", "/vplay", "/skip", "/pause", "/end",
+            "/queue", "/np", "/room", "/help")
+
+
+# ============================================================
+# NATURAL CHAT — Lumine Music normal messages bhi samajhti hai
+# ============================================================
+
+def _name_of(room: dict, user: dict) -> str:
+    return (room["members"].get(user["id"], {}).get("name")
+            or "Listener")
+
+
+def _clean_text(text: str) -> str:
+    s = (text or "").lower().strip()
+    s = re.sub(r"@?lumine(\s*music)?", " ", s)
+    s = re.sub(r"\s+", " ", s).strip(" .,!?:;~")
+    return s
+
+
+def cmd_help(room: dict) -> None:
+    room["last_activity"] = utcnow()
+    rooms.lumine_msg(
+        room, "help",
+        "I'm Lumine Music — your room DJ. Here's everything I can do:\n"
+        "▶  /play <song> — play or queue a song\n"
+        "🎬  /vplay <song> — play the video version\n"
+        "⏭  /skip · ⏸ /pause · ⏹ /end (host)\n"
+        "📋  /queue · 🎵 /np · 🔑 /room\n"
+        "You can also just say: “play Kesariya”, “queue”, or “pause”.")
+
+
+def cmd_queue(room: dict) -> None:
+    room["last_activity"] = utcnow()
+    cur = room["current"]
+    q = room["queue"]
+    lines = []
+    if cur:
+        kind = "video" if cur.get("mode") == "video" else "audio"
+        state = "paused" if cur.get("paused") else "playing"
+        lines.append(f"🎵 Now {state} ({kind}): {cur['title']}")
+    elif room.get("_pending_play"):
+        lines.append("A song is still loading — give me a moment. 🎧")
+    else:
+        lines.append("Nothing is playing right now.")
+    if not q:
+        lines.append("The queue is empty — ask me to /play a song.")
+    else:
+        lines.append(f"Coming up ({len(q)}):")
+        for i, song in enumerate(q[:8], 1):
+            lines.append(f"{i}. {song['title']}")
+        if len(q) > 8:
+            lines.append(f"…and {len(q) - 8} more")
+    rooms.lumine_msg(room, "queue", "\n".join(lines))
+
+
+def cmd_now(room: dict) -> None:
+    room["last_activity"] = utcnow()
+    cur = room["current"]
+    if not cur:
+        if room.get("_pending_play"):
+            rooms.lumine_msg(room, "searching", "Still finding your song — one moment. 🎧")
+        else:
+            rooms.lumine_msg(
+                room, "system",
+                "Nothing is playing right now. Say “play <song>” and I'll start one.")
+        return
+    kind = "video" if cur.get("mode") == "video" else "audio"
+    state = "Paused" if cur.get("paused") else "Playing"
+    who = cur.get("played_by_name")
+    note = f"{state} ({kind}): {cur['title']}"
+    if who:
+        note += f"\nStarted by {who}."
+    rooms.lumine_msg(room, "song", note, data={
+        "video_id": cur["video_id"],
+        "title": cur["title"],
+        "duration": cur["duration"],
+        "mode": cur.get("mode", "audio"),
+        "thumbnail": cur.get("thumbnail"),
+    })
+
+
+def cmd_room(room: dict, user: dict) -> None:
+    room["last_activity"] = utcnow()
+    host = room["members"].get(room["host_id"], {}).get("name") or "Unknown"
+    listeners = len(room["members"])
+    is_host = room["host_id"] == user["id"]
+    lines = [
+        f"🔑 Room code: {room['code']}",
+        f"👑 Host: {host}",
+        f"👥 Listeners: {listeners}",
+        "Share the code (or invite from the header) so friends can join.",
+    ]
+    if is_host:
+        lines.append("You're the host — /end stops playback for everyone.")
+    rooms.lumine_msg(room, "room", "\n".join(lines))
 
 
 # ============================================================
@@ -22,6 +121,137 @@ async def handle(room: dict, user: dict, text: str) -> None:
         rooms.lumine_msg(room, "system", "Something went wrong — try again")
 
 
+async def handle_chat(room: dict, user: dict, text: str) -> None:
+    """Normal (non-slash) chat ke liye friendly intents.
+
+    Sirf clear intents par reply karti hai — random messages par nahi,
+    warna chat spam ho jata hai.
+    """
+    try:
+        await _chat_dispatch(room, user, text)
+    except Exception:
+        logger.exception("chat intent failed")
+
+
+async def _chat_dispatch(room: dict, user: dict, text: str) -> None:
+    raw = (text or "").strip()
+    low = raw.lower()
+    clean = _clean_text(raw)
+    if not clean:
+        return
+
+    name = _name_of(room, user)
+    addressed = bool(re.search(r"\blumine\b", low))
+
+    # Greetings
+    if re.fullmatch(r"(hi+|hello+|hey+|yo|namaste|namaskar|hola|gm|"
+                    r"good (morning|afternoon|evening|night))", clean):
+        rooms.lumine_msg(
+            room, "welcome",
+            f"Hey {name}! I'm Lumine Music, your room DJ. 🎵\n"
+            "Say “play <song>” to start the music, or “help” for everything I can do.")
+        return
+
+    # Thanks
+    if re.fullmatch(r"(thanks|thank you|thx|ty|shukriya|dhanyavad|dhanyavaad)", clean):
+        rooms.lumine_msg(
+            room, "welcome",
+            f"Anytime, {name}! Enjoy the music. 🎶")
+        return
+
+    # Help / how-to
+    if clean in ("help", "commands", "command", "menu") or re.search(
+            r"\b(help|kya kar sakti|kya kar sakte|kaise|how do i|how to|"
+            r"what can you do)\b", clean):
+        cmd_help(room)
+        return
+
+    # Queue
+    if re.search(r"\b(queue|playlist|next up|aage kya|kya bajega)\b", clean):
+        cmd_queue(room)
+        return
+
+    # Now playing
+    if re.search(r"\b(now playing|what'?s playing|what is playing|current song|"
+                 r"kaunsa song|kaun sa song|song kya|kya baj raha)\b", clean):
+        cmd_now(room)
+        return
+
+    # Room / invite / host
+    if re.search(r"\b(invite|room code|code|join|members|host|listeners|"
+                 r"room info|kitne log)\b", clean):
+        cmd_room(room, user)
+        return
+
+    # Controls
+    if clean in ("skip", "next", "next song", "agla", "agla song",
+                 "skip song", "song skip"):
+        await cmd_skip(room, user)
+        return
+    if clean in ("pause", "pause music", "rok do", "roko"):
+        if room["current"] and not room["current"].get("paused"):
+            await cmd_pause(room, user)
+        elif room["current"]:
+            rooms.lumine_msg(room, "system", "Already paused — say “resume” to continue.")
+        else:
+            rooms.lumine_msg(room, "system", "Nothing is playing right now.")
+        return
+    if clean in ("resume", "play music", "continue", "chalu karo", "resume music"):
+        if room["current"] and room["current"].get("paused"):
+            await cmd_pause(room, user)
+        elif room["current"]:
+            rooms.lumine_msg(room, "system", "Already playing. 🎵")
+        else:
+            rooms.lumine_msg(room, "system", "Nothing is playing — say “play <song>”.")
+        return
+    if clean in ("stop", "stop music", "end", "band karo", "band kar do"):
+        if room["current"] is None and not room["queue"]:
+            rooms.lumine_msg(room, "system", "Nothing is playing right now.")
+        elif room["host_id"] != user["id"]:
+            host = room["members"].get(room["host_id"], {}).get("name") or "the host"
+            rooms.lumine_msg(
+                room, "system",
+                f"Only the host ({host}) can stop playback. Ask them to use /end.")
+        else:
+            await cmd_end(room, user)
+        return
+
+    # "play <song>" / "bajao <song>"
+    match = re.match(
+        r"^(?:please\s+)?(?:play|bajao|baja do|chalao|chala do|sunao|suna do|put on)\s+(.+)$",
+        clean)
+    if match:
+        query = match.group(1).strip(" \"'")
+        if query and query not in ("song", "music", "gana", "koi song"):
+            await cmd_play(room, user, query, mode="audio")
+            return
+
+    # "<song> bajao" / "<song> play karo"
+    match = re.match(
+        r"^(.+?)\s+(?:bajao|baja do|chalao|chala do|sunao|suna do|play karo|play)$",
+        clean)
+    if match:
+        query = match.group(1).strip(" \"'")
+        if query and query not in ("song", "music", "gana", "koi song", "koi"):
+            await cmd_play(room, user, query, mode="audio")
+            return
+
+    # Music-related but no song name — ask instead of staying silent.
+    if re.search(r"\b(song|gana|music|play|bajao|chalao|sunao)\b", clean):
+        rooms.lumine_msg(
+            room, "system",
+            f"Tell me which song, {name}! 🎵\n"
+            "Example: “play Kesariya” or /play Kesariya")
+        return
+
+    # Direct mention but no known intent — give a helpful nudge.
+    if addressed or clean in ("?", "??"):
+        rooms.lumine_msg(
+            room, "system",
+            f"I'm here, {name}! Try “play <song>”, “queue”, “what's playing”, "
+            "“pause”, “skip”, or “help”. 🎵")
+
+
 async def _dispatch(room: dict, user: dict, text: str) -> None:
     parts = text.strip().split(maxsplit=1)
     cmd = parts[0].lower()
@@ -35,14 +265,23 @@ async def _dispatch(room: dict, user: dict, text: str) -> None:
         await cmd_skip(room, user)
     elif cmd == "/pause":
         await cmd_pause(room, user)
-    elif cmd == "/end":
+    elif cmd in ("/end", "/stop"):
         await cmd_end(room, user)
-    elif cmd in ("/help", "/commands"):
+    elif cmd in ("/queue", "/q"):
+        cmd_queue(room)
+    elif cmd in ("/np", "/now", "/nowplaying"):
+        cmd_now(room)
+    elif cmd in ("/room", "/invite", "/members"):
+        cmd_room(room, user)
+    elif cmd in ("/help", "/commands", "/start"):
         cmd_help(room)
     else:
+        match = difflib.get_close_matches(cmd, COMMANDS, n=1, cutoff=0.55)
+        hint = f" Did you mean {match[0]}?" if match else ""
         rooms.lumine_msg(
             room, "system",
-            f"Unknown command: {cmd} — try /play, /vplay, /skip, /pause, /end")
+            f"I don't know {cmd}.{hint}\n"
+            "Try /play, /vplay, /skip, /pause, /end — or /help for everything.")
 
 
 # ============================================================
@@ -81,8 +320,11 @@ async def _dispatch_action(room: dict, user: dict, action: str, query: str = "")
 
 async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> None:
     if not query:
-        rooms.lumine_msg(room, "system",
-                         "Usage: /play <song> or /vplay <song>")
+        rooms.lumine_msg(
+            room, "system",
+            "What should I play?\n"
+            "Usage: /play <song name> or /vplay <song name>\n"
+            "Example: /play Kesariya")
         return
 
     uid = user["id"]
@@ -125,8 +367,10 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
             from backend.app.music import downloader
             track = await downloader.search(query)
             if track is None:
-                rooms.lumine_msg(room, "system",
-                                 f"Nothing found for: {query[:60]}")
+                rooms.lumine_msg(
+                    room, "error",
+                    f"I couldn't find a playable track for “{query[:60]}”.\n"
+                    "Try a different spelling, add the singer's name, or send a YouTube link.")
                 return
             track["mode"] = mode
 
@@ -136,8 +380,10 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
             status = await player.start_song(room, track, uid, uname)
 
             if status == "failed":
-                rooms.lumine_msg(room, "system",
-                                 f"Download failed for: {track['title']} — trying next")
+                rooms.lumine_msg(
+                    room, "error",
+                    f"I found “{track['title']}” but couldn't download it.\n"
+                    "The music service didn't return a playable file — try another song.")
                 # FIX: agar is dauran queue me songs aa gayi hain
                 # (dusre users ne /play kiya), toSeedha next par
                 # chalo — warna queue hanging reh jati thi (koi
@@ -152,7 +398,7 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
                 kind = "video" if mode == "video" else "audio"
                 rooms.lumine_msg(
                     room, "song",
-                    f"Now playing ({kind}): {track['title']}",
+                    f"▶ Now playing ({kind}): {track['title']}",
                     data={"video_id": track["video_id"],
                           "title": track["title"],
                           "duration": track["duration"],
@@ -171,8 +417,10 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
     from backend.app.music import downloader
     track = await downloader.search(query)
     if track is None:
-        rooms.lumine_msg(room, "system",
-                         f"Nothing found for: {query[:60]}")
+        rooms.lumine_msg(
+            room, "error",
+            f"I couldn't find a playable track for “{query[:60]}”.\n"
+            "Try a different spelling, add the singer's name, or send a YouTube link.")
         return
 
     # FIX: re-check post-search — search ke dauran doosre users
@@ -200,7 +448,8 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
     pos = len(room["queue"])
     rooms.lumine_msg(
         room, "queue",
-        f"Added to queue #{pos}: {track['title']}",
+        f"Queued #{pos}: {track['title']}\n"
+        f"{track['duration'] // 60}:{track['duration'] % 60:02d} · added by {uname}",
         data={"position": pos, "total_queue": pos,
               "video_id": track["video_id"],
               "title": track["title"],
@@ -254,16 +503,23 @@ async def cmd_pause(room: dict, user: dict) -> None:
     # shifted started_at) — sab clients ka pause icon sahi update hoga
     paused = await player.toggle_pause(room)
     if paused:
-        rooms.lumine_msg(room, "pause", f"Paused by {uname}")
+        rooms.lumine_msg(
+            room, "pause",
+            f"⏸ Paused by {uname} — say “resume” or /pause to continue.")
     else:
-        rooms.lumine_msg(room, "pause", f"Resumed by {uname}")
+        rooms.lumine_msg(
+            room, "pause",
+            f"▶ Resumed by {uname} — back to the music.")
 
 
 async def cmd_end(room: dict, user: dict) -> None:
     uid = user["id"]
 
     if room["host_id"] != uid:
-        rooms.lumine_msg(room, "system", "Only the host can use /end")
+        host = room["members"].get(room["host_id"], {}).get("name") or "the host"
+        rooms.lumine_msg(
+            room, "system",
+            f"Only the host can stop playback. Ask {host} to use /end.")
         return
 
     room["last_activity"] = utcnow()
@@ -272,17 +528,6 @@ async def cmd_end(room: dict, user: dict) -> None:
     # me nahi daalega. Broadcast (current=None, queue=[]) ke saath
     # clients apna audio/video khud rok dete hain.
     await player.stop_all(room)
-    rooms.lumine_msg(room, "end", "Playback stopped and queue cleared by host")
-
-
-def cmd_help(room: dict) -> None:
-    room["last_activity"] = utcnow()   # FIX: help bhi activity hai —
-                                       # sweeper room na maare
     rooms.lumine_msg(
-        room, "system",
-        "Commands:\n"
-        "/play <name> — play or queue audio\n"
-        "/vplay <name> — play or queue video\n"
-        "/skip — skip current song\n"
-        "/pause — pause or resume (everyone)\n"
-        "/end — stop everything (host only)")
+        room, "end",
+        "⏹ Playback stopped and the queue was cleared by the host.")
