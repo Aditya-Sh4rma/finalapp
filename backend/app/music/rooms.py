@@ -122,11 +122,12 @@ async def create(host: dict, name: str | None = None,
     host_name = room["members"][host["id"]]["name"]
     lumine_msg(
         room, "welcome",
-        f"Hey {host_name}, I'm Lumine Music — your room DJ.\n"
+        f"Hey {host_name}, I'm Lumine, the room DJ.\n"
         "Ask me to play a song, or use:\n"
-        "▶ /play <song>   🎬 /vplay <song>\n"
-        "⏭ /skip   ⏸ /pause   ⏹ /end (host)\n"
-        "Say “help”, “queue”, or “what's playing” anytime.")
+        "/play <song>: play now or add to the queue\n"
+        "/vplay <song>: play the video version\n"
+        "/skip, /pause, /end: playback controls\n"
+        "Type help, queue, or what's playing anytime.")
     return room
 
 
@@ -202,7 +203,7 @@ async def join(code: str, user: dict) -> dict:
     room = get_by_code(code)
     if room is None:
         raise RoomError(404, "INVALID_CODE",
-                        "Room not found. Check the code — it may have expired.")
+                        "Room not found. Check the code, it may have expired.")
     if user["id"] in room["members"]:
         return room
     # A matching room code is the access key, so it also opens private rooms.

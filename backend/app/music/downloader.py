@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import os
 import re
@@ -14,23 +13,12 @@ logger = logging.getLogger(__name__)
 CACHE_DIR = settings.MUSIC_CACHE_DIR
 CACHE_MAX_FILES = settings.MUSIC_CACHE_MAX_FILES
 SEARCH_CACHE_TTL = 3600
-SEARCH_CACHE_MAX = 200        # FIX: search cache unbounded tha — cap
+SEARCH_CACHE_MAX = 200
 
-# ---------------------------------------------------------------------------
-# YouTube search (InnerTube)
-# ---------------------------------------------------------------------------
-# Pehle `py_yt` package use hota tha, lekin wo PyPI par available nahi hai.
-# Search ab YouTube ke public InnerTube endpoint se seedha hoti hai — koi
-# extra dependency nahi, sirf aiohttp. Agar InnerTube fail ho to HTML
-# results page ka ytInitialData fallback try hota hai.
-YT_SEARCH_URL = "https://www.youtube.com/youtubei/v1/search"
-YT_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player"
-YT_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
-YT_CLIENT_VERSION = "2.20241101.01.00"
-YT_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-         "AppleWebKit/537.36 (KHTML, like Gecko) "
-         "Chrome/124.0.0.0 Safari/537.36")
+# YouTube search uses py-yt-search. It already talks to YouTube over httpx,
+# so the app does not need a second hand-written InnerTube client.
 YT_TIMEOUT = 20
+SEARCH_LIMIT = 8
 
 # FIX 🔴: 300s → 90s per API. Purana 5-min window: /play ka dead-air
 # minutes tak, Race C window giant, queue hanging. 90s me preload
@@ -47,12 +35,28 @@ _search_cache: dict[str, tuple] = {}
 _search_lock = asyncio.Lock()
 _dl_locks: dict[str, asyncio.Lock] = {}
 _active_until: dict[str, float] = {}
+_duration_cache: dict[str, tuple[float, int]] = {}
 
 
-def _to_seconds(duration: str) -> int:
-    if not duration:
+def _to_seconds(duration) -> int:
+    if duration is None:
         return 0
-    parts = duration.strip().split(":")
+    if isinstance(duration, (int, float)):
+        return int(duration) if duration > 0 else 0
+    text = str(duration).strip()
+    if not text:
+        return 0
+    # py-yt-search returns "2:53" or "1:02:24". Older versions also
+    # returned accessibility labels like "2 minutes, 53 seconds".
+    if text.isdigit():
+        return int(text)
+    match = re.fullmatch(
+        r"(?:(\d+)\s*hours?)?\s*(?:(\d+)\s*minutes?)?\s*"
+        r"(?:(\d+)\s*seconds?)?", text, re.I)
+    if match and any(match.groups()):
+        h, m, s = (int(x or 0) for x in match.groups())
+        return h * 3600 + m * 60 + s
+    parts = text.split(":")
     try:
         nums = [int(p) for p in parts]
     except ValueError:
@@ -61,100 +65,6 @@ def _to_seconds(duration: str) -> int:
     for n in nums:
         sec = sec * 60 + n
     return sec
-
-
-def _yt_context() -> dict:
-    return {
-        "client": {
-            "clientName": "WEB",
-            "clientVersion": YT_CLIENT_VERSION,
-            "hl": "en",
-            "gl": "US",
-        }
-    }
-
-
-def _walk_json(node):
-    """Yield every dict inside a nested JSON payload."""
-    if isinstance(node, dict):
-        yield node
-        for value in node.values():
-            yield from _walk_json(value)
-    elif isinstance(node, list):
-        for value in node:
-            yield from _walk_json(value)
-
-
-def _renderer_track(renderer: dict) -> dict | None:
-    vid = renderer.get("videoId")
-    if not vid or renderer.get("isLive"):
-        return None
-
-    length = ((renderer.get("lengthText") or {}).get("simpleText")
-              or ((renderer.get("lengthText") or {}).get("accessibility") or {})
-              .get("accessibilityData", {}).get("label"))
-    dur = _to_seconds(str(length or ""))
-    if dur <= 0 or dur > 1800:
-        return None
-
-    title = ((renderer.get("title") or {}).get("runs") or [{}])[0].get("text")
-    if not title:
-        title = (renderer.get("title") or {}).get("simpleText")
-    thumbs = ((renderer.get("thumbnail") or {}).get("thumbnails") or [])
-    thumb = (thumbs[-1].get("url", "") if thumbs else "").split("?")[0]
-    return {
-        "video_id": vid,
-        "title": (title or "Unknown")[:80],
-        "duration": dur,
-        "thumbnail": thumb,
-    }
-
-
-def _tracks_from_initial_data(data: dict) -> list[dict]:
-    tracks = []
-    for node in _walk_json(data):
-        renderer = node.get("videoRenderer")
-        if not isinstance(renderer, dict):
-            continue
-        track = _renderer_track(renderer)
-        if track:
-            tracks.append(track)
-    return tracks
-
-
-async def _search_innertube(session: aiohttp.ClientSession, q: str) -> list[dict]:
-    payload = {"context": _yt_context(), "query": q}
-    async with session.post(
-        YT_SEARCH_URL,
-        params={"key": YT_API_KEY},
-        json=payload,
-        timeout=aiohttp.ClientTimeout(total=YT_TIMEOUT),
-    ) as resp:
-        if resp.status != 200:
-            logger.warning("youtube search HTTP %s", resp.status)
-            return []
-        data = await resp.json(content_type=None)
-    return _tracks_from_initial_data(data or {})
-
-
-async def _search_html(session: aiohttp.ClientSession, q: str) -> list[dict]:
-    async with session.get(
-        "https://www.youtube.com/results",
-        params={"search_query": q, "hl": "en", "gl": "US"},
-        timeout=aiohttp.ClientTimeout(total=YT_TIMEOUT),
-    ) as resp:
-        if resp.status != 200:
-            return []
-        html = await resp.text()
-    match = re.search(r"ytInitialData\s*=\s*(\{.*?\})\s*;\s*</script>",
-                      html, re.S)
-    if not match:
-        return []
-    try:
-        data = json.loads(match.group(1))
-    except (ValueError, TypeError):
-        return []
-    return _tracks_from_initial_data(data)
 
 
 def _extract_video_id(text: str) -> str | None:
@@ -167,63 +77,53 @@ def _extract_video_id(text: str) -> str | None:
     return None
 
 
-async def _direct_video_track(session: aiohttp.ClientSession,
-                              video_id: str) -> dict | None:
-    payload = {"context": _yt_context(), "videoId": video_id}
-    try:
-        async with session.post(
-            YT_PLAYER_URL,
-            params={"key": YT_API_KEY},
-            json=payload,
-            timeout=aiohttp.ClientTimeout(total=YT_TIMEOUT),
-        ) as resp:
-            if resp.status != 200:
-                return None
-            data = await resp.json(content_type=None)
-    except Exception:
+def _track_from_item(item: dict) -> dict | None:
+    if not isinstance(item, dict):
         return None
-    details = (data or {}).get("videoDetails") or {}
-    if not details.get("videoId"):
+    vid = str(item.get("id") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid):
         return None
-    try:
-        dur = int(details.get("lengthSeconds") or 0)
-    except (TypeError, ValueError):
-        dur = 0
+    dur = _to_seconds(item.get("duration"))
     if dur <= 0 or dur > 1800:
         return None
-    thumbs = ((details.get("thumbnail") or {}).get("thumbnails") or [])
+    title = str(item.get("title") or "Unknown").strip()[:120] or "Unknown"
+    thumbs = item.get("thumbnails") or []
+    thumb = ""
+    if isinstance(thumbs, list) and thumbs:
+        last = thumbs[-1] if isinstance(thumbs[-1], dict) else {}
+        thumb = str(last.get("url") or "")
+    if not thumb:
+        thumb = f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
     return {
-        "video_id": video_id,
-        "title": (details.get("title") or "Unknown")[:80],
+        "video_id": vid,
+        "title": title,
         "duration": dur,
-        "thumbnail": (thumbs[-1].get("url", "") if thumbs else "")
-                     .split("?")[0],
+        "thumbnail": thumb,
     }
 
 
 async def _search_online(q: str) -> list[dict]:
-    headers = {
-        "User-Agent": YT_UA,
-        "Accept-Language": "en-US,en;q=0.9",
-    }
-    async with aiohttp.ClientSession(trust_env=True, headers=headers) as session:
-        video_id = _extract_video_id(q)
-        if video_id:
-            direct = await _direct_video_track(session, video_id)
-            if direct:
-                return [direct]
-        try:
-            tracks = await _search_innertube(session, q)
-        except Exception as ex:
-            logger.warning("youtube innertube search failed: %s", ex)
-            tracks = []
-        if not tracks:
-            try:
-                tracks = await _search_html(session, q)
-            except Exception as ex:
-                logger.warning("youtube html search failed: %s", ex)
-                tracks = []
-        return tracks
+    from py_yt import VideosSearch
+
+    video_id = _extract_video_id(q)
+    query = video_id or q
+    search = VideosSearch(
+        query,
+        limit=SEARCH_LIMIT,
+        timeout=YT_TIMEOUT,
+        with_live=False,
+    )
+    data = await search.next()
+    tracks = []
+    for item in (data or {}).get("result") or []:
+        track = _track_from_item(item)
+        if track:
+            tracks.append(track)
+    if video_id:
+        for track in tracks:
+            if track["video_id"] == video_id:
+                return [track]
+    return tracks
 
 
 async def search(query: str) -> dict | None:
@@ -335,6 +235,42 @@ def _valid_cached(path: str, mode: str) -> bool:
     except OSError:
         pass
     return False
+
+
+async def media_duration(path: str) -> int | None:
+    """Read the real playable duration from the downloaded file.
+
+    Search metadata can be stale or rounded differently from the audio that
+    the download API returns. The progress bar and the auto-next timer must
+    use the file's own duration, otherwise a 2:24 song can show a 3:36 line.
+    """
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    cached = _duration_cache.get(path)
+    if cached and cached[0] == stat.st_mtime and cached[1] > 0:
+        return cached[1]
+
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "ffprobe", "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            path,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+        seconds = int(round(float((out or b"").decode().strip())))
+        if seconds > 0:
+            _duration_cache[path] = (stat.st_mtime, seconds)
+            return seconds
+    except (FileNotFoundError, ValueError, asyncio.TimeoutError, OSError):
+        logger.debug("ffprobe duration unavailable: %s", path)
+    except Exception:
+        logger.exception("ffprobe duration failed: %s", path)
+    return None
 
 
 async def _write_stream(resp, tmp_path: str) -> int:

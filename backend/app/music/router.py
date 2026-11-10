@@ -113,6 +113,7 @@ async def my_room(tg: TgUser = Depends(get_current_user)):
             "is_host": room["host_id"] == tg.id,
             "listeners": len(room["members"]),
             "playing": bool(cur),
+            "paused": bool(cur and cur.get("paused")),
             "now_playing": (cur or {}).get("title"),
         }
     return {"room": resume, "items": data["items"], "total": data["total"]}
@@ -180,7 +181,7 @@ async def send_chat(rid: str, body: ChatBody,
     return {"msg": msg}
 
 
-ALLOWED_ACTIONS = {"skip", "pause", "end", "play", "vplay"}
+ALLOWED_ACTIONS = {"skip", "pause", "end", "play", "vplay", "queue", "help", "now", "room"}
 
 
 class CommandBody(BaseModel):
@@ -198,7 +199,7 @@ async def send_command(rid: str, body: CommandBody,
     action = (body.action or "").strip().lower()
     if action not in ALLOWED_ACTIONS:
         raise ApiError(400, "BAD_ACTION",
-                       f"Unknown action — allowed: {', '.join(sorted(ALLOWED_ACTIONS))}")
+                       f"Unknown action. Allowed: {', '.join(sorted(ALLOWED_ACTIONS))}")
 
     rooms._revoke_grace(room, tg.id)
     rooms.run_action(room, tg.to_dict(), action, (body.query or "").strip()[:100])

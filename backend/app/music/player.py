@@ -72,6 +72,10 @@ async def start_song(room: dict, track: dict, played_by: int,
     if path is None:
         return "failed"
 
+    actual_duration = await downloader.media_duration(path)
+    if actual_duration and actual_duration > 0:
+        track["duration"] = actual_duration
+
     # ===== P1 FIX: STALE CHECK (download ke BAAD) =====
     if not _still_owner(room, rid, gen):
         if rooms.ROOMS.get(rid) is room and (room.get("current") or room["queue"]):
@@ -144,7 +148,7 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
     if not room["queue"]:
         room["current"] = None
         if not skipped:
-            rooms.lumine_msg(room, "end", "Queue finished — nothing left to play")
+            rooms.lumine_msg(room, "end", "Queue finished. Nothing left to play")
         rooms.broadcast(room)
         return
 
@@ -166,9 +170,13 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
         track["video_id"], mode=track["mode"])
     if path is None:
         rooms.lumine_msg(room, "system",
-                         f"Download failed for: {track['title']} — skipping to next")
+                         f"Download failed for: {track['title']}. Skipping to next")
         await next_song(room)   # agla try (recursion — queue finite)
         return
+
+    actual_duration = await downloader.media_duration(path)
+    if actual_duration and actual_duration > 0:
+        track["duration"] = actual_duration
 
     # ===== P1 FIX: STALE CHECK (download ke BAAD) =====
     # Download ke dauran skip/end/play/destroy ho gaya?

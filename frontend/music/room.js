@@ -33,6 +33,17 @@ const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
 const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
 const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
 
+const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261110a';
+
+function botAvatar(cls = '') {
+  return el('img', {
+    class: ('mr-bot-img ' + cls).trim(),
+    src: LUMINE_AVATAR,
+    alt: 'Lumine bot',
+    draggable: 'false',
+  });
+}
+
 const LUMINE_ICONS = {
   searching: P_SEARCH,
   song: P_NOTE,
@@ -349,13 +360,13 @@ export async function render(container, params) {
   const chatList = el('div', { class: 'mr-chat-list' });
 
   const chatEmpty = el('div', { class: 'mr-chat-empty' },
-    el('div', { class: 'mr-chat-empty-orb' }, svgIcon(P_NOTE)),
-    el('span', { class: 'mr-chat-empty-title', text: 'Lumine Music' }),
+    el('div', { class: 'mr-chat-empty-orb' }, botAvatar('mr-chat-empty-bot')),
+    el('span', { class: 'mr-chat-empty-title', text: 'Lumine' }),
     el('span', {
       class: 'mr-chat-empty-text',
       text: 'Your room DJ. Ask me to play a song, check the queue, or explain how the room works.',
     }),
-    el('span', { class: 'mr-chat-empty-hint', text: 'Try “play Kesariya”' }));
+    el('span', { class: 'mr-chat-empty-hint', text: 'Try play Kesariya' }));
   chatList.append(chatEmpty);
 
   const chatInput = el('input', {
@@ -379,30 +390,15 @@ export async function render(container, params) {
     }, svgIcon(iconPath, 'mr-quick-ic'), el('span', { text: label }));
   }
 
-  const chatBotAva = el('div', { class: 'mr-chat-bot-ava' },
-    svgIcon(P_NOTE), el('i', { class: 'mr-chat-online-dot' }));
-
   const chatPanel = el('div', { class: 'mr-chat-panel' },
-    el('div', { class: 'mr-chat-head' },
-      el('div', { class: 'mr-chat-identity' },
-        chatBotAva,
-        el('div', { class: 'mr-chat-head-copy' },
-          el('span', { class: 'mr-chat-title', text: 'Lumine Music' }),
-          el('span', { class: 'mr-chat-sub' },
-            el('i', { class: 'mr-chat-live-dot' }),
-            'Room DJ · always online'))),
-      el('button', {
-        class: 'mr-chat-close', 'aria-label': 'Close chat',
-        onclick: () => setChatOpen(false),
-      }, svgIcon(P_BACK))),
     chatList,
     el('div', { class: 'mr-chat-tools' },
       quickChip('Play a song', P_NOTE, () => {
         chatInput.value = '/play ';
         try { chatInput.focus(); } catch (_) {}
       }),
-      quickChip('Queue', P_QUEUE, () => sendText('queue')),
-      quickChip('Help', P_HELP, () => sendText('/help')),
+      quickChip('View queue', P_QUEUE, () => runQuick('queue')),
+      quickChip('Help', P_HELP, () => runQuick('help')),
       quickChip('Invite', P_INVITE, () => {
         if (lastState && lastState.host_id === myId) {
           openInviteSheet({
@@ -410,7 +406,7 @@ export async function render(container, params) {
             roomName: (lastState && lastState.room_name) || 'Music Room',
           });
         } else {
-          sendText('room code');
+          runQuick('room');
         }
       })),
     el('div', { class: 'mr-composer' }, chatInput, chatSend),
@@ -627,13 +623,16 @@ export async function render(container, params) {
   const progressIv = setInterval(() => {
     if (!lastState || !lastState.current) return;
     const cur = lastState.current;
-    let elapsed = cur.elapsed || 0;
+    const dur = Number(cur.duration) || 0;
+    let elapsed = Number(cur.elapsed) || 0;
     if (!cur.paused) {
-      elapsed = (cur.elapsed || 0) + (Date.now() - stateAt) / 1000;
+      elapsed += (Date.now() - stateAt) / 1000;
     }
-    const pct = Math.min(100, (elapsed / (cur.duration || 1)) * 100);
+    if (dur > 0) elapsed = Math.min(elapsed, dur);
+    const pct = dur > 0 ? Math.min(100, (elapsed / dur) * 100) : 0;
     pBarFill.style.width = pct + '%';
     pTime.textContent = formatTime(Math.max(0, elapsed));
+    if (dur > 0) pDur.textContent = formatTime(dur);
   }, 1000);
   onCleanup(() => clearInterval(progressIv));
 
@@ -716,7 +715,8 @@ export async function render(container, params) {
     const type = m.type || 'system';
     const cls = 'mr-lumine mr-l-' + type;
     const icon = LUMINE_ICONS[type] || LUMINE_ICONS.system;
-    const ava = el('div', { class: 'mr-lumine-ava' }, svgIcon(icon));
+    const ava = el('div', { class: 'mr-lumine-ava' },
+      botAvatar('mr-lumine-bot-img'), svgIcon(icon, 'mr-lumine-badge-ic'));
     const lines = el('div', { class: 'mr-lumine-lines' });
     (m.text || '').split('\n').forEach((line) => {
       if (!line.trim()) {
@@ -896,10 +896,14 @@ export async function render(container, params) {
     }
   }
 
-  async function sendText(text) {
-    if (sendingChat) return;
-    chatInput.value = text;
-    await sendChat();
+  async function runQuick(action) {
+    haptic('light');
+    try {
+      await api.post(`/music/rooms/${roomId}/command`, { action },
+        { timeout: 8000 });
+    } catch (e) {
+      if (viewGen === gen) toast(e.message, 'error');
+    }
   }
 
   async function sendAction(action) {
@@ -924,10 +928,12 @@ export async function render(container, params) {
   }
 
   function goBackFromRoom() {
-    const playing = lastState && lastState.current
-      && (lastState.current.mode || 'audio') === 'audio'
-      && isPlaying();
-    if (playing) {
+    const cur = lastState && lastState.current;
+    // Keep the room live whenever an audio song exists. Local playback can
+    // still be buffering or paused because of autoplay rules, and checking
+    // isPlaying() here used to send people into the leave dialog and stop
+    // the session instead of returning to the live room card.
+    if (cur && (cur.mode || 'audio') === 'audio') {
       navigate('/music');
     } else {
       showExitDialog();

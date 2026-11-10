@@ -156,12 +156,15 @@ export async function render(container) {
   });
 
   const resumeWrap = el('div', { class: 'mr-resume-wrap' });
+  let resumeSig = '';
 
   function buildResumeCard(room) {
-    resumeWrap.innerHTML = '';
     const statusText = room.now_playing
-      ? (room.paused ? 'Paused' : room.now_playing)
+      ? (room.paused ? 'Paused: ' + room.now_playing
+        : 'Now playing: ' + room.now_playing)
       : 'Nothing playing';
+
+    resumeWrap.innerHTML = '';
 
     resumeWrap.append(el('div', { class: 'mr-resume-card' },
       el('div', { class: 'mr-resume-info' },
@@ -181,13 +184,31 @@ export async function render(container) {
           unlockAudio();
           navigate(`/music/room/${room.room_id}`);
         },
-      }, 'JOIN')));
+      }, room.now_playing ? 'REJOIN' : 'JOIN')));
   }
 
-  api.get('/music/rooms/mine').then(r => {
-    if (viewGen !== gen || !r || !r.room) return;
-    buildResumeCard(r.room);
-  }).catch(() => {});
+  async function loadMine() {
+    try {
+      const r = await api.get('/music/rooms/mine');
+      if (viewGen !== gen) return;
+      if (!r || !r.room) {
+        resumeWrap.innerHTML = '';
+        resumeSig = '';
+        return;
+      }
+      const room = r.room;
+      const sig = [room.room_id, room.code, room.room_name, room.host_id,
+        room.listeners, room.playing, room.paused,
+        room.now_playing || ''].join('|');
+      if (sig === resumeSig) return;
+      resumeSig = sig;
+      buildResumeCard(room);
+    } catch (_) {}
+  }
+
+  loadMine();
+  const resumeIv = setInterval(loadMine, 4000);
+  onCleanup(() => clearInterval(resumeIv));
 
   root.append(
     el('div', { class: 'mr-header' },
