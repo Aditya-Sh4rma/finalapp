@@ -485,7 +485,13 @@ export async function render(container) {
       'data-mid': m.id,
     });
     msgEls.set(m.id, row);
-    if (!mine) row.append(makeAvatar(m, grouped));
+
+    const swipe = el('div', { class: 'gmsg-swipe' });
+    const replyHint = el('div', {
+      class: 'gmsg-swipe-reply', 'aria-hidden': 'true',
+    }, icon('reply'));
+    row.append(swipe, replyHint);
+    if (!mine) swipe.append(makeAvatar(m, grouped));
 
     const col = el('div', { class: 'gmsg-col' });
     if (!mine && !grouped)
@@ -528,17 +534,85 @@ export async function render(container) {
 
     col.append(el('div', { class: 'msg-time', style: mine ? 'text-align:right' : '',
                            text: fmtTime(m.created_at) }));
-    row.append(col);
-
-    const replyBtn = el('button', { class: 'gmsg-reply-btn', title: 'Reply' }, icon('reply'));
-    replyBtn.addEventListener('click', (e) => { e.stopPropagation(); startReplyFn(m); });
-    row.append(replyBtn);
+    swipe.append(col);
+    bindSwipeReply(row, swipe, replyHint, m);
 
     const emptyPh = scrollEl.querySelector('.empty-state');
     if (emptyPh) emptyPh.remove();
 
     if (prepend) scrollEl.prepend(row); else scrollEl.append(row);
     setLastMeta(m);
+  }
+
+  /* Telegram-style swipe left on a message to reply. The row follows the
+     finger, a reply icon fades in on the right, and a short pull springs
+     back without starting a reply. */
+  const SWIPE_REPLY_DIST = 56;
+
+  function bindSwipeReply(row, swipe, hint, m) {
+    let drag = null;
+    let suppressClick = false;
+
+    row.addEventListener('pointerdown', (e) => {
+      if (drag) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY,
+               active: false, dx: 0 };
+    });
+
+    row.addEventListener('pointermove', (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (!drag.active) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        /* Vertical movement belongs to the chat scroller, and only a left
+           pull opens reply. */
+        if (dx >= 0 || Math.abs(dy) > Math.abs(dx) * 1.1) {
+          drag = null;
+          return;
+        }
+        drag.active = true;
+        swipe.classList.add('is-dragging');
+        try { row.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      e.preventDefault();
+      const raw = Math.min(110, -dx);
+      drag.dx = raw;
+      const pull = raw > 64 ? 64 + (raw - 64) * 0.3 : raw;
+      swipe.style.transform = `translateX(${-pull}px)`;
+      const p = Math.min(1, raw / SWIPE_REPLY_DIST);
+      hint.style.opacity = String(p);
+      hint.style.transform = `translateY(-50%) scale(${0.62 + p * 0.38})`;
+    });
+
+    const finish = (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const d = drag;
+      drag = null;
+      if (!d.active) return;
+      swipe.classList.remove('is-dragging');
+      swipe.style.transform = '';
+      hint.style.opacity = '0';
+      hint.style.transform = 'translateY(-50%) scale(.62)';
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 80);
+      if (d.dx >= SWIPE_REPLY_DIST) {
+        haptic('light');
+        startReplyFn(m);
+      }
+    };
+
+    row.addEventListener('pointerup', finish);
+    row.addEventListener('pointercancel', finish);
+    row.addEventListener('pointerleave', () => {
+      if (drag && !drag.active) drag = null;
+    });
+    row.addEventListener('click', (e) => {
+      if (!suppressClick) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
   }
 
   function setLastMeta(m) { lastMeta = m; }

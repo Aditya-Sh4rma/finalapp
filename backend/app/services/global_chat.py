@@ -1,3 +1,4 @@
+import asyncio
 import re
 import time
 
@@ -9,6 +10,14 @@ _MAX_TEXT = settings.CHAT_MAX_MESSAGE_LENGTH
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 _last_msg = {}
+_bg_tasks: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> None:
+    """Run side effects (like bot DMs) without blocking the API response."""
+    task = asyncio.create_task(coro)
+    _bg_tasks.add(task)
+    task.add_done_callback(_bg_tasks.discard)
 
 
 def sanitize(text: str) -> str:
@@ -118,8 +127,7 @@ async def send_global(me, text: str | None = None, *,
     # bot DM notification to the replied-to user (6h edit window, resets on read)
     if reply_target_user:
         from backend.app.services import bot_notify
-        await bot_notify.notify_global_reply(
-            reply_target_user, doc["name"])
+        _spawn(bot_notify.notify_global_reply(reply_target_user, doc["name"]))
 
     await miniapp_users.update_one(
         {"telegram_id": me.id},

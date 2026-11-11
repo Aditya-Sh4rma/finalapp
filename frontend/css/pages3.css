@@ -895,9 +895,53 @@ button.pf-social-stat:active { background: var(--hover-soft); }
 }
 
 /* ===== Global community chat ===== */
-.gmsg-row { display: flex; gap: 9px; margin-bottom: 10px; align-items: flex-end; }
+.gmsg-row {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  margin-bottom: 10px;
+  align-items: flex-end;
+  overflow: hidden;
+}
 .gmsg-row.mine { justify-content: flex-end; }
 .gmsg-row.grouped { margin-bottom: 3px; }
+
+/* Telegram-style swipe to reply: the whole row follows the finger and
+   springs back when the pull is short. */
+.gmsg-swipe {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  touch-action: pan-y;
+  will-change: transform;
+  transition: transform .24s cubic-bezier(.22, .9, .3, 1);
+}
+.gmsg-row.mine .gmsg-swipe { justify-content: flex-end; }
+.gmsg-swipe.is-dragging {
+  transition: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gmsg-swipe-reply {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  z-index: 0;
+  width: 30px; height: 30px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  opacity: 0;
+  transform: translateY(-50%) scale(.62);
+  transition: opacity .12s ease, transform .12s ease;
+  pointer-events: none;
+}
+.gmsg-swipe-reply svg { width: 15px; height: 15px; }
 
 .gavatar {
   width: 34px; height: 34px;
@@ -1092,20 +1136,6 @@ button.pf-social-stat:active { background: var(--hover-soft); }
   display: flex; align-items: center; gap: 5px;
   font-size: 11.5px; font-weight: 700; color: var(--success);
 }
-
-/* ===== Reply action button on messages ===== */
-.gmsg-reply-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 26px; height: 26px; border-radius: 50%;
-  color: var(--text-muted); opacity: 0;
-  transition: opacity .15s ease, background .15s ease;
-  background: transparent; border: none; cursor: pointer;
-  flex-shrink: 0; align-self: center;
-}
-.gmsg-row:hover .gmsg-reply-btn,
-.gmsg-row:focus-within .gmsg-reply-btn { opacity: 1; }
-.gmsg-reply-btn:hover { background: var(--hover-soft); }
-.gmsg-reply-btn svg { width: 14px; height: 14px; }
 
 /* ===== Global chat fixed layout: only the message list scrolls ===== */
 .gc-fixed {
@@ -1497,7 +1527,7 @@ body.rooms-open { overflow: hidden; }
 }
 
 @media (hover: none) {
-  .gmsg-reply-btn { opacity: .55; }
+  .gmsg-swipe { touch-action: pan-y; }
 }
 
 /* ============================================================

@@ -8,7 +8,7 @@ import { openUserSearch } from './userDirectory.js?v=20261102c';
 import { initMediaShield } from './mediaShield.js?v=20261102c';
 
 import * as home from './pages/home.js?v=20261102c';
-import * as lounge from './pages/lounge.js?v=20261102c';
+import * as lounge from './pages/lounge.js?v=20261112a';
 import * as market from './pages/market.js?v=20261102c';
 import * as character from './pages/character.js?v=20261102c';
 import * as search from './pages/search.js?v=20261102c';
@@ -18,7 +18,7 @@ import * as auctionDetail from './pages/auctionDetail.js?v=20261102c';
 import * as createAuction from './pages/createAuction.js?v=20261102c';
 import * as trades from './pages/trades.js?v=20261102c';
 import * as tradeNew from './pages/tradeNew.js?v=20261102c';
-import * as globalChat from './pages/globalChat.js?v=20261111a';
+import * as globalChat from './pages/globalChat.js?v=20261112a';
 import * as notifications from './pages/notifications.js?v=20261102c';
 import * as profile from './pages/profile.js?v=20261102c';
 import * as userProfile from './pages/userProfile.js?v=20261102c';
