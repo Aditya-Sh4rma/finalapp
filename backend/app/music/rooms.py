@@ -119,15 +119,6 @@ async def create(host: dict, name: str | None = None,
     room = _new_room(rid, host, name, visibility)
     room["members"][host["id"]] = _member(host)
     ROOMS[rid] = room
-    host_name = room["members"][host["id"]]["name"]
-    lumine_msg(
-        room, "welcome",
-        f"Hey {host_name}, I'm Lumine, the room DJ.\n"
-        "Ask me to play a song, or use:\n"
-        "/play <song>: play now or add to the queue\n"
-        "/vplay <song>: play the video version\n"
-        "/skip, /pause, /end: playback controls\n"
-        "Type help, queue, or what's playing anytime.")
     return room
 
 
@@ -307,6 +298,29 @@ def lumine_msg(room: dict, mtype: str, text: str, data: dict | None = None):
     }
     room["chat"].append(msg)
     broadcast_event(room, {"t": "chat", "msg": msg})
+    return msg
+
+
+def lumine_edit(room: dict, msg_id: int, mtype: str | None = None,
+                text: str | None = None, data: dict | None = None):
+    """Edit a Lumine message in place and push the update.
+
+    Search, download and play are one continuous action, so they share one
+    chat bubble instead of leaving three separate status messages behind.
+    """
+    for msg in reversed(room["chat"]):
+        if msg.get("id") != msg_id or not msg.get("lumine"):
+            continue
+        if mtype is not None:
+            msg["type"] = mtype
+        if text is not None:
+            msg["text"] = text
+        if data is not None:
+            msg["data"] = data
+        msg["edited"] = True
+        broadcast_event(room, {"t": "chat_edit", "msg": msg})
+        return msg
+    return None
 
 
 def broadcast(room: dict) -> None:

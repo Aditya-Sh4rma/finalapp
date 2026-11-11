@@ -183,9 +183,8 @@ export function openCreateRoom({ onCreated = null } = {}) {
         invite_ids: picker.ids(),
       }, { timeout: 15000 });
       haptic('success');
-      toast('Music room created');
       ov.close();
-      if (onCreated) setTimeout(() => onCreated(res), 220);
+      if (onCreated) onCreated(res);
     } catch (e) {
       errorEl.textContent = e.message || 'Could not create room';
       errorEl.hidden = false;
@@ -325,9 +324,8 @@ export function openJoinRoom({ onJoined = null } = {}) {
     try {
       const res = await api.post('/music/rooms/join', { code }, { timeout: 15000 });
       haptic('success');
-      toast(`Joined ${res.room?.room_name || 'the room'}`);
       ov.close();
-      if (onJoined) setTimeout(() => onJoined(res), 220);
+      if (onJoined) onJoined(res);
     } catch (e) {
       errorEl.textContent = e.message || 'Could not join room';
       errorEl.hidden = false;

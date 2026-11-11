@@ -4,7 +4,7 @@ import { navigate } from '../js/router.js?v=20261102c';
 import { mediaSource } from '../js/mediaShield.js?v=20261102c';
 import { haptic, isTelegram, initData } from '../js/tg.js?v=20261102c';
 import { playSong, stopAudio, pauseLocal, resumeLocal, isPlaying,
-         getCurrentPosition, syncServerTime } from './audio.js?v=20261102c';
+         getCurrentPosition, syncServerTime } from './audio.js?v=20261111a';
 
 const SIZE = 60;
 const FLING_SPEED = 1.2;

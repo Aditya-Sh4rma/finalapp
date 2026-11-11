@@ -5,9 +5,9 @@ import { navigate, onCleanup } from '../js/router.js?v=20261102c';
 import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261102c';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
-         syncServerTime, pauseLocal, nowMs, isPlaying, isUnlocked } from './audio.js?v=20261102c';
-import { miniPlayer } from './miniPlayer.js?v=20261102c';
-import { openInviteSheet } from '../js/musicRooms.js?v=20261102c';
+         syncServerTime, pauseLocal, nowMs, isPlaying, isUnlocked } from './audio.js?v=20261111a';
+import { miniPlayer } from './miniPlayer.js?v=20261111a';
+import { openInviteSheet } from '../js/musicRooms.js?v=20261111a';
 
 let viewGen = 0;
 
@@ -33,7 +33,7 @@ const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
 const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
 const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
 
-const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261110b';
+const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261111a';
 
 function botAvatar(cls = '') {
   return el('img', {
@@ -756,6 +756,10 @@ export async function render(container, params) {
       + String(m.text || '').slice(0, 40);
   }
 
+  function chatSig(m) {
+    return (m.type || '') + '|' + (m.text || '');
+  }
+
   function appendChatMsg(m, quiet) {
     if (!m) return;
     if (m.id != null) {
@@ -772,7 +776,12 @@ export async function render(container, params) {
     const empty = chatList.querySelector('.mr-chat-empty');
     if (empty) empty.remove();
     chatTypeEffect(m);
-    chatList.append(renderMsg(m));
+    const node = renderMsg(m);
+    if (m.id != null) {
+      node.dataset.mid = String(m.id);
+      node.dataset.sig = chatSig(m);
+    }
+    chatList.append(node);
     while (chatList.children.length > 120) chatList.firstChild.remove();
     if (quiet) return;
     if (chatOpen) {
@@ -784,13 +793,32 @@ export async function render(container, params) {
     }
   }
 
+  /* Replace a message that changed in place (searching -> downloading ->
+     playing) instead of appending another status bubble. */
+  function updateChatMsg(m, quiet) {
+    if (!m || m.id == null) return false;
+    const node = chatList.querySelector(`[data-mid="${m.id}"]`);
+    if (!node) return false;
+    const sig = chatSig(m);
+    if (node.dataset.sig === sig) return true;
+    chatTypeEffect(m);
+    const next = renderMsg(m);
+    next.dataset.mid = String(m.id);
+    next.dataset.sig = sig;
+    node.replaceWith(next);
+    if (!quiet && chatOpen) chatList.scrollTop = chatList.scrollHeight;
+    return true;
+  }
+
   function syncChat(messages) {
     if (!messages || !messages.length) {
       if (!chatList.querySelector('.mr-chat-empty')) chatList.append(chatEmpty);
       return;
     }
     const quiet = !chatInitialized;
-    for (const m of messages) appendChatMsg(m, quiet);
+    for (const m of messages) {
+      if (!updateChatMsg(m, quiet)) appendChatMsg(m, quiet);
+    }
     chatInitialized = true;
   }
 
@@ -840,6 +868,8 @@ export async function render(container, params) {
         applyState(data);
       } else if (data.t === 'chat' && data.msg) {
         appendChatMsg(data.msg, false);
+      } else if (data.t === 'chat_edit' && data.msg) {
+        if (!updateChatMsg(data.msg, false)) appendChatMsg(data.msg, false);
       }
     };
     ws.onclose = () => {

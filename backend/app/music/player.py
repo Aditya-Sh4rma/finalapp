@@ -90,8 +90,6 @@ async def start_song(room: dict, track: dict, played_by: int,
                 "added_by_name": played_by_name,
             })
             room["last_activity"] = utcnow()
-            rooms.lumine_msg(room, "queue",
-                             f"Queued: {track['title']}")
             rooms.broadcast(room)
             return "queued"
         return "dropped"   # /end hua ya room gaya — drop sahi hai

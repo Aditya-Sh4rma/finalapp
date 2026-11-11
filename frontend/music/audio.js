@@ -192,10 +192,18 @@ function applyVolume(a) {
   try { a.volume = userVolume; a.muted = (userVolume === 0); } catch (_) {}
 }
 
+/* The preload element must never be audible. Pausing it costs nothing and
+   stops any stray playback from bleeding into the current song. */
+function silenceNext() {
+  if (!nextAudio) return;
+  try { nextAudio.pause(); } catch (_) {}
+}
+
 export function playSong(current) {
   if (!currentAudio || !current) return;
   const mode = current.mode || 'audio';
   activeMode = mode;
+  silenceNext();
 
   applyVolume(currentAudio);
 
@@ -241,6 +249,7 @@ export function playSong(current) {
 export function playVideoSong(current) {
   if (!currentAudio || !current) return;
   activeMode = 'video';
+  silenceNext();
   applyVolume(currentAudio);
   const target = new Date(current.started_at).getTime();
   const elapsed = (nowMs() - target) / 1000;
@@ -259,10 +268,19 @@ export function playVideoSong(current) {
 export function switchToNext(current) {
   if (!currentAudio || !current) return;
   const mode = current.mode || 'audio';
-
   const nextSrc = streamUrl(current.video_id, mode);
-  if (sameSrc(nextAudio, nextSrc)) {
+  const preloaded = sameSrc(nextAudio, nextSrc);
+
+  // Stop both elements before changing which one is current. The outgoing
+  // song used to keep playing after the swap: it became nextAudio while the
+  // new song started as currentAudio, so Skip played two songs together.
+  silenceNext();
+  try { currentAudio.pause(); } catch (_) {}
+
+  if (preloaded) {
+    const outgoing = currentAudio;
     [currentAudio, nextAudio] = [nextAudio, currentAudio];
+    try { outgoing.removeAttribute('src'); outgoing.load(); } catch (_) {}
   } else {
     currentAudio.src = nextSrc;
   }

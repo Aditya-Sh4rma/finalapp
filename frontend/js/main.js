@@ -18,7 +18,7 @@ import * as auctionDetail from './pages/auctionDetail.js?v=20261102c';
 import * as createAuction from './pages/createAuction.js?v=20261102c';
 import * as trades from './pages/trades.js?v=20261102c';
 import * as tradeNew from './pages/tradeNew.js?v=20261102c';
-import * as globalChat from './pages/globalChat.js?v=20261102c';
+import * as globalChat from './pages/globalChat.js?v=20261111a';
 import * as notifications from './pages/notifications.js?v=20261102c';
 import * as profile from './pages/profile.js?v=20261102c';
 import * as userProfile from './pages/userProfile.js?v=20261102c';
@@ -27,8 +27,8 @@ import * as transactions from './pages/transactions.js?v=20261102c';
 import * as settings from './pages/settings.js?v=20261102c';
 import * as brickStacker from '../brickstacker/game.js?v=20261102c';
 import * as mines from '../mines/game.js?v=20261102c';
-import * as musicLobby from '../music/lobby.js?v=20261110b';
-import * as musicRoom from '../music/room.js?v=20261110b';
+import * as musicLobby from '../music/lobby.js?v=20261111a';
+import * as musicRoom from '../music/room.js?v=20261111a';
 
 /* Keep native copy/save menus out of the app. Text fields stay editable so
    paste and normal keyboard editing still work. */
