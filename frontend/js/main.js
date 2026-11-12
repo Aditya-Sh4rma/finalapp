@@ -1,7 +1,7 @@
-import { el, icon, fmt, brandMark } from './ui.js?v=20261102c';
+import { el, icon, fmt, brandMark, toast } from './ui.js?v=20261102c';
 import { store } from './store.js?v=20261102c';
 import { navigate, startRouter, registerRoutes } from './router.js?v=20261102c';
-import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome } from './tg.js?v=20261102c';
+import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome, startParam } from './tg.js?v=20261112b';
 import { initTheme, syncFromServer } from './theme.js?v=20261102c';
 import { api, devAuth } from './api.js?v=20261102c';
 import { openUserSearch } from './userDirectory.js?v=20261102c';
@@ -19,7 +19,7 @@ import * as createAuction from './pages/createAuction.js?v=20261102c';
 import * as trades from './pages/trades.js?v=20261102c';
 import * as tradeNew from './pages/tradeNew.js?v=20261102c';
 import * as globalChat from './pages/globalChat.js?v=20261112a';
-import * as notifications from './pages/notifications.js?v=20261102c';
+import * as notifications from './pages/notifications.js?v=20261112b';
 import * as profile from './pages/profile.js?v=20261102c';
 import * as userProfile from './pages/userProfile.js?v=20261102c';
 import * as leaderboard from './pages/leaderboard.js?v=20261102c';
@@ -208,6 +208,52 @@ function renderGate(devId = '') {
     .catch(() => {});
 }
 
+async function applyStartParam() {
+  const raw = startParam().trim();
+  if (!raw) return;
+
+  let target = '';
+  if (raw === 'chat') {
+    target = '/chat';
+  } else if (raw === 'notifications') {
+    target = '/notifications';
+  } else if (raw.startsWith('join_')) {
+    const rid = raw.slice(5);
+    try {
+      const res = await api.post(
+        `/music/rooms/${encodeURIComponent(rid)}/join`, {}, { timeout: 15000 });
+      target = `/music/room/${res.room_id || rid}`;
+    } catch (e) {
+      toast(e.message || 'Could not join that room', 'error');
+      target = '/music';
+    }
+  } else if (raw.startsWith('decline_')) {
+    const rid = raw.slice(8);
+    try {
+      await api.post(
+        `/music/rooms/${encodeURIComponent(rid)}/invite/decline`, {});
+      toast('Invite declined');
+    } catch (e) {
+      toast(e.message || 'Could not decline invite', 'error');
+    }
+    target = '/notifications';
+  } else if (raw.startsWith('room_')) {
+    target = `/music/room/${raw.slice(5)}`;
+  } else if (raw.startsWith('/')) {
+    target = raw;
+  }
+  if (!target) return;
+
+  /* URL se start payload hatao — page refresh par action dobara na chale. */
+  try {
+    const u = new URL(location.href);
+    u.searchParams.delete('startapp');
+    u.searchParams.delete('tgWebAppStartParam');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+  } catch (_) {}
+  navigate(target);
+}
+
 async function bootstrap() {
   const initialTheme = initTheme();
   tgInit();
@@ -271,6 +317,7 @@ async function bootstrap() {
   await store.refreshMe();
   syncFromServer(store.me?.theme_preference);
   renderTopbar();
+  await applyStartParam();
   startRouter();
   setInterval(() => store.refreshMe(), 30000);
 }

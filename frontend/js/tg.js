@@ -15,6 +15,28 @@ export function isTelegram() {
   return !!initData();
 }
 
+/* Deep-link payload from https://t.me/<bot>/<app>?startapp=VALUE.
+   Telegram exposes it as initDataUnsafe.start_param and also appends
+   tgWebAppStartParam to the launch URL. Browser/dev launches may pass
+   ?startapp=VALUE directly. */
+export function startParam() {
+  const app = tgApp();
+  try {
+    const fromApp = app && app.initDataUnsafe && app.initDataUnsafe.start_param;
+    if (fromApp) return String(fromApp);
+  } catch (_) {}
+  try {
+    const qs = new URLSearchParams(location.search);
+    const fromUrl = qs.get('tgWebAppStartParam') || qs.get('startapp');
+    if (fromUrl) return String(fromUrl);
+    const hashQuery = (location.hash || '').split('?')[1] || '';
+    const hq = new URLSearchParams(hashQuery);
+    return String(hq.get('tgWebAppStartParam') || hq.get('startapp') || '');
+  } catch (_) {
+    return '';
+  }
+}
+
 /* Telegram injects a native bridge before/while the SDK loads. If the SDK
    request is blocked, this still tells us we are inside Telegram so we can
    wait briefly and then show a useful recovery screen. */

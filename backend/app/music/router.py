@@ -84,6 +84,12 @@ async def invite_players(rid: str, body: InviteBody,
     return {"invited": added, "count": len(added)}
 
 
+@router.post("/rooms/{rid}/invite/decline")
+async def decline_room_invite(rid: str, tg: TgUser = Depends(get_current_user)):
+    removed = await rooms.decline_invite(rid, tg.id)
+    return {"ok": True, "removed": removed}
+
+
 class JoinBody(BaseModel):
     code: str = ""
 

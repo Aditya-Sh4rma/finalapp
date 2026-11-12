@@ -1,8 +1,8 @@
 import { api } from '../api.js?v=20261102c';
-import { el, icon, emptyState, timeAgo } from '../ui.js?v=20261102c';
+import { el, icon, emptyState, timeAgo, toast } from '../ui.js?v=20261102c';
 import { navigate } from '../router.js?v=20261102c';
 import { store } from '../store.js?v=20261102c';
-import { haptic } from '../tg.js?v=20261102c';
+import { haptic } from '../tg.js?v=20261112b';
 
 /* mid-tone palette: legible on dark AND light themes */
 const TYPE_META = {
@@ -89,19 +89,87 @@ export async function render(container) {
 
   function reload() { load(); }
 
+  function inviteActions(n, row) {
+    const rid = n.data?.room_id;
+    if (!rid) return null;
+    const joinBtn = el('button', {
+      class: 'notif-act is-primary', type: 'button', text: 'Join',
+    });
+    const declineBtn = el('button', {
+      class: 'notif-act', type: 'button', text: 'Decline',
+    });
+    let busy = false;
+
+    function setBusy(on) {
+      busy = on;
+      joinBtn.disabled = on;
+      declineBtn.disabled = on;
+    }
+
+    joinBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (busy) return;
+      setBusy(true);
+      joinBtn.textContent = 'Joining…';
+      haptic('light');
+      try {
+        const res = await api.post(
+          `/music/rooms/${encodeURIComponent(rid)}/join`, {},
+          { timeout: 15000 });
+        store.refreshMe();
+        haptic('success');
+        navigate(`/music/room/${res.room_id || rid}`);
+      } catch (err) {
+        toast(err.message || 'Could not join this room', 'error');
+        haptic('error');
+        joinBtn.textContent = 'Join';
+        setBusy(false);
+      }
+    });
+
+    declineBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (busy) return;
+      setBusy(true);
+      declineBtn.textContent = 'Declining…';
+      haptic('light');
+      try {
+        await api.post(
+          `/music/rooms/${encodeURIComponent(rid)}/invite/decline`, {});
+        store.refreshMe();
+        haptic('success');
+        toast('Invite declined');
+        row.remove();
+        if (!list.querySelector('.notif-row')) load();
+      } catch (err) {
+        toast(err.message || 'Could not decline invite', 'error');
+        haptic('error');
+        declineBtn.textContent = 'Decline';
+        setBusy(false);
+      }
+    });
+
+    return el('div', { class: 'notif-actions' }, joinBtn, declineBtn);
+  }
+
   function notifRow(n) {
     const meta = TYPE_META[n.type] || { ic: 'bell', color: '#9691AE' };
     const route = routeFor(n);
     const row = el('div', { class: 'notif-row' });
+    const content = el('div', { class: 'grow' },
+      el('h4', { text: n.title || '' }),
+      n.body ? el('p', { text: n.body }) : null,
+      el('div', { class: 'notif-time', text: timeAgo(n.created_at) }),
+    );
+    if (n.type === 'music_invite') {
+      const actions = inviteActions(n, row);
+      if (actions) content.append(actions);
+    }
 
     row.append(
       el('div', { class: 'notif-ic', style: `color:${meta.color};border-color:${meta.color}33;background:${meta.color}14` },
         icon(meta.ic)),
-      el('div', { class: 'grow' },
-        el('h4', { text: n.title || '' }),
-        n.body ? el('p', { text: n.body }) : null,
-        el('div', { class: 'notif-time', text: timeAgo(n.created_at) }),
-      ),
+      content,
     );
     // NB: never pass `null` to the raw DOM append() below — ParentNode.append
     // stringifies it into visible "null" text (el() filters, append() doesn't).

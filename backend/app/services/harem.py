@@ -200,3 +200,15 @@ async def mark_all_read(user_id: int) -> int:
         {"user_id": user_id, "read": {"$ne": True}}, {"$set": {"read": True}}
     )
     return res.modified_count
+
+
+async def clear_music_invites(user_id: int, room_id: str) -> int:
+    """Remove invite notifications once the invite is accepted or declined."""
+    if not user_id or not room_id:
+        return 0
+    res = await notifications.delete_many({
+        "user_id": user_id,
+        "type": "music_invite",
+        "data.room_id": room_id,
+    })
+    return res.deleted_count

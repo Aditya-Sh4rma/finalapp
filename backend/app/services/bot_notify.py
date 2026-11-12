@@ -1,5 +1,6 @@
 import logging
 from datetime import timedelta
+from urllib.parse import quote
 
 import httpx
 
@@ -35,8 +36,60 @@ async def _api(method: str, payload: dict) -> dict | None:
         return None
 
 
+def _app_link(start_param: str) -> str:
+    """Direct link into the mini app with a start parameter.
+
+    Telegram exposes this value to the web app as
+    ``initDataUnsafe.start_param`` / ``tgWebAppStartParam`` in the URL,
+    and the frontend routes it to the right screen.
+    """
+    short = (settings.MINI_APP_SHORT_NAME or "app").strip() or "app"
+    return (
+        f"https://t.me/{settings.BOT_USERNAME}/{short}"
+        f"?startapp={quote(start_param, safe='')}"
+    )
+
+
 def _deep_link() -> str:
-    return f"https://t.me/{settings.BOT_USERNAME}/app?startapp=chat"
+    return _app_link("chat")
+
+
+def music_invite_links(room_id: str) -> tuple[str, str]:
+    return (_app_link(f"join_{room_id}"), _app_link(f"decline_{room_id}"))
+
+
+async def notify_music_invite(target_id: int, host_name: str,
+                              room_name: str, room_id: str,
+                              room_code: str = "") -> None:
+    """Bot DM for a music-room invite with working Join / Decline links."""
+    try:
+        await _notify_music_invite(
+            target_id, host_name, room_name, room_id, room_code)
+    except Exception:
+        logger.exception("notify_music_invite failed")
+
+
+async def _notify_music_invite(target_id: int, host_name: str,
+                               room_name: str, room_id: str,
+                               room_code: str = "") -> None:
+    name = (host_name or "Someone").strip()[:32]
+    title = (room_name or "Music Room").strip()[:40]
+    join_url, decline_url = music_invite_links(room_id)
+    text = (f"🎵 <b>{_esc(name)}</b> invited you to "
+            f"<b>{_esc(title)}</b> in Waifu Realm.")
+    code = (room_code or "").strip().upper()
+    if code:
+        text += f"\nRoom code: <code>{_esc(code)}</code>"
+    await _api("sendMessage", {
+        "chat_id": target_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+        "reply_markup": {"inline_keyboard": [[
+            {"text": "🎵 Join Room", "url": join_url},
+            {"text": "Decline", "url": decline_url},
+        ]]},
+    })
 
 
 async def notify_global_reply(target_id: int, sender_name: str) -> None:

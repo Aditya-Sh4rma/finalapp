@@ -138,18 +138,42 @@ async def invite(room: dict, inviter_id: int, user_ids: list[int]) -> list[int]:
         added.append(uid)
     if added:
         from backend.app.services.harem import create_notification
+        from backend.app.services import bot_notify
         host_name = room["members"].get(inviter_id, {}).get("name") or "The host"
+        room_name = room.get("name") or "Music Room"
         for uid in added:
             try:
                 await create_notification(
                     uid, "music_invite",
                     f"{host_name} invited you to a music room",
-                    room.get("name") or "Music Room",
+                    room_name,
                     {"room_id": room["id"], "code": room["code"]},
                 )
             except Exception:
                 logger.exception("music invite notification failed")
+            # Personal bot DM with Join / Decline buttons. Fire-and-forget so
+            # a slow Telegram call never delays the invite request.
+            _spawn(bot_notify.notify_music_invite(
+                uid, host_name, room_name, room["id"], room["code"]))
     return added
+
+
+async def _clear_invite(room_id: str, user_id: int) -> None:
+    """Accepted/declined invite ka in-app notification hata do."""
+    try:
+        from backend.app.services.harem import clear_music_invites
+        await clear_music_invites(user_id, room_id)
+    except Exception:
+        logger.exception("clear music invite notification failed")
+
+
+async def decline_invite(room_id: str, user_id: int) -> bool:
+    room = ROOMS.get(room_id)
+    removed = False
+    if room is not None:
+        removed = room.setdefault("invites", {}).pop(user_id, None) is not None
+    await _clear_invite(room_id, user_id)
+    return removed
 
 
 def list_my_rooms(viewer_id: int) -> dict:
@@ -183,6 +207,8 @@ def list_my_rooms(viewer_id: int) -> dict:
 async def join_room(room_id: str, user: dict) -> dict:
     room = get(room_id)
     if user["id"] in room["members"]:
+        room.get("invites", {}).pop(user["id"], None)
+        await _clear_invite(room["id"], user["id"])
         return room
     if (room.get("visibility") == "private"
             and user["id"] not in room.get("invites", {})):
@@ -196,11 +222,16 @@ async def join(code: str, user: dict) -> dict:
         raise RoomError(404, "INVALID_CODE",
                         "Room not found. Check the code, it may have expired.")
     if user["id"] in room["members"]:
+        room.get("invites", {}).pop(user["id"], None)
+        await _clear_invite(room["id"], user["id"])
         return room
     # A matching room code is the access key, so it also opens private rooms.
     if len(room["members"]) >= MAX_MEMBERS:
         raise RoomError(400, "ROOM_FULL", "That room is full")
     room["members"][user["id"]] = _member(user)
+    # Invite use ho gaya — dobara invite ke bina private room reopen na ho.
+    room.get("invites", {}).pop(user["id"], None)
+    await _clear_invite(room["id"], user["id"])
     room["last_activity"] = utcnow()
     lumine_msg(room, "system",
                f"{room['members'][user['id']]['name']} joined the room")
