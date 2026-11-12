@@ -10,6 +10,8 @@ logger = logging.getLogger(__name__)
 _song_enders: dict[str, asyncio.Task] = {}
 _preload_locks: dict[str, asyncio.Lock] = {}
 _bg_tasks: set = set()
+_advancing: dict[str, int] = {}
+_advance_task: asyncio.Task | None = None
 
 # transition grace — metadata duration se thoda late fire, taki client
 # ka audio naturally khatam ho jaye (song ka last second cut na ho)
@@ -31,6 +33,7 @@ def cleanup_room(rid: str) -> None:
     (rooms.destroy() se call hoga — rooms.py fix mein wire kiya jayega)"""
     stop_watcher(rid)
     _preload_locks.pop(rid, None)
+    _advancing.pop(rid, None)
 
 
 def _still_owner(room: dict, rid: str, gen: int) -> bool:
@@ -108,6 +111,8 @@ async def start_song(room: dict, track: dict, played_by: int,
         "played_by_name": played_by_name,
     }
     room["last_activity"] = utcnow()
+    logger.info("room %s: playing %s (%s)", rid, track["video_id"],
+                track["title"][:60])
 
     start_watcher(room)
     rooms.broadcast(room)
@@ -115,7 +120,30 @@ async def start_song(room: dict, track: dict, played_by: int,
     return "playing"
 
 
-async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> None:
+async def next_song(room: dict, skipped: bool = False,
+                    skipped_by: str = "", auto: bool = False) -> None:
+    """Advance to the next queued song, with an auto-transition guard.
+
+    ``auto=True`` is used by the end-of-song watcher / client nudge: if a
+    transition is already downloading, a second auto call must not pop the
+    following queue item. Manual skip/end still interrupt immediately.
+    """
+    rid = room["id"]
+    if auto and _advancing.get(rid):
+        return
+    _advancing[rid] = _advancing.get(rid, 0) + 1
+    try:
+        await _next_song(room, skipped=skipped, skipped_by=skipped_by)
+    finally:
+        left = _advancing.get(rid, 1) - 1
+        if left > 0:
+            _advancing[rid] = left
+        else:
+            _advancing.pop(rid, None)
+
+
+async def _next_song(room: dict, skipped: bool = False,
+                     skipped_by: str = "") -> None:
     """Advance to next queued song (or stop if queue empty).
 
     ===== RACE C FIX (music randomly band hona) =====
@@ -169,7 +197,7 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
     if path is None:
         rooms.lumine_msg(room, "system",
                          f"Download failed for: {track['title']}. Skipping to next")
-        await next_song(room)   # agla try (recursion — queue finite)
+        await _next_song(room)   # agla try (recursion — queue finite)
         return
 
     actual_duration = await downloader.media_duration(path)
@@ -186,6 +214,7 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
             rooms.broadcast(room)
         return
 
+    prev_id = (room.get("current") or {}).get("video_id")
     room["current"] = {
         "video_id": track["video_id"],
         "title": track["title"],
@@ -200,6 +229,8 @@ async def next_song(room: dict, skipped: bool = False, skipped_by: str = "") -> 
         "played_by_name": nxt.get("added_by_name", "Unknown"),
     }
     room["last_activity"] = utcnow()
+    logger.info("room %s: advance %s -> %s (queue=%d, skipped=%s)",
+                rid, prev_id, track["video_id"], len(room["queue"]), skipped)
 
     if not skipped:
         kind = "video" if track["mode"] == "video" else "audio"
@@ -332,8 +363,18 @@ def effective_elapsed(cur: dict) -> float:
 
 def stop_watcher(rid: str) -> None:
     task = _song_enders.pop(rid, None)
-    if task and not task.done():
-        task.cancel()
+    if not task or task.done():
+        return
+    # The end-of-song watcher itself calls next_song(), which calls this.
+    # Cancelling the current task here used to kill the transition in the
+    # middle: the queued track was already popped, but ``current`` was never
+    # updated, so the room stayed stuck on the finished song forever.
+    try:
+        if task is asyncio.current_task():
+            return
+    except RuntimeError:
+        pass
+    task.cancel()
 
 
 async def _watch_end(room_id: str, gen: int, seconds: float) -> None:
@@ -350,9 +391,81 @@ async def _watch_end(room_id: str, gen: int, seconds: float) -> None:
         return
 
     try:
-        await next_song(room)
+        await next_song(room, auto=True)
     except Exception:
         logger.exception("auto-next failed for %s", room_id)
+
+
+async def ensure_advance(room: dict) -> bool:
+    """Last-resort auto-next for a song that is overdue but still current."""
+    rid = room.get("id")
+    cur = room.get("current")
+    if not rid or rooms.ROOMS.get(rid) is not room:
+        return False
+    if not cur or cur.get("paused"):
+        return False
+    dur = cur.get("duration")
+    if not isinstance(dur, (int, float)) or dur <= 0:
+        return False
+    if effective_elapsed(cur) < float(dur) + 2.0:
+        return False
+    if not room.get("queue"):
+        return False
+    await next_song(room, auto=True)
+    return True
+
+
+async def advance_after_end(room: dict, video_id: str,
+                            started_at: str = "") -> bool:
+    """Client nudge: the browser audio element ended for ``video_id``.
+
+    Only advances when that exact song is still current, so a duplicate
+    or late ``ended`` event can never skip the following song. The same
+    video can be queued twice, so ``started_at`` pins the exact play.
+    """
+    cur = room.get("current")
+    if not cur or cur.get("video_id") != video_id or cur.get("paused"):
+        logger.debug("advance ignored for %s: current=%s", video_id,
+                     cur and cur.get("video_id"))
+        return False
+    if started_at and cur["started_at"].isoformat() != started_at:
+        logger.debug("advance ignored for %s: started_at mismatch", video_id)
+        return False
+    if not room.get("queue"):
+        return False
+    if rooms.ROOMS.get(room["id"]) is not room:
+        return False
+    await next_song(room, auto=True)
+    return True
+
+
+async def _advance_loop() -> None:
+    while True:
+        try:
+            await asyncio.sleep(5)
+            for room in list(rooms.ROOMS.values()):
+                cur = room.get("current")
+                if not cur or cur.get("paused"):
+                    continue
+                dur = cur.get("duration")
+                if not isinstance(dur, (int, float)) or dur <= 0:
+                    continue
+                if not room.get("queue"):
+                    continue
+                if effective_elapsed(cur) < float(dur) + 2.0:
+                    continue
+                _spawn(ensure_advance(room))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("music advance watchdog error")
+
+
+def start_advance_watchdog() -> asyncio.Task:
+    global _advance_task
+    if _advance_task is None or _advance_task.done():
+        _advance_task = asyncio.create_task(_advance_loop())
+    return _advance_task
 
 
 def serialize_current(room: dict) -> dict | None:

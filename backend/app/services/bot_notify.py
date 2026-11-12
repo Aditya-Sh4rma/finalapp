@@ -37,17 +37,24 @@ async def _api(method: str, payload: dict) -> dict | None:
 
 
 def _app_link(start_param: str) -> str:
-    """Direct link into the mini app with a start parameter.
+    """Direct HTTPS link into the mini app with a start parameter.
 
-    Telegram exposes this value to the web app as
-    ``initDataUnsafe.start_param`` / ``tgWebAppStartParam`` in the URL,
-    and the frontend routes it to the right screen.
+    Bot inline buttons use ``web_app`` instead of a ``t.me/<bot>/<short>``
+    URL: the short-name link only works when that mini app is configured
+    in BotFather, and this bot has no such app. A direct Web App URL
+    launches reliably and still carries our own ``startapp`` parameter,
+    which the frontend routes to the right screen.
     """
-    short = (settings.MINI_APP_SHORT_NAME or "app").strip() or "app"
-    return (
-        f"https://t.me/{settings.BOT_USERNAME}/{short}"
-        f"?startapp={quote(start_param, safe='')}"
-    )
+    base = (settings.APP_BASE_URL
+            or "https://catchemwaifuall.duckdns.org").rstrip("/")
+    if "?" not in base:
+        base += "/"
+    sep = "&" if "?" in base else "?"
+    return f"{base}{sep}startapp={quote(start_param, safe='')}"
+
+
+def _web_app_button(text: str, start_param: str) -> dict:
+    return {"text": text, "web_app": {"url": _app_link(start_param)}}
 
 
 def _deep_link() -> str:
@@ -86,8 +93,8 @@ async def _notify_music_invite(target_id: int, host_name: str,
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
         "reply_markup": {"inline_keyboard": [[
-            {"text": "🎵 Join Room", "url": join_url},
-            {"text": "Decline", "url": decline_url},
+            {"text": "🎵 Join Room", "web_app": {"url": join_url}},
+            {"text": "Decline", "web_app": {"url": decline_url}},
         ]]},
     })
 
@@ -129,7 +136,7 @@ async def _notify_global_reply(target_id: int, sender_name: str) -> None:
             "text": new_text,
             "parse_mode": "HTML",
             "reply_markup": {"inline_keyboard": [[
-                {"text": "💬 Open Global Chat", "url": _deep_link()}
+                _web_app_button("💬 Open Global Chat", "chat")
             ]]},
         })
         if res:
@@ -145,7 +152,7 @@ async def _notify_global_reply(target_id: int, sender_name: str) -> None:
         "text": _msg_text(sender_name, 1),
         "parse_mode": "HTML",
         "reply_markup": {"inline_keyboard": [[
-            {"text": "💬 Open Global Chat", "url": _deep_link()}
+            _web_app_button("💬 Open Global Chat", "chat")
         ]]},
     })
     if not sent:

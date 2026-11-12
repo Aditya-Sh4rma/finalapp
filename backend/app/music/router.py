@@ -11,7 +11,7 @@ from backend.app.auth import (
     TgUser, get_current_user, validate_init_data, dev_auth_from_values,
 )
 from backend.app.config import settings
-from backend.app.music import rooms
+from backend.app.music import player, rooms
 from backend.app.utils import ApiError, clean_username, utcnow
 
 logger = logging.getLogger(__name__)
@@ -88,6 +88,23 @@ async def invite_players(rid: str, body: InviteBody,
 async def decline_room_invite(rid: str, tg: TgUser = Depends(get_current_user)):
     removed = await rooms.decline_invite(rid, tg.id)
     return {"ok": True, "removed": removed}
+
+
+class AdvanceBody(BaseModel):
+    video_id: str = ""
+    started_at: str = ""
+
+
+@router.post("/rooms/{rid}/advance")
+async def advance_room(rid: str, body: AdvanceBody,
+                       tg: TgUser = Depends(get_current_user)):
+    """Browser says the audio ended; advance only that exact song."""
+    room = rooms.get(rid)
+    if tg.id not in room["members"]:
+        raise ApiError(403, "NOT_IN_ROOM", "You are not in this room")
+    moved = await player.advance_after_end(
+        room, body.video_id, body.started_at)
+    return {"ok": True, "advanced": moved}
 
 
 class JoinBody(BaseModel):

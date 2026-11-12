@@ -5,8 +5,9 @@ import { navigate, onCleanup } from '../js/router.js?v=20261102c';
 import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261102c';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
-         syncServerTime, pauseLocal, nowMs, isPlaying, isUnlocked } from './audio.js?v=20261111a';
-import { miniPlayer } from './miniPlayer.js?v=20261111a';
+         onAudioEnded, syncServerTime, pauseLocal, nowMs, isPlaying,
+         isUnlocked } from './audio.js?v=20261112e';
+import { miniPlayer } from './miniPlayer.js?v=20261112e';
 import { openInviteSheet } from '../js/musicRooms.js?v=20261111a';
 
 let viewGen = 0;
@@ -83,12 +84,56 @@ export async function render(container, params) {
     if (viewGen === gen) toast('Song failed to load — try /skip', 'error');
   });
 
+  /* Natural song end: nudge the server and refresh state. This recovers
+     auto-next even if the server watcher or the WS state push was missed. */
+  let endedNudge = null;
+  const offEnded = onAudioEnded((src) => {
+    /* Capture the song that actually ended. By the time the timer fires
+       the room may already show the next song — reading lastState then
+       would make us nudge/skip that freshly started song. */
+    const endedId = (String(src || '').match(/\/(?:music\/)?stream\/([^?/]+)/) || [])[1];
+    const ended = lastState && lastState.current;
+    if (!ended || !endedId || ended.video_id !== endedId || ended.paused) return;
+    clearTimeout(endedNudge);
+    endedNudge = setTimeout(async () => {
+      if (viewGen !== gen) return;
+      const shown = lastState && lastState.current;
+      if (!shown || shown.video_id !== ended.video_id
+          || shown.started_at !== ended.started_at) return;
+      try {
+        const r = await api.get(`/music/rooms/${roomId}`);
+        if (viewGen !== gen) return;
+        const cur = r.room.current;
+        const sameSong = cur && cur.video_id === ended.video_id
+          && cur.started_at === ended.started_at;
+        /* Never re-apply the song that just ended: that restarts it from
+           zero while the server is still preparing the next track. */
+        if (!sameSong) {
+          applyState(r.room);
+          return;
+        }
+        if (!(r.room.queue || []).length) return;
+        await api.post(`/music/rooms/${roomId}/advance`,
+          { video_id: ended.video_id, started_at: ended.started_at },
+          { timeout: 12000 });
+        const r2 = await api.get(`/music/rooms/${roomId}`);
+        if (viewGen !== gen) return;
+        const cur2 = r2.room.current;
+        if (cur2 && cur2.video_id === ended.video_id
+            && cur2.started_at === ended.started_at) return;
+        applyState(r2.room);
+      } catch (_) {}
+    }, 1600);
+  });
+  onCleanup(() => { clearTimeout(endedNudge); offEnded(); });
+
   let audioUnlocked = false;
 
   let ws = null;
   let pollTimer = null;
   let reconnectTimer = null;
   let pingTimer = null;
+  let lastWsMsg = 0;
   let lastState = null;
   let stateAt = Date.now();
   let chatOpen = false;
@@ -365,8 +410,7 @@ export async function render(container, params) {
     el('span', {
       class: 'mr-chat-empty-text',
       text: 'Your room DJ. Ask me to play a song, check the queue, or explain how the room works.',
-    }),
-    el('span', { class: 'mr-chat-empty-hint', text: 'Try play Kesariya' }));
+    }));
   chatList.append(chatEmpty);
 
   const chatInput = el('input', {
@@ -515,6 +559,13 @@ export async function render(container, params) {
   onCleanup(() => document.removeEventListener('pointerdown', anyTapUnlock, true));
 
   function applyState(room) {
+    /* A poll/fallback HTTP snapshot can arrive after a newer WS push.
+       Never let an older snapshot roll the room back to a previous song. */
+    if (room && room.server_time && lastState && lastState.server_time) {
+      const incoming = Date.parse(room.server_time);
+      const current = Date.parse(lastState.server_time);
+      if (isFinite(incoming) && isFinite(current) && incoming < current) return;
+    }
     lastState = room;
     stateAt = Date.now();
     syncServerTime(room.server_time);
@@ -845,13 +896,23 @@ export async function render(container, params) {
     }
     ws.onopen = () => {
       stopPolling();
+      lastWsMsg = Date.now();
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       if (pingTimer) clearInterval(pingTimer);
       pingTimer = setInterval(() => {
-        if (ws && ws.readyState === 1) ws.send('ping');
+        if (!ws || ws.readyState !== 1) return;
+        /* A zombie socket never fires onclose. If pongs stop, close it
+           ourselves so polling + reconnect take over and auto-next state
+           is not lost. */
+        if (Date.now() - lastWsMsg > 70000) {
+          try { ws.close(); } catch (_) {}
+          return;
+        }
+        try { ws.send('ping'); } catch (_) {}
       }, 25000);
     };
     ws.onmessage = (ev) => {
+      lastWsMsg = Date.now();
       let data;
       try { data = JSON.parse(ev.data); } catch (_) { return; }
       if (data.t === 'error') {
@@ -859,6 +920,10 @@ export async function render(container, params) {
           if (viewGen === gen) toast(data.detail || 'Room closed', 'error');
           doTeardown(true);
           navigate('/music');
+        } else if (data.code === 'STALE') {
+          /* The server dropped this socket's queue. Reconnect instead of
+             sitting on a socket that can no longer receive state. */
+          try { ws.close(); } catch (_) {}
         } else if (viewGen === gen) {
           toast(data.detail || 'Connection error', 'error');
         }

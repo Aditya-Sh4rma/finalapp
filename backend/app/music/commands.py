@@ -50,7 +50,7 @@ def cmd_help(room: dict) -> None:
         "/queue: see what is playing and what is next\n"
         "/np: show the current song\n"
         "/room: room code, host and listener count\n"
-        "You can also type normally, like: play Kesariya, queue, pause.")
+        "You can also type normally, like: play <song>, queue, pause.")
 
 
 def cmd_queue(room: dict) -> None:
@@ -262,7 +262,7 @@ async def _chat_dispatch(room: dict, user: dict, text: str) -> None:
         rooms.lumine_msg(
             room, "system",
             f"Tell me which song, {name}.\n"
-            "Example: play Kesariya or /play Kesariya")
+            "Example: play <song name> or /play <song name>")
         return
 
     # Direct mention but no known intent - give a helpful nudge.
@@ -353,7 +353,7 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
             room, "system",
             "What should I play?\n"
             "Usage: /play <song name> or /vplay <song name>\n"
-            "Example: /play Kesariya")
+            "Example: /play <song name>")
         return
 
     uid = user["id"]

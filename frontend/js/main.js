@@ -27,8 +27,8 @@ import * as transactions from './pages/transactions.js?v=20261102c';
 import * as settings from './pages/settings.js?v=20261102c';
 import * as brickStacker from '../brickstacker/game.js?v=20261102c';
 import * as mines from '../mines/game.js?v=20261102c';
-import * as musicLobby from '../music/lobby.js?v=20261111a';
-import * as musicRoom from '../music/room.js?v=20261111a';
+import * as musicLobby from '../music/lobby.js?v=20261112e';
+import * as musicRoom from '../music/room.js?v=20261112e';
 
 /* Keep native copy/save menus out of the app. Text fields stay editable so
    paste and normal keyboard editing still work. */
@@ -200,9 +200,10 @@ function renderGate(devId = '') {
     .then((r) => (r.ok ? r.json() : null))
     .then((cfg) => {
       const bot = String((cfg && cfg.bot_username) || '').replace(/^@/, '').trim();
-      const shortName = String((cfg && cfg.mini_app_short_name) || 'app').trim() || 'app';
       if (!bot) return;
-      openUrl = `https://t.me/${encodeURIComponent(bot)}/${encodeURIComponent(shortName)}`;
+      /* Main Mini App link — no short name needed (short-name links only
+         work when that exact BotFather app exists). */
+      openUrl = `https://t.me/${encodeURIComponent(bot)}?startapp=chat`;
       open.hidden = false;
     })
     .catch(() => {});

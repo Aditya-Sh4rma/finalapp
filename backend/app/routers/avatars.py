@@ -11,6 +11,7 @@ gated by a daily HMAC token (`me.avatar_token`) derived from the bot token.
 Negative results are cached briefly; positive ones for hours — so normal
 chat polling never triggers Telegram API calls.
 """
+import asyncio
 import glob as _glob
 import hashlib
 import hmac

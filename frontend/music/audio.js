@@ -9,6 +9,7 @@ let activeMode = 'audio';
 let userVolume = 1;             /* FIX: user volume track */
 let _errorHandler = null;       /* FIX: stream fail pe callback */
 let _onPlaying = null;          /* FIX: purane 'playing' listeners ka track */
+const _endedHandlers = new Set();
 
 const DRIFT_THRESHOLD = 2.5;
 const SEEK_COOLDOWN = 8000;
@@ -53,7 +54,12 @@ export function initAudio() {
       }
     });
     a.addEventListener('ended', () => {
-      if (a === currentAudio) stopSyncLoop();
+      if (a !== currentAudio) return;
+      stopSyncLoop();
+      const src = srcOf(a);
+      for (const fn of [..._endedHandlers]) {
+        try { fn(src); } catch (_) {}
+      }
     });
   });
 
@@ -401,6 +407,14 @@ export function onAudioError(fn) {
   _errorHandler = (typeof fn === 'function') ? fn : null;
 }
 
+/* Natural end-of-song hook. Room/mini-player use it to reconcile state
+   when the server's auto-next broadcast was missed (e.g. a dead WS). */
+export function onAudioEnded(fn) {
+  if (typeof fn !== 'function') return () => {};
+  _endedHandlers.add(fn);
+  return () => _endedHandlers.delete(fn);
+}
+
 /* DEBUG TOOL — console se __mrAudioDebug() */
 export function getAudioDebug() {
   const info = (a) => a ? {
@@ -423,6 +437,7 @@ export function getAudioDebug() {
 
 export function destroyAudio() {
   stopSyncLoop();
+  _endedHandlers.clear();
   unlocked = false;
   activeMode = 'audio';
   hasOffset = false;

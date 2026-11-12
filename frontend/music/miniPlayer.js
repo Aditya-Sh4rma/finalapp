@@ -4,7 +4,7 @@ import { navigate } from '../js/router.js?v=20261102c';
 import { mediaSource } from '../js/mediaShield.js?v=20261102c';
 import { haptic, isTelegram, initData } from '../js/tg.js?v=20261102c';
 import { playSong, stopAudio, pauseLocal, resumeLocal, isPlaying,
-         getCurrentPosition, syncServerTime } from './audio.js?v=20261111a';
+         getCurrentPosition, syncServerTime, onAudioEnded } from './audio.js?v=20261112e';
 
 const SIZE = 60;
 const FLING_SPEED = 1.2;
@@ -27,6 +27,46 @@ function ic(paths) {
 let session = null;
 let hidden = false;
 let nullStreak = 0;
+let endedTimer = null;
+
+/* Natural end-of-song recovery while the room page is closed. */
+onAudioEnded((src) => {
+  if (!session) return;
+  /* Capture the ended song now — session.cur may already be the next one
+     when the timer fires. */
+  const endedId = (String(src || '').match(/\/(?:music\/)?stream\/([^?/]+)/) || [])[1];
+  const ended = session.cur;
+  if (!ended || !endedId || ended.video_id !== endedId || ended.paused) return;
+  clearTimeout(endedTimer);
+  endedTimer = setTimeout(async () => {
+    if (!session) return;
+    const shown = session.cur;
+    if (!shown || shown.video_id !== ended.video_id
+        || shown.started_at !== ended.started_at) return;
+    try {
+      const r = await api.get(`/music/rooms/${session.roomId}`);
+      if (!session) return;
+      const cur = r.room.current;
+      const sameSong = cur && cur.video_id === ended.video_id
+        && cur.started_at === ended.started_at;
+      /* Do not restart a song whose audio already ended. */
+      if (!sameSong) {
+        applyState(r.room);
+        return;
+      }
+      if (!(r.room.queue || []).length) return;
+      await api.post(`/music/rooms/${session.roomId}/advance`,
+        { video_id: ended.video_id, started_at: ended.started_at },
+        { timeout: 12000 });
+      const r2 = await api.get(`/music/rooms/${session.roomId}`);
+      if (!session) return;
+      const cur2 = r2.room.current;
+      if (cur2 && cur2.video_id === ended.video_id
+          && cur2.started_at === ended.started_at) return;
+      applyState(r2.room);
+    } catch (_) {}
+  }, 1600);
+});
 let bubbleEl = null, discEl = null, thumbEl = null, noteEl = null,
     panelEl = null, playBtn = null, titleEl = null, roomBtn = null,
     ringProgEl = null;
@@ -362,6 +402,11 @@ function connect() {
     lastWsMsg = Date.now();
     let d; try { d = JSON.parse(ev.data); } catch (_) { return; }
     if (d.t === 'error' && d.code === 'ROOM_CLOSED') { endSession(true); return; }
+    if (d.t === 'error' && d.code === 'STALE') {
+      /* Queue overflow: this socket can no longer be trusted. */
+      try { ws.close(); } catch (_) {}
+      return;
+    }
     if (d.t === 'state') applyState(d);
   };
   ws.onclose = () => {
@@ -397,7 +442,17 @@ function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = 
 function applyState(room) {
   if (!session) return;
 
-  if (room && room.server_time) syncServerTime(room.server_time);
+  /* Ignore a fallback HTTP/poll snapshot that is older than the last
+     state we applied (it would revive the previous song). */
+  if (room && room.server_time && session.serverTime) {
+    const incoming = Date.parse(room.server_time);
+    const current = Date.parse(session.serverTime);
+    if (isFinite(incoming) && isFinite(current) && incoming < current) return;
+  }
+  if (room && room.server_time) {
+    session.serverTime = room.server_time;
+    syncServerTime(room.server_time);
+  }
 
   const cur = room && room.current;
 

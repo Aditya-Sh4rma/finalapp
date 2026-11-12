@@ -86,6 +86,10 @@ class Settings:
     GLOBAL_NOTIF_EDIT_WINDOW = _int("GLOBAL_NOTIF_EDIT_WINDOW", 21600)
     GLOBAL_NOTIF_MAX_EDITS = _int("GLOBAL_NOTIF_MAX_EDITS", 20)
     BOT_USERNAME = os.getenv("BOT_USERNAME", "Kdkdjtestminibot")
+    # Public HTTPS origin of this mini app. Bot DM buttons open this URL
+    # directly as a Telegram Web App (no BotFather short-name needed).
+    APP_BASE_URL = os.getenv(
+        "APP_BASE_URL", "https://catchemwaifuall.duckdns.org").rstrip("/")
     MINI_APP_SHORT_NAME = os.getenv("MINI_APP_SHORT_NAME", "app")
 
     MUSIC_MAX_ROOMS = _int("MUSIC_MAX_ROOMS", 30)

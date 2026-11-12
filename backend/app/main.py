@@ -113,15 +113,19 @@ async def lifespan(app: FastAPI):
 
     task = start_scheduler()
     music_sweeper = music_rooms.start_sweeper()
+    from backend.app.music import player as music_player
+    music_watchdog = music_player.start_advance_watchdog()
     logger.info("%s started", settings.APP_NAME)
     yield
     task.cancel()
     sticker_task.cancel()
     music_sweeper.cancel()
+    music_watchdog.cancel()
     with suppress(asyncio.CancelledError):
         await task
         await sticker_task
         await music_sweeper
+        await music_watchdog
     await close()
     logger.info("shutdown complete")
 
