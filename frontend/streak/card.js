@@ -1,8 +1,8 @@
-import { api } from '../js/api.js?v=20261102c';
-import { store } from '../js/store.js?v=20261102c';
-import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js?v=20261102c';
-import { onCleanup } from '../js/router.js?v=20261102c';
-import { haptic } from '../js/tg.js?v=20261102c';
+import { api } from '../js/api.js?v=20261113a';
+import { store } from '../js/store.js?v=20261113a';
+import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js?v=20261113a';
+import { onCleanup } from '../js/router.js?v=20261113a';
+import { haptic } from '../js/tg.js?v=20261113a';
 
 let activeOverlay = null;
 
@@ -23,12 +23,62 @@ const P_X = '<path d="M18 6 6 18M6 6l12 12"/>';
 export function renderStreakCard({ onClaim = null } = {}) {
   const card = el('button', { class: 'sk-card sk-loading', 'aria-label': 'Daily streak' });
   let midnightTimer = null;
+  let latestSt = null;
+  let latestSig = '';
+  let opening = false;
 
-  const refresh = () => {
-    api.get('/streak/status').then(st => {
-      if (st && card.isConnected) buildCard(card, st, refresh, onClaim);
-    }).catch(() => {});
+  const statusSig = (st) => [
+    st.current_day, st.can_claim, st.broken, st.previous_day,
+    st.claim_day, st.max_day, st.overflow_coins,
+  ].join('|');
+
+  const applyStatus = (st) => {
+    if (!st) return null;
+    latestSt = st;
+    const sig = statusSig(st);
+    if (sig !== latestSig) {
+      latestSig = sig;
+      if (card.isConnected) buildCard(card, st);
+    }
+    return st;
   };
+
+  const refresh = () => api.get('/streak/status')
+    .then(applyStatus)
+    .catch(() => null);
+
+  const openStreak = async () => {
+    if (opening || activeOverlay) return;
+    haptic('medium');
+
+    /* Open instantly with the state already painted on the card. Fetching
+       /streak/status first made the sheet appear late and then rebuild,
+       which produced the open -> vanish -> reopen flash. */
+    if (latestSt) {
+      openCalendar(latestSt, refresh, onClaim);
+      refresh();
+      return;
+    }
+
+    opening = true;
+    try {
+      const fresh = await api.get('/streak/status');
+      if (!card.isConnected) return;
+      if (fresh) {
+        latestSt = fresh;
+        buildCard(card, fresh);
+        openCalendar(fresh, refresh, onClaim);
+      } else {
+        toast('Could not load daily streak', 'error');
+      }
+    } catch (e) {
+      if (card.isConnected) toast(e.message, 'error');
+    } finally {
+      opening = false;
+    }
+  };
+
+  card.addEventListener('click', openStreak);
 
   const refreshIfVisible = () => {
     if (document.visibilityState === 'visible') refresh();
@@ -82,7 +132,7 @@ function unitFor(display) {
   return display === '1' ? 'day' : 'days';
 }
 
-function buildCard(card, st, refresh, onClaim) {
+function buildCard(card, st) {
   const maxDay = st.max_day || 30;
   const claimable = !!st.can_claim;
   const day = st.current_day || 0;
@@ -141,30 +191,14 @@ function buildCard(card, st, refresh, onClaim) {
     ),
     action,
   );
-
-  card.onclick = async () => {
-    if (card.dataset.busy === '1' || activeOverlay) return;
-    card.dataset.busy = '1';
-    haptic('medium');
-    try {
-      const fresh = await api.get('/streak/status');
-      if (!card.isConnected) return;
-      if (fresh) {
-        buildCard(card, fresh, refresh, onClaim);
-        openCalendar(fresh, refresh, onClaim);
-      } else {
-        openCalendar(st, refresh, onClaim);
-      }
-    } catch (_) {
-      if (card.isConnected) openCalendar(st, refresh, onClaim);
-    } finally {
-      card.dataset.busy = '';
-    }
-  };
 }
 
 function openCalendar(st, refresh, onClaim) {
   if (activeOverlay) return;
+
+  /* A sheet that is still fading out (280ms) must not sit behind the new
+     one: that cross-fade made a quick close->open look like a flash. */
+  document.querySelectorAll('.sk-overlay').forEach((n) => n.remove());
 
   const maxDay = st.max_day || 30;
   const claimable = !!st.can_claim;

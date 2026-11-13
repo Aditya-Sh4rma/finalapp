@@ -1,14 +1,14 @@
-import { api, devAuth } from '../js/api.js?v=20261102c';
-import { store } from '../js/store.js?v=20261102c';
-import { el, toast } from '../js/ui.js?v=20261102c';
-import { navigate, onCleanup } from '../js/router.js?v=20261102c';
-import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261102c';
+import { api, devAuth } from '../js/api.js?v=20261113a';
+import { store } from '../js/store.js?v=20261113a';
+import { el, toast } from '../js/ui.js?v=20261113a';
+import { navigate, onCleanup } from '../js/router.js?v=20261113a';
+import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261113a';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
          onAudioEnded, syncServerTime, pauseLocal, nowMs, isPlaying,
-         isUnlocked } from './audio.js?v=20261112e';
-import { miniPlayer } from './miniPlayer.js?v=20261112e';
-import { openInviteSheet } from '../js/musicRooms.js?v=20261111a';
+         isUnlocked } from './audio.js?v=20261113a';
+import { miniPlayer } from './miniPlayer.js?v=20261113a';
+import { openInviteSheet } from '../js/musicRooms.js?v=20261113a';
 
 let viewGen = 0;
 
@@ -34,7 +34,7 @@ const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
 const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
 const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
 
-const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261111a';
+const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261113a';
 
 function botAvatar(cls = '') {
   return el('img', {
@@ -149,6 +149,8 @@ export async function render(container, params) {
 
   let sendingChat = false;
   let actionBusy = false;
+  let pauseChain = Promise.resolve();
+  let pauseIntent = null;
 
   let fsOverlay = null;
   let fsMedia = null;
@@ -159,7 +161,10 @@ export async function render(container, params) {
   let lastPausedState = null;
 
   let pendingMedia = false;
+  let pendingTimer = null;
   let videoBuffering = false;
+  let vbufVisible = false;
+  let vbufTimer = null;
 
   const roomNameEl = el('span', { class: 'mr-roomname', text: 'Music Room' });
   const codeVal = el('span', { class: 'mr-code-val', text: '—' });
@@ -214,30 +219,69 @@ export async function render(container, params) {
   const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, spinEl, fsBtn);
 
   function updateSpin() {
-    spinEl.classList.toggle('show', pendingMedia || videoBuffering);
+    /* A pause is never a loading state: keep the centre spinner reserved for
+       real media work (search/download/skip) and actual video buffering. */
+    const pausedNow = !!(lastState && lastState.current && lastState.current.paused);
+    spinEl.classList.toggle(
+      'show', pendingMedia || (vbufVisible && !pausedNow));
   }
 
   function setPending(v) {
+    if (v) {
+      clearTimeout(pendingTimer);
+      /* Safety valve: a lost chat update must not leave the spinner on
+         forever (it used to survive pause/resume). */
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        if (pendingMedia) {
+          pendingMedia = false;
+          updateSpin();
+        }
+      }, 15000);
+    } else {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
     if (pendingMedia === v) return;
     pendingMedia = v;
     updateSpin();
   }
 
   function setVBuf(v) {
+    if (v && lastState && lastState.current && lastState.current.paused) v = false;
     if (videoBuffering === v) return;
     videoBuffering = v;
-    updateSpin();
+    clearTimeout(vbufTimer);
+    vbufTimer = null;
+    if (v) {
+      /* Never flash the centre spinner for a sub-second resume buffer.
+         It only appears when the video is genuinely stuck loading. */
+      vbufTimer = setTimeout(() => {
+        vbufTimer = null;
+        if (!videoBuffering) return;
+        vbufVisible = true;
+        updateSpin();
+      }, 450);
+    } else {
+      vbufVisible = false;
+      updateSpin();
+    }
   }
 
   videoEl.addEventListener('waiting', () => setVBuf(true));
   videoEl.addEventListener('playing', () => setVBuf(false));
   videoEl.addEventListener('canplay', () => setVBuf(false));
+  onCleanup(() => {
+    clearTimeout(vbufTimer);
+    clearTimeout(pendingTimer);
+  });
 
   function startVideo(cur) {
     if (!cur) cur = lastState && lastState.current;
     if (!cur) return;
     const url = `/api/v1/music/stream/${cur.video_id}?mode=video`;
-    if (videoEl.getAttribute('src') !== url) videoEl.src = url;
+    const srcChanged = videoEl.getAttribute('src') !== url;
+    if (srcChanged) videoEl.src = url;
     const seek = () => {
       const expected = (nowMs() - new Date(cur.started_at).getTime()) / 1000;
       if (expected < (cur.duration || 1e9)) {
@@ -246,8 +290,16 @@ export async function render(container, params) {
     };
     if (videoEl.readyState >= 1) seek();
     else videoEl.addEventListener('loadedmetadata', seek, { once: true });
-    setVBuf(true);
-    videoEl.play().catch(() => {});
+    /* Only show the centre spinner when the video genuinely has to load.
+       The old unconditional setVBuf(true) made every pause->resume flash a
+       spinner even though the stream was already buffered. */
+    if (srcChanged || videoEl.readyState < 3) setVBuf(true);
+    const pr = videoEl.play();
+    if (pr && pr.then) {
+      pr.then(() => {
+        if (videoEl.readyState >= 3) setVBuf(false);
+      }).catch(() => {});
+    }
     screen.classList.add('video-mode');
     pauseLocal();
   }
@@ -368,12 +420,59 @@ export async function render(container, params) {
         toast('Nothing playing — send /play in chat', 'error');
         return;
       }
-      if (actionBusy) return;
+      haptic('medium');
       const willPause = !cur.paused;
-      setPauseIcon(!willPause);
-      sendAction('pause');
+
+      /* Optimistic + instant: flip the icon and stop/start the local audio
+         in the same frame as the tap. The POST only syncs the room; it no
+         longer drives the pause latency or blocks the button. */
+      const dur = Number(cur.duration) || 0;
+      let elapsed = Number(cur.elapsed) || 0;
+      if (!cur.paused) elapsed += (Date.now() - stateAt) / 1000;
+      if (dur > 0) elapsed = Math.min(elapsed, dur);
+      cur.elapsed = Math.max(0, elapsed);
+      stateAt = Date.now();
+      cur.paused = willPause;
+      lastPausedState = willPause;
+      pauseIntent = {
+        paused: willPause,
+        until: Date.now() + 1800,
+        videoId: cur.video_id,
+      };
+
+      if (willPause) {
+        pauseLocal();
+        pauseVideoOnly();
+        setVBuf(false);
+      } else {
+        /* Optimistic resume: the local element is still at the correct
+           position; the server has not shifted started_at yet, so do not
+           seek using stale timing. */
+        resumeMedia(cur, false);
+      }
+      setPauseIcon(willPause);
+      queuePauseSync();
     },
   }, svgIcon(P_PLAY));
+
+  /* Serialize toggle requests so fast pause->resume->pause taps reach the
+     server in the same order the user tapped them. */
+  function queuePauseSync() {
+    pauseChain = pauseChain.then(async () => {
+      try {
+        await api.post(`/music/rooms/${roomId}/command`, { action: 'pause' },
+          { timeout: 8000 });
+      } catch (e) {
+        if (viewGen !== gen) return;
+        pauseIntent = null;
+        toast(e.message, 'error');
+        try {
+          const r = await api.get(`/music/rooms/${roomId}`);
+          if (viewGen === gen && r && r.room) applyState(r.room);
+        } catch (_) {}
+      }
+    });
+  }
 
   const endB = el('button', {
     class: 'mr-ctrl mr-ctrl-end', 'aria-label': 'End',
@@ -568,6 +667,17 @@ export async function render(container, params) {
     }
     lastState = room;
     stateAt = Date.now();
+    /* A very fast pause->resume tap can be overtaken by the older server
+       broadcast. Let the user's optimistic intent win for a moment so the
+       icon/audio never flicker back. */
+    if (pauseIntent && room && room.current) {
+      if (Date.now() > pauseIntent.until
+          || room.current.video_id !== pauseIntent.videoId) {
+        pauseIntent = null;
+      } else if (!!room.current.paused !== pauseIntent.paused) {
+        room.current.paused = pauseIntent.paused;
+      }
+    }
     syncServerTime(room.server_time);
     if (room.room_name) roomNameEl.textContent = room.room_name;
     codeVal.textContent = room.code || '—';
@@ -617,7 +727,10 @@ export async function render(container, params) {
     songTitle.textContent = cur.title || 'Unknown';
 
     const mediaKey = cur.video_id + '|' + (cur.mode || 'audio');
-    if (mediaKey !== currentMediaKey) {
+    const keyChanged = mediaKey !== currentMediaKey;
+    const wasPaused = !keyChanged && lastPausedState === true;
+
+    if (keyChanged) {
       currentMediaKey = mediaKey;
       stopVideo();
       resetProgressInstant();
@@ -629,20 +742,66 @@ export async function render(container, params) {
         screen.classList.remove('has-thumb');
       }
       playKey = null;
-      lastPausedState = !!cur.paused;
       refreshFsMedia();
     }
 
-    if (!cur.paused) ensurePlayback(cur);
+    const paused = !!cur.paused;
+    lastPausedState = paused;
+
+    if (paused) {
+      /* Pause the local element the moment the state says paused. The old
+         1s watcher made the audio keep playing long after the button/state
+         changed, which is what felt laggy. */
+      pauseLocal();
+      pauseVideoOnly();
+      setVBuf(false);
+      return;
+    }
+
+    if (wasPaused) resumeMedia(cur);
+    else ensurePlayback(cur);
+  }
+
+  /* Same song, paused -> playing. Seek to the server position and resume the
+     existing element; never reload/replace the stream just because the
+     server shifted started_at while it was paused. */
+  function resumeMedia(cur, seek = true) {
+    const mode = cur.mode || 'audio';
+    playKey = cur.video_id + '|' + cur.started_at + '|' + mode;
+
+    if (mode === 'video') {
+      const expected = (nowMs() - new Date(cur.started_at).getTime()) / 1000;
+      if (videoEl.getAttribute('src')) {
+        if (seek && isFinite(expected)
+            && Math.abs(videoEl.currentTime - expected) > 1.5) {
+          try { videoEl.currentTime = Math.max(0, expected); } catch (_) {}
+        }
+        videoEl.play().catch(() => {});
+      } else {
+        startVideo(cur);
+      }
+    } else {
+      pauseVideoOnly();
+      resumeLocal(cur, seek);
+    }
   }
 
   function ensurePlayback(cur) {
     if (cur.paused) return;
     const mode = cur.mode || 'audio';
     const key = cur.video_id + '|' + cur.started_at + '|' + mode;
+    const songKey = cur.video_id + '|' + mode;
 
-    if (playKey === key) {
+    /* Same song already loaded: started_at may have shifted after a resume,
+       but that must not trigger a fresh playSong()/reload. */
+    if (playKey && playKey.indexOf(songKey + '|') === 0) {
+      playKey = key;
       if (mode === 'video') {
+        const expected = (nowMs() - new Date(cur.started_at).getTime()) / 1000;
+        if (videoEl.getAttribute('src') && isFinite(expected)
+            && Math.abs(videoEl.currentTime - expected) > 2) {
+          try { videoEl.currentTime = Math.max(0, expected); } catch (_) {}
+        }
         if (videoEl.getAttribute('src') && videoEl.paused) {
           videoEl.play().catch(() => {});
         }
@@ -686,22 +845,6 @@ export async function render(container, params) {
     if (dur > 0) pDur.textContent = formatTime(dur);
   }, 1000);
   onCleanup(() => clearInterval(progressIv));
-
-  const pauseWatchIv = setInterval(() => {
-    if (!lastState || !lastState.current) return;
-    const cur = lastState.current;
-    const paused = !!cur.paused;
-    if (paused !== lastPausedState) {
-      lastPausedState = paused;
-      if (paused) {
-        pauseLocal();
-        pauseVideoOnly();
-      } else {
-        applyMedia(cur);
-      }
-    }
-  }, 1000);
-  onCleanup(() => clearInterval(pauseWatchIv));
 
   const videoSyncIv = setInterval(() => {
     if (!screen.classList.contains('video-mode')) return;

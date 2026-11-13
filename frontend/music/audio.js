@@ -323,12 +323,13 @@ export function pauseLocal() {
   if (currentAudio && !currentAudio.paused) currentAudio.pause();
 }
 
-export function resumeLocal(current) {
+export function resumeLocal(current, seek = true) {
   if (!currentAudio || !current) return;
   applyVolume(currentAudio);
   const target = new Date(current.started_at).getTime();
   const elapsed = (nowMs() - target) / 1000;
-  if (isFinite(elapsed) && Math.abs(currentAudio.currentTime - elapsed) > 1.5) {
+  if (seek && isFinite(elapsed)
+      && Math.abs(currentAudio.currentTime - elapsed) > 1.5) {
     try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
   }
   if (currentAudio.paused && srcOf(currentAudio)) {
