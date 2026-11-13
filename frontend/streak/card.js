@@ -1,8 +1,8 @@
-import { api } from '../js/api.js?v=20261113a';
-import { store } from '../js/store.js?v=20261113a';
-import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js?v=20261113a';
-import { onCleanup } from '../js/router.js?v=20261113a';
-import { haptic } from '../js/tg.js?v=20261113a';
+import { api } from '../js/api.js?v=20261113b';
+import { store } from '../js/store.js?v=20261113b';
+import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js?v=20261113b';
+import { onCleanup } from '../js/router.js?v=20261113b';
+import { haptic } from '../js/tg.js?v=20261113b';
 
 let activeOverlay = null;
 
@@ -335,8 +335,13 @@ function openCalendar(st, refresh, onClaim) {
   document.body.append(overlay);
   document.body.classList.add('sk-lock');
   activeOverlay = overlay;
+  const openedAt = performance.now();
   overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) closeOverlay(overlay, refresh);
+    /* Ignore the tail of the opening double-tap: a second tap can land on
+       the fresh backdrop and dismiss the sheet before it is even readable. */
+    if (e.target === overlay && performance.now() - openedAt > 350) {
+      closeOverlay(overlay, refresh);
+    }
   });
   requestAnimationFrame(() => {
     requestAnimationFrame(() => overlay.classList.add('show'));

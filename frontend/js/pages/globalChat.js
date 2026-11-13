@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261113a';
-import { store } from '../store.js?v=20261113a';
-import { onCleanup, navigate } from '../router.js?v=20261113a';
-import { el, icon, fmtTime, toast } from '../ui.js?v=20261113a';
-import { haptic } from '../tg.js?v=20261113a';
-import { idText } from '../usernames.js?v=20261113a';
-import { openCreateRoom, openJoinRoom } from '../musicRooms.js?v=20261113a';
+import { api } from '../api.js?v=20261113b';
+import { store } from '../store.js?v=20261113b';
+import { onCleanup, navigate } from '../router.js?v=20261113b';
+import { el, icon, fmtTime, toast } from '../ui.js?v=20261113b';
+import { haptic } from '../tg.js?v=20261113b';
+import { idText } from '../usernames.js?v=20261113b';
+import { openCreateRoom, openJoinRoom } from '../musicRooms.js?v=20261113b';
 
 let CHAT_MAX = 2000;
 const GROUP_WINDOW_MS = 180000;
