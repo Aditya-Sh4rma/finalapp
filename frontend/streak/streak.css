@@ -175,12 +175,11 @@ body.sk-lock { overflow: hidden; }
   align-items: flex-end;
   justify-content: center;
   padding-top: 8dvh;
-  background: var(--overlay);
-  opacity: 0;
-  transition: opacity .24s ease;
+  background-color: transparent;
+  transition: background-color .24s ease;
   -webkit-tap-highlight-color: transparent;
 }
-.sk-overlay.show { opacity: 1; }
+.sk-overlay.show { background-color: var(--overlay); }
 
 .sk-sheet {
   position: relative;
@@ -200,12 +199,10 @@ body.sk-lock { overflow: hidden; }
   box-shadow: 0 -18px 60px rgba(0, 0, 0, .24);
   overflow: hidden;
   transform: translateY(34px);
-  opacity: 0;
-  transition: transform .28s cubic-bezier(.2, .8, .25, 1), opacity .2s ease;
+  transition: transform .28s cubic-bezier(.2, .8, .25, 1);
 }
 .sk-overlay.show .sk-sheet {
   transform: translateY(0);
-  opacity: 1;
 }
 .sk-sheet::before {
   content: "";

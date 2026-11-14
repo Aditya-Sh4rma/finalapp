@@ -310,6 +310,14 @@ export function mountCommunityDrawer({ menuBtn = null } = {}) {
     if (e.cancelable) e.preventDefault();
   }
 
+  /* Chrome starts its own edge-navigation gesture on touch devices and
+     cancels the pointer stream unless the first horizontal touchmove is
+     prevented. Pointer events cannot suppress that on their own. */
+  function onEdgeTouchMove(e) {
+    if (!edgeDrag || !edgeDrag.active) return;
+    if (e.cancelable) e.preventDefault();
+  }
+
   function onEdgePointerUp(e) {
     if (!edgeDrag || e.pointerId !== edgeDrag.id) return;
     const cancelled = e.type === 'pointercancel';
@@ -359,6 +367,8 @@ export function mountCommunityDrawer({ menuBtn = null } = {}) {
   document.addEventListener('pointerdown', onEdgePointerDown, true);
   document.addEventListener('pointermove', onEdgePointerMove,
     { capture: true, passive: false });
+  document.addEventListener('touchmove', onEdgeTouchMove,
+    { capture: true, passive: false });
   document.addEventListener('pointerup', onEdgePointerUp, true);
   document.addEventListener('pointercancel', onEdgePointerUp, true);
   document.addEventListener('click', onEdgeClickCapture, true);
@@ -371,6 +381,7 @@ export function mountCommunityDrawer({ menuBtn = null } = {}) {
     window.removeEventListener('hashchange', syncActive);
     document.removeEventListener('pointerdown', onEdgePointerDown, true);
     document.removeEventListener('pointermove', onEdgePointerMove, true);
+    document.removeEventListener('touchmove', onEdgeTouchMove, true);
     document.removeEventListener('pointerup', onEdgePointerUp, true);
     document.removeEventListener('pointercancel', onEdgePointerUp, true);
     document.removeEventListener('click', onEdgeClickCapture, true);
