@@ -83,6 +83,9 @@ class Settings:
 
     CHAT_MAX_MESSAGE_LENGTH = _int("CHAT_MAX_MESSAGE_LENGTH", 2000)
 
+    # Telegram IDs allowed to publish official announcements.
+    ADMIN_IDS = _list_int("ADMIN_IDS", [])
+
     GLOBAL_NOTIF_EDIT_WINDOW = _int("GLOBAL_NOTIF_EDIT_WINDOW", 21600)
     GLOBAL_NOTIF_MAX_EDITS = _int("GLOBAL_NOTIF_MAX_EDITS", 20)
     BOT_USERNAME = os.getenv("BOT_USERNAME", "Kdkdjtestminibot")

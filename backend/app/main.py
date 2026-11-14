@@ -189,6 +189,7 @@ from backend.app.routers import (
     trades,
 )
 from backend.app.routers import social  # noqa: E402
+from backend.app.routers.announcements import router as announcements_router  # noqa: E402
 from backend.app.brickstacker.router import router as brickstacker_router  # noqa: E402
 from backend.app.mines.router import router as mines_router  # noqa: E402
 from backend.app.routers.streak import router as streak_router  # noqa: E402
@@ -204,6 +205,7 @@ for router in (
     auctions.router,
     trades.router,
     chat.router,
+    announcements_router,
     notifications.router,
     leaderboard.router,
     social.router,

@@ -1,34 +1,35 @@
-import { el, icon, fmt, brandMark, toast } from './ui.js?v=20261113b';
-import { store } from './store.js?v=20261113b';
-import { navigate, startRouter, registerRoutes } from './router.js?v=20261113b';
-import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome, startParam } from './tg.js?v=20261113b';
-import { initTheme, syncFromServer } from './theme.js?v=20261113b';
-import { api, devAuth } from './api.js?v=20261113b';
-import { openUserSearch } from './userDirectory.js?v=20261113b';
-import { initMediaShield } from './mediaShield.js?v=20261113b';
+import { el, icon, fmt, brandMark, toast } from './ui.js?v=20261113c';
+import { store } from './store.js?v=20261113c';
+import { navigate, startRouter, registerRoutes } from './router.js?v=20261113c';
+import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome, startParam } from './tg.js?v=20261113c';
+import { initTheme, syncFromServer } from './theme.js?v=20261113c';
+import { api, devAuth } from './api.js?v=20261113c';
+import { openUserSearch } from './userDirectory.js?v=20261113c';
+import { initMediaShield } from './mediaShield.js?v=20261113c';
 
-import * as home from './pages/home.js?v=20261113b';
-import * as lounge from './pages/lounge.js?v=20261113b';
-import * as market from './pages/market.js?v=20261113b';
-import * as character from './pages/character.js?v=20261113b';
-import * as search from './pages/search.js?v=20261113b';
-import * as spin from './pages/spin.js?v=20261113b';
-import * as auction from './pages/auction.js?v=20261113b';
-import * as auctionDetail from './pages/auctionDetail.js?v=20261113b';
-import * as createAuction from './pages/createAuction.js?v=20261113b';
-import * as trades from './pages/trades.js?v=20261113b';
-import * as tradeNew from './pages/tradeNew.js?v=20261113b';
-import * as globalChat from './pages/globalChat.js?v=20261113b';
-import * as notifications from './pages/notifications.js?v=20261113b';
-import * as profile from './pages/profile.js?v=20261113b';
-import * as userProfile from './pages/userProfile.js?v=20261113b';
-import * as leaderboard from './pages/leaderboard.js?v=20261113b';
-import * as transactions from './pages/transactions.js?v=20261113b';
-import * as settings from './pages/settings.js?v=20261113b';
-import * as brickStacker from '../brickstacker/game.js?v=20261113b';
-import * as mines from '../mines/game.js?v=20261113b';
-import * as musicLobby from '../music/lobby.js?v=20261113b';
-import * as musicRoom from '../music/room.js?v=20261113b';
+import * as home from './pages/home.js?v=20261113c';
+import * as lounge from './pages/lounge.js?v=20261113c';
+import * as market from './pages/market.js?v=20261113c';
+import * as character from './pages/character.js?v=20261113c';
+import * as search from './pages/search.js?v=20261113c';
+import * as spin from './pages/spin.js?v=20261113c';
+import * as auction from './pages/auction.js?v=20261113c';
+import * as auctionDetail from './pages/auctionDetail.js?v=20261113c';
+import * as createAuction from './pages/createAuction.js?v=20261113c';
+import * as trades from './pages/trades.js?v=20261113c';
+import * as tradeNew from './pages/tradeNew.js?v=20261113c';
+import * as globalChat from './pages/globalChat.js?v=20261113c';
+import * as announcements from './pages/announcements.js?v=20261113c';
+import * as notifications from './pages/notifications.js?v=20261113c';
+import * as profile from './pages/profile.js?v=20261113c';
+import * as userProfile from './pages/userProfile.js?v=20261113c';
+import * as leaderboard from './pages/leaderboard.js?v=20261113c';
+import * as transactions from './pages/transactions.js?v=20261113c';
+import * as settings from './pages/settings.js?v=20261113c';
+import * as brickStacker from '../brickstacker/game.js?v=20261113c';
+import * as mines from '../mines/game.js?v=20261113c';
+import * as musicLobby from '../music/lobby.js?v=20261113c';
+import * as musicRoom from '../music/room.js?v=20261113c';
 
 /* Keep native copy/save menus out of the app. Text fields stay editable so
    paste and normal keyboard editing still work. */
@@ -286,6 +287,7 @@ async function bootstrap() {
     { pattern: '/trades', page: trades },
     { pattern: '/trades/new', page: tradeNew },
     { pattern: '/chat', page: globalChat },
+    { pattern: '/updates', page: announcements },
     { pattern: '/notifications', page: notifications },
     { pattern: '/profile', page: profile },
     { pattern: '/user/:id', page: userProfile },

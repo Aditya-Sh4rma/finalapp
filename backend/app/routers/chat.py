@@ -87,6 +87,16 @@ async def send_global(body: GlobalSendBody, tg: TgUser = Depends(get_current_use
     )
 
 
+@router.get("/global/unread")
+async def global_unread(tg: TgUser = Depends(get_current_user)):
+    """Drawer counts without marking anything read."""
+    from backend.app.services import global_chat
+    return {
+        "unread": await global_chat.unread_count(tg.id),
+        "online": global_chat.online_count(),
+    }
+
+
 @router.post("/global/read")
 async def global_read(tg: TgUser = Depends(get_current_user)):
     from backend.app.services import global_chat

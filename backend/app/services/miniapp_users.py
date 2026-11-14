@@ -31,6 +31,7 @@ async def ensure_user(tg_user) -> dict:
                 "theme_preference": DEFAULT_THEME,
                 "welcome_granted": False,
                 "global_chat_last_read": None,
+                "announcements_last_read_id": None,
                 "created_at": utcnow(),
             }
         },
