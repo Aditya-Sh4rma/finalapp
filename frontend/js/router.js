@@ -1,4 +1,4 @@
-import { el, icon } from './ui.js?v=20261113c';
+import { el, icon } from './ui.js?v=20261114a';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -61,7 +61,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261113c').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261114a').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
@@ -150,10 +150,13 @@ function setChrome(path) {
   const inPublicProfile = path.startsWith('/user/');
   const inSettings = path.startsWith('/settings');
   const inTransactions = path === '/transactions';
-  const hideTopbar = inMusic || inProfile || inPublicProfile || inSettings || inTransactions;
+  const inUpdates = path === '/updates';
+  const hideTopbar = inMusic || inProfile || inPublicProfile || inSettings
+    || inTransactions || inUpdates;
 
   document.body.classList.toggle('immersive-page', inRoom);
-  document.body.classList.toggle('no-topbar', inProfile || inPublicProfile || inSettings || inTransactions);
+  document.body.classList.toggle('no-topbar',
+    inProfile || inPublicProfile || inSettings || inTransactions || inUpdates);
 
   const tabbar = document.getElementById('tabbar');
   if (tabbar) tabbar.style.display = inRoom ? 'none' : '';

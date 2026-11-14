@@ -1,11 +1,11 @@
-import { api } from '../api.js?v=20261113c';
-import { store } from '../store.js?v=20261113c';
-import { navigate, onCleanup } from '../router.js?v=20261113c';
+import { api } from '../api.js?v=20261114a';
+import { store } from '../store.js?v=20261114a';
+import { navigate, onCleanup } from '../router.js?v=20261114a';
 import {
   el, icon, fmt, toast, confirmDialog, rarityBadge,
   cdTimer, coinDot, avatarEl, artImg,
-} from '../ui.js?v=20261113c';
-import { haptic } from '../tg.js?v=20261113c';
+} from '../ui.js?v=20261114a';
+import { haptic } from '../tg.js?v=20261114a';
 
 export async function render(container, params) {
   const aid = params.id;

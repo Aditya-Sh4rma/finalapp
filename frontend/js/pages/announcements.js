@@ -1,6 +1,7 @@
-import { api } from '../api.js?v=20261113c';
-import { el, icon, emptyState, timeAgo, toast, openSheet } from '../ui.js?v=20261113c';
-import { haptic } from '../tg.js?v=20261113c';
+import { api } from '../api.js?v=20261114a';
+import { el, icon, emptyState, timeAgo, toast, openSheet } from '../ui.js?v=20261114a';
+import { haptic } from '../tg.js?v=20261114a';
+import { mountCommunityDrawer } from '../community.js?v=20261114a';
 
 const KIND_LABEL = {
   update: 'App update',
@@ -11,7 +12,22 @@ const KIND_LABEL = {
 };
 
 export async function render(container) {
-  container.append(el('div', { class: 'upd-loading' },
+  const menuBtn = el('button', {
+    class: 'gc-menu-btn',
+    type: 'button',
+    'aria-label': 'Open community menu',
+  }, icon('menu'));
+  mountCommunityDrawer({ menuBtn });
+
+  const publishSlot = el('div', { class: 'upd-publish-slot' });
+  const body = el('div', { class: 'upd-stage' });
+  container.append(
+    el('div', { class: 'row-between mb-12 gc-head' },
+      el('div', { class: 'gc-head-left' }, menuBtn,
+        el('h2', { class: 'gc-title', text: 'Announcements' })),
+      publishSlot),
+    body);
+  body.append(el('div', { class: 'upd-loading' },
     el('div', { class: 'skeleton', style: 'height:96px;border-radius:16px' }),
     el('div', { class: 'skeleton mt-10', style: 'height:96px;border-radius:16px' })));
 
@@ -125,34 +141,33 @@ export async function render(container) {
     try {
       res = await api.get('/announcements', { limit: 30 });
     } catch (e) {
-      container.innerHTML = '';
-      container.append(emptyState('bell', 'Could not load announcements',
+      body.innerHTML = '';
+      publishSlot.innerHTML = '';
+      body.append(emptyState('bell', 'Could not load announcements',
         e.message || 'Please try again.'));
       return;
     }
 
-    container.innerHTML = '';
-    container.append(
-      el('div', { class: 'row-between mb-12' },
-        el('h2', { class: 'fs-18', text: 'Announcements' }),
-        res.can_publish
-          ? el('button', {
-              class: 'btn btn-ghost btn-sm',
-              type: 'button',
-              onclick: () => openComposer(load),
-            }, icon('plus'), 'New')
-          : null));
+    body.innerHTML = '';
+    publishSlot.innerHTML = '';
+    if (res.can_publish) {
+      publishSlot.append(el('button', {
+        class: 'btn btn-ghost btn-sm',
+        type: 'button',
+        onclick: () => openComposer(load),
+      }, icon('plus'), 'New'));
+    }
 
     const items = res.items || [];
     if (!items.length) {
-      container.append(emptyState('bell', 'No announcements yet',
+      body.append(emptyState('bell', 'No announcements yet',
         'Official app updates, new characters and events will appear here.'));
       return;
     }
 
     const list = el('div', { class: 'upd-list' });
     for (const item of items) list.append(announcementCard(item));
-    container.append(list);
+    body.append(list);
 
     /* The first item is the newest one the user can actually see right now.
        A post published a moment later stays unread. */

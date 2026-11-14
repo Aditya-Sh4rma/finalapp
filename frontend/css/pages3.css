@@ -1190,7 +1190,7 @@ button.pf-social-stat:active { background: var(--hover-soft); }
 body.rooms-open { overflow: hidden; }
 .rooms-layer {
   position: fixed;
-  top: 12px; right: 0;
+  top: calc(12px + env(safe-area-inset-top, 0px)); right: 0;
   bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 20px);
   left: 0;
   z-index: 90;
@@ -1332,10 +1332,12 @@ body.rooms-open { overflow: hidden; }
 .cm-badge[hidden] { display: none; }
 .cm-updates .cm-badge { margin-left: auto; }
 .cm-meta .cm-badge { margin-left: 0; }
-.cm-chat.is-active {
+.cm-card.is-active {
   background: var(--accent-soft);
 }
-.cm-chat.is-active .cm-channel { color: var(--accent); }
+.cm-card.is-active .cm-card-title,
+.cm-card.is-active .cm-channel { color: var(--accent); }
+.cm-card.is-active .cm-meta-online { color: var(--text-muted); }
 
 /* ===== Announcements ===== */
 .upd-loading { display: flex; flex-direction: column; }
