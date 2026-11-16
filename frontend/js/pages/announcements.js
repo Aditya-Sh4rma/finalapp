@@ -1,7 +1,8 @@
-import { api } from '../api.js?v=20261114a';
-import { el, icon, emptyState, timeAgo, toast, openSheet } from '../ui.js?v=20261114a';
-import { haptic } from '../tg.js?v=20261114a';
-import { mountCommunityDrawer } from '../community.js?v=20261114a';
+import { api } from '../api.js?v=20261116a';
+import { el, icon, timeAgo, toast, openSheet } from '../ui.js?v=20261116a';
+import { haptic } from '../tg.js?v=20261116a';
+import { onCleanup } from '../router.js?v=20261116a';
+import { mountCommunityDrawer } from '../community.js?v=20261116a';
 
 const KIND_LABEL = {
   update: 'App update',
@@ -11,36 +12,234 @@ const KIND_LABEL = {
   notice: 'Important',
 };
 
+const THEMES = [
+  { id: 'sakura', name: 'Sakura', hint: 'Rose dusk' },
+  { id: 'pearl', name: 'Pearl', hint: 'Warm light' },
+  { id: 'midnight', name: 'Midnight', hint: 'Violet night' },
+  { id: 'mint', name: 'Mint', hint: 'Fresh light' },
+  { id: 'ember', name: 'Ember', hint: 'Golden dark' },
+];
+const THEME_KEY = 'wr_upd_channel_theme';
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+function storedTheme() {
+  try {
+    const value = localStorage.getItem(THEME_KEY);
+    return THEMES.some((t) => t.id === value) ? value : 'sakura';
+  } catch (_) {
+    return 'sakura';
+  }
+}
+
+function saveTheme(id) {
+  try { localStorage.setItem(THEME_KEY, id); } catch (_) {}
+}
+
+function formatImageSize(w, h) {
+  return w && h ? `${w} × ${h} pixels` : 'Image ready';
+}
+
 export async function render(container) {
+  let themeId = storedTheme();
+  container.classList.add('upd-page');
+  container.dataset.ch = themeId;
+
+  const page = container.closest('.page') || container.parentElement;
+  if (page) page.classList.add('upd-shell');
+  onCleanup(() => {
+    if (page) page.classList.remove('upd-shell');
+  });
+
   const menuBtn = el('button', {
     class: 'gc-menu-btn',
     type: 'button',
     'aria-label': 'Open community menu',
+    'aria-expanded': 'false',
+    'aria-controls': 'rooms-drawer',
   }, icon('menu'));
   mountCommunityDrawer({ menuBtn });
 
-  const publishSlot = el('div', { class: 'upd-publish-slot' });
-  const body = el('div', { class: 'upd-stage' });
-  container.append(
-    el('div', { class: 'row-between mb-12 gc-head' },
-      el('div', { class: 'gc-head-left' }, menuBtn,
-        el('h2', { class: 'gc-title', text: 'Announcements' })),
-      publishSlot),
-    body);
-  body.append(el('div', { class: 'upd-loading' },
-    el('div', { class: 'skeleton', style: 'height:96px;border-radius:16px' }),
-    el('div', { class: 'skeleton mt-10', style: 'height:96px;border-radius:16px' })));
+  const publishSlot = el('div', { class: 'upd-action-slot' });
+  const themeBtn = el('button', {
+    class: 'upd-icon-btn',
+    type: 'button',
+    'aria-label': 'Change channel theme',
+  }, icon('palette'));
+  themeBtn.onclick = () => openThemePicker();
 
-  function announcementCard(item) {
-    return el('article', { class: 'upd-card' },
-      el('div', { class: 'upd-meta' },
+  const head = el('header', { class: 'upd-head' },
+    el('div', { class: 'upd-head-left' }, menuBtn,
+      el('div', { class: 'upd-head-copy' },
+        el('span', { class: 'upd-kicker', text: 'OFFICIAL CHANNEL' }),
+        el('h2', { class: 'upd-head-title', text: 'Announcements' }))),
+    el('div', { class: 'upd-head-actions' }, themeBtn, publishSlot));
+
+  const stage = el('div', { class: 'upd-stage' });
+  container.append(head, stage);
+
+  function applyTheme() {
+    container.dataset.ch = themeId;
+    const theme = THEMES.find((t) => t.id === themeId);
+    themeBtn.setAttribute('aria-label',
+      `Channel theme: ${theme ? theme.name : 'Sakura'}`);
+  }
+  applyTheme();
+
+  function channelIntro(count) {
+    return el('section', { class: 'upd-channel' },
+      el('div', { class: 'upd-ch-avatar' }, icon('star')),
+      el('div', { class: 'upd-ch-info' },
+        el('div', { class: 'upd-ch-name' },
+          el('span', { text: 'Waifu Realm' }),
+          icon('badge-check', 'upd-verified')),
+        el('p', {
+          class: 'upd-ch-desc',
+          text: 'Official updates, character drops, features and events — all in one place.',
+        }),
+        el('span', {
+          class: 'upd-ch-meta',
+          text: `${count} ${count === 1 ? 'post' : 'posts'} · Read-only channel`,
+        })));
+  }
+
+  function openImage(item) {
+    if (!item.image_url) return;
+    haptic('light');
+    const content = el('div', { class: 'upd-lightbox' },
+      el('img', {
+        src: item.image_url,
+        alt: item.title || 'Announcement image',
+        decoding: 'async',
+      }),
+      el('div', { class: 'upd-lightbox-copy' },
+        el('span', { class: 'upd-lightbox-kicker', text: 'WAIFU REALM · OFFICIAL' }),
+        el('h3', { class: 'upd-lightbox-title', text: item.title }),
+        item.caption
+          ? el('p', { class: 'upd-lightbox-caption', text: item.caption })
+          : null));
+    openSheet(content, { sheetClass: 'upd-lightbox-sheet' });
+  }
+
+  function announcementCard(item, index) {
+    let media = null;
+    if (item.image_url) {
+      const img = el('img', {
+        src: item.image_url,
+        alt: item.title || 'Announcement image',
+        loading: 'lazy',
+        decoding: 'async',
+        role: 'button',
+        tabindex: '0',
+        'aria-label': 'Open image',
+      });
+      const open = () => openImage(item);
+      img.addEventListener('click', open);
+      img.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          open();
+        }
+      });
+      media = el('figure', { class: 'upd-media' }, img,
+        item.caption
+          ? el('figcaption', { class: 'upd-caption', text: item.caption })
+          : null);
+    }
+
+    return el('article', {
+      class: 'upd-card' + (media ? ' has-media' : ''),
+    },
+      el('div', { class: 'upd-post-head' },
+        el('div', { class: 'upd-post-avatar' }, icon('star')),
+        el('div', { class: 'upd-post-author' },
+          el('div', { class: 'upd-author-row' },
+            el('span', { class: 'upd-author-name', text: 'Waifu Realm' }),
+            icon('badge-check', 'upd-verified')),
+          el('span', { class: 'upd-author-sub', text: 'Official channel' })),
+        el('time', {
+          class: 'upd-time',
+          datetime: item.created_at || '',
+          text: timeAgo(item.created_at),
+        })),
+      el('div', { class: 'upd-tags' },
         el('span', {
           class: 'upd-kind',
           text: KIND_LABEL[item.kind] || 'Update',
         }),
-        el('span', { class: 'upd-time', text: timeAgo(item.created_at) })),
+        index === 0
+          ? el('span', { class: 'upd-pin' }, icon('pin'), 'Latest')
+          : null),
       el('h3', { class: 'upd-title', text: item.title }),
-      el('p', { class: 'upd-body', text: item.body }));
+      item.body ? el('p', { class: 'upd-body', text: item.body }) : null,
+      media);
+  }
+
+  function emptyChannel() {
+    return el('div', { class: 'upd-empty' },
+      el('div', { class: 'upd-empty-icon' }, icon('bell')),
+      el('h3', { text: 'No posts yet' }),
+      el('p', {
+        text: 'Official app updates, new characters and events will appear here.',
+      }));
+  }
+
+  function errorChannel(message) {
+    const retry = el('button', {
+      class: 'upd-retry',
+      type: 'button',
+      onclick: () => load(),
+    }, icon('refresh-cw'), 'Try again');
+    return el('div', { class: 'upd-empty' },
+      el('div', { class: 'upd-empty-icon' }, icon('info')),
+      el('h3', { text: 'Could not load announcements' }),
+      el('p', { text: message || 'Please try again.' }),
+      retry);
+  }
+
+  function openThemePicker() {
+    const closeBtn = el('button', {
+      class: 'rooms-close',
+      type: 'button',
+      'aria-label': 'Close',
+    }, icon('x'));
+    const grid = el('div', { class: 'upd-theme-grid' });
+
+    THEMES.forEach((theme) => {
+      const active = theme.id === themeId;
+      const option = el('button', {
+        class: 'upd-theme-opt' + (active ? ' active' : ''),
+        type: 'button',
+        'aria-pressed': active ? 'true' : 'false',
+      },
+        el('span', { class: 'upd-swatch', 'data-ch': theme.id }),
+        el('span', { class: 'upd-theme-copy' },
+          el('span', { class: 'upd-theme-name', text: theme.name }),
+          el('span', { class: 'upd-theme-hint', text: theme.hint })),
+        el('span', { class: 'upd-theme-check' }, icon('check')));
+      option.onclick = () => {
+        themeId = theme.id;
+        applyTheme();
+        saveTheme(theme.id);
+        haptic('light');
+        overlay.close();
+      };
+      grid.append(option);
+    });
+
+    const content = el('div', { class: 'upd-theme-panel' },
+      el('div', { class: 'rm-modal-head' },
+        el('div', {},
+          el('h2', { class: 'rm-modal-title', text: 'Channel theme' }),
+          el('p', {
+            class: 'upd-theme-sub',
+            text: 'Pick the wallpaper behind channel posts. It is saved on this device.',
+          })),
+        closeBtn),
+      grid);
+
+    const overlay = openSheet(content, { sheetClass: 'upd-theme-sheet' });
+    if (!overlay) return;
+    closeBtn.onclick = () => overlay.close();
   }
 
   function openComposer(reload) {
@@ -54,7 +253,7 @@ export async function render(container) {
     });
     const bodyInput = el('textarea', {
       class: 'rm-field-input upd-textarea',
-      rows: '6',
+      rows: '5',
       maxlength: '4000',
       placeholder: 'Write the official announcement…',
       'aria-label': 'Announcement message',
@@ -69,6 +268,43 @@ export async function render(container) {
       el('option', { value: 'event' }, 'Event'),
       el('option', { value: 'notice' }, 'Important notice'));
 
+    const captionInput = el('textarea', {
+      class: 'rm-field-input upd-textarea upd-caption-input',
+      rows: '3',
+      maxlength: '800',
+      placeholder: 'Caption shown under the image…',
+      'aria-label': 'Image caption',
+    });
+
+    const imageInput = el('input', {
+      type: 'file',
+      accept: 'image/jpeg,image/png,image/webp',
+      hidden: true,
+      'aria-label': 'Choose announcement image',
+    });
+    const previewImg = el('img', { alt: 'Announcement image preview' });
+    const uploadNote = el('span', { class: 'upd-upload-note' });
+    const removeMediaBtn = el('button', {
+      class: 'upd-remove-media',
+      type: 'button',
+      'aria-label': 'Remove image',
+    }, icon('trash'));
+    const mediaBox = el('div', { class: 'upd-compose-media', hidden: true },
+      previewImg,
+      el('div', { class: 'upd-compose-media-bar' }, uploadNote, removeMediaBtn));
+    const captionFields = el('div', { class: 'upd-media-fields', hidden: true },
+      el('label', { class: 'rm-field-label', text: 'Image caption' }),
+      el('div', { class: 'rm-field' }, captionInput));
+    const attachBtn = el('button', {
+      class: 'upd-attach',
+      type: 'button',
+    }, icon('image'), 'Add image');
+
+    let imageKey = '';
+    let objectUrl = null;
+    let uploading = false;
+    let busy = false;
+
     const errorEl = el('div', { class: 'rm-modal-error', role: 'alert', hidden: true });
     const submitLabel = el('span', { text: 'Publish' });
     const submitBtn = el('button', {
@@ -81,9 +317,82 @@ export async function render(container) {
       'aria-label': 'Close',
     }, icon('x'));
 
+    function showError(message) {
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    }
+
+    function syncSubmit() {
+      submitBtn.disabled = busy || uploading;
+    }
+
+    function clearMedia() {
+      imageKey = '';
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+      previewImg.removeAttribute('src');
+      mediaBox.hidden = true;
+      captionFields.hidden = true;
+      captionInput.value = '';
+      uploadNote.textContent = '';
+      imageInput.value = '';
+      errorEl.hidden = true;
+    }
+
+    attachBtn.onclick = () => imageInput.click();
+    removeMediaBtn.onclick = clearMedia;
+
+    imageInput.addEventListener('change', async () => {
+      const file = imageInput.files && imageInput.files[0];
+      imageInput.value = '';
+      if (!file) return;
+      if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+        showError('Upload a JPEG, PNG, or WebP image.');
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        showError('Image must be 8 MB or smaller.');
+        return;
+      }
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(file);
+      previewImg.src = objectUrl;
+      mediaBox.hidden = false;
+      captionFields.hidden = false;
+      uploading = true;
+      attachBtn.disabled = true;
+      uploadNote.textContent = 'Uploading image…';
+      errorEl.hidden = true;
+      syncSubmit();
+      try {
+        const res = await api.upload('/announcements/image', file, { timeout: 30000 });
+        if (!res || !res.key) throw new Error('Could not upload image');
+        imageKey = res.key;
+        if (res.url) previewImg.src = res.url;
+        uploadNote.textContent = formatImageSize(res.width, res.height);
+        haptic('light');
+      } catch (e) {
+        clearMedia();
+        uploadNote.textContent = '';
+        showError(e.message || 'Could not upload image');
+        haptic('error');
+      } finally {
+        uploading = false;
+        attachBtn.disabled = false;
+        syncSubmit();
+      }
+    });
+
     const content = el('div', { class: 'rm-modal' },
       el('div', { class: 'rm-modal-head' },
-        el('h2', { class: 'rm-modal-title', text: 'New announcement' }),
+        el('div', {},
+          el('h2', { class: 'rm-modal-title', text: 'New announcement' }),
+          el('p', {
+            class: 'upd-theme-sub',
+            text: 'Post text, a channel image with a caption, or both.',
+          })),
         closeBtn),
       el('label', { class: 'rm-field-label', text: 'Title' }),
       el('div', { class: 'rm-field' }, titleInput),
@@ -91,6 +400,9 @@ export async function render(container) {
       el('div', { class: 'rm-field' }, bodyInput),
       el('label', { class: 'rm-field-label', text: 'Type' }),
       el('div', { class: 'rm-field' }, kindSelect),
+      el('div', { class: 'upd-attach-row' }, attachBtn, imageInput),
+      mediaBox,
+      captionFields,
       errorEl,
       submitBtn);
 
@@ -99,75 +411,85 @@ export async function render(container) {
     closeBtn.onclick = () => ov.close();
     setTimeout(() => titleInput.focus(), 260);
 
-    let busy = false;
     submitBtn.addEventListener('click', async () => {
-      if (busy) return;
+      if (busy || uploading) return;
       const title = titleInput.value.trim();
       const body = bodyInput.value.trim();
-      if (!title || !body) {
-        errorEl.textContent = 'Title and message are required.';
-        errorEl.hidden = false;
+      if (!title) {
+        showError('Title is required.');
+        return;
+      }
+      if (!body && !imageKey) {
+        showError('Write a message or add an image.');
         return;
       }
       busy = true;
       errorEl.hidden = true;
-      submitBtn.disabled = true;
       submitLabel.textContent = 'Publishing…';
+      syncSubmit();
       haptic('medium');
       try {
         await api.post('/announcements', {
           title,
           body,
           kind: kindSelect.value,
-        }, { timeout: 15000 });
+          image_key: imageKey,
+          caption: imageKey ? captionInput.value.trim() : '',
+        }, { timeout: 20000 });
         haptic('success');
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
         ov.close();
         toast('Announcement published');
         if (reload) reload();
       } catch (e) {
-        errorEl.textContent = e.message || 'Could not publish announcement';
-        errorEl.hidden = false;
+        showError(e.message || 'Could not publish announcement');
         haptic('error');
       } finally {
         busy = false;
-        submitBtn.disabled = false;
         submitLabel.textContent = 'Publish';
+        syncSubmit();
       }
     });
+
+    syncSubmit();
   }
 
   async function load() {
+    stage.innerHTML = '';
+    stage.append(
+      el('div', { class: 'upd-channel upd-skel' }),
+      el('div', { class: 'upd-skel upd-skel-post' }),
+      el('div', { class: 'upd-skel upd-skel-post' }));
     let res;
     try {
       res = await api.get('/announcements', { limit: 30 });
     } catch (e) {
-      body.innerHTML = '';
-      publishSlot.innerHTML = '';
-      body.append(emptyState('bell', 'Could not load announcements',
-        e.message || 'Please try again.'));
+      stage.innerHTML = '';
+      stage.append(errorChannel(e.message));
       return;
     }
 
-    body.innerHTML = '';
     publishSlot.innerHTML = '';
     if (res.can_publish) {
       publishSlot.append(el('button', {
-        class: 'btn btn-ghost btn-sm',
+        class: 'upd-icon-btn',
         type: 'button',
+        'aria-label': 'New announcement',
         onclick: () => openComposer(load),
-      }, icon('plus'), 'New'));
+      }, icon('plus')));
     }
 
     const items = res.items || [];
+    stage.innerHTML = '';
+    stage.append(channelIntro(items.length));
     if (!items.length) {
-      body.append(emptyState('bell', 'No announcements yet',
-        'Official app updates, new characters and events will appear here.'));
+      stage.append(emptyChannel());
       return;
     }
 
     const list = el('div', { class: 'upd-list' });
-    for (const item of items) list.append(announcementCard(item));
-    body.append(list);
+    items.forEach((item, index) => list.append(announcementCard(item, index)));
+    stage.append(list);
 
     /* The first item is the newest one the user can actually see right now.
        A post published a moment later stays unread. */

@@ -23,9 +23,10 @@ MAX_SIDE = 6000
 
 AVATAR_SIZE = (640, 640)
 BANNER_SIZE = (1600, 800)
+ANNOUNCEMENT_MAX = (1600, 1600)
 
 _ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
-_ALLOWED_KINDS = {"avatar", "banner"}
+_ALLOWED_KINDS = {"avatar", "banner", "announcement"}
 
 # Reuse presigned URLs for their lifetime. Regenerating on every profile read
 # changes the query string, which makes browsers treat the same image as a new
@@ -72,6 +73,8 @@ def _client():
 def _object_key(user_id: int, kind: str) -> str:
     if kind not in _ALLOWED_KINDS:
         raise ValueError("invalid media kind")
+    if kind == "announcement":
+        return f"announcements/{int(user_id)}/{uuid.uuid4().hex}.webp"
     return f"profiles/{int(user_id)}/{kind}/{uuid.uuid4().hex}.webp"
 
 
@@ -108,14 +111,19 @@ def _process_image(data: bytes, kind: str) -> tuple[bytes, int, int]:
             img.seek(0)
         img = ImageOps.exif_transpose(img)
 
-        target = AVATAR_SIZE if kind == "avatar" else BANNER_SIZE
-        centering = (0.5, 0.4) if kind == "avatar" else (0.5, 0.5)
-        img = ImageOps.fit(
-            img,
-            target,
-            method=Image.Resampling.LANCZOS,
-            centering=centering,
-        )
+        if kind == "announcement":
+            # Keep the full composition for channel media instead of cropping
+            # it to a fixed ratio.
+            img.thumbnail(ANNOUNCEMENT_MAX, Image.Resampling.LANCZOS)
+        else:
+            target = AVATAR_SIZE if kind == "avatar" else BANNER_SIZE
+            centering = (0.5, 0.4) if kind == "avatar" else (0.5, 0.5)
+            img = ImageOps.fit(
+                img,
+                target,
+                method=Image.Resampling.LANCZOS,
+                centering=centering,
+            )
 
         if img.mode in ("RGBA", "LA") or (
                 img.mode == "P" and "transparency" in img.info):
@@ -127,7 +135,7 @@ def _process_image(data: bytes, kind: str) -> tuple[bytes, int, int]:
             img = img.convert("RGB")
 
         out = io.BytesIO()
-        img.save(out, "WEBP", quality=84 if kind == "avatar" else 82, method=6)
+        img.save(out, "WEBP", quality=84 if kind in ("avatar", "announcement") else 82, method=6)
         return out.getvalue(), img.width, img.height
     except ApiError:
         raise

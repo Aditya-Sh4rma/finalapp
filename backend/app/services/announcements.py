@@ -11,10 +11,12 @@ from bson import ObjectId
 
 from backend.app.config import settings
 from backend.app.db import announcements, miniapp_users
+from backend.app.services import media
 from backend.app.utils import ApiError, clean_username, iso, utcnow
 
 MAX_TITLE = 120
 MAX_BODY = 4000
+MAX_CAPTION = 800
 KINDS = ("update", "character", "feature", "event", "notice")
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -24,6 +26,9 @@ def _clean(value: str, limit: int) -> str:
 
 
 def serialize(doc: dict) -> dict:
+    image_url = doc.get("image_url") or None
+    if doc.get("image_key"):
+        image_url = media.presigned_get_url(doc["image_key"]) or image_url
     return {
         "id": str(doc["_id"]),
         "title": doc.get("title") or "",
@@ -31,6 +36,8 @@ def serialize(doc: dict) -> dict:
         "kind": doc.get("kind") or "update",
         "author_id": doc.get("author_id"),
         "author_name": doc.get("author_name") or "Team",
+        "image_url": image_url,
+        "caption": doc.get("caption") or "",
         "created_at": iso(doc.get("created_at")),
     }
 
@@ -48,17 +55,45 @@ async def is_admin(user_id: int) -> bool:
     return bool((doc or {}).get("is_admin"))
 
 
-async def create(me, title: str, body: str, kind: str = "update") -> dict:
+async def upload_media(user_id: int, data: bytes) -> dict:
+    if not await is_admin(user_id):
+        raise ApiError(403, "ADMIN_ONLY",
+                       "Only admins can upload announcement media")
+    info = await media.upload_image(user_id, "announcement", data)
+    return {
+        "key": info["key"],
+        "url": media.presigned_get_url(info["key"]),
+        "width": info["width"],
+        "height": info["height"],
+    }
+
+
+async def create(me, title: str, body: str, kind: str = "update",
+                 image_key: str = "", image_url: str = "",
+                 caption: str = "") -> dict:
     if not await is_admin(me.id):
         raise ApiError(403, "ADMIN_ONLY",
                        "Only admins can publish announcements")
 
     title = _clean(title, MAX_TITLE)
     body = _clean(body, MAX_BODY)
+    caption = _clean(caption, MAX_CAPTION)
+    image_key = (image_key or "").strip()[:300]
+    image_url = (image_url or "").strip()[:500]
+
+    if image_key and not image_key.startswith("announcements/"):
+        raise ApiError(400, "BAD_IMAGE", "Invalid announcement image")
+    if image_url and not image_url.startswith(("https://", "http://")):
+        raise ApiError(400, "BAD_IMAGE", "Image link must start with http(s)://")
+    if image_key:
+        image_url = ""
+    elif not image_url:
+        caption = ""
+
     if not title:
         raise ApiError(400, "EMPTY_TITLE", "Title cannot be empty")
-    if not body:
-        raise ApiError(400, "EMPTY_BODY", "Message cannot be empty")
+    if not body and not image_key and not image_url:
+        raise ApiError(400, "EMPTY_BODY", "Write a message or add an image")
 
     kind = (kind or "update").strip().lower()
     if kind not in KINDS:
@@ -72,6 +107,13 @@ async def create(me, title: str, body: str, kind: str = "update") -> dict:
         "author_name": clean_username(me.first_name, me.id) or "Team",
         "created_at": utcnow(),
     }
+    if image_key:
+        doc["image_key"] = image_key
+    elif image_url:
+        doc["image_url"] = image_url
+    if caption:
+        doc["caption"] = caption
+
     res = await announcements.insert_one(doc)
     doc["_id"] = res.inserted_id
     return serialize(doc)

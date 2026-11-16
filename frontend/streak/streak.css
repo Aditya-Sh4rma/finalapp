@@ -170,10 +170,12 @@ body.sk-lock { overflow: hidden; }
   justify-content: center;
   padding-top: 8dvh;
   background-color: transparent;
-  transition: background-color .22s ease;
+  transition: background-color .2s ease;
+  overscroll-behavior: contain;
   -webkit-tap-highlight-color: transparent;
 }
 .sk-overlay.show { background-color: var(--overlay); }
+.sk-overlay.closing { background-color: transparent; }
 
 .sk-sheet {
   position: relative;
@@ -188,16 +190,24 @@ body.sk-lock { overflow: hidden; }
   border-bottom: 0;
   border-radius: 26px 26px 0 0;
   background: var(--bg);
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, .18);
+  box-shadow: 0 -10px 30px -24px rgba(0, 0, 0, .5);
   overflow: hidden;
-  transform: translate3d(0, 34px, 0);
+  transform: translate3d(0, 40px, 0);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   will-change: transform;
-  transition: transform .3s cubic-bezier(.22, 1, .36, 1);
+  transition: transform .26s cubic-bezier(.32, .72, 0, 1);
 }
 .sk-overlay.show .sk-sheet {
   transform: translate3d(0, 0, 0);
+}
+.sk-overlay.closing .sk-sheet {
+  transform: translate3d(0, 100%, 0);
+  transition: transform .22s cubic-bezier(.4, 0, .7, .2);
+}
+.sk-sheet.dragging {
+  transition: none;
+  will-change: transform;
 }
 .sk-sheet::before {
   content: "";

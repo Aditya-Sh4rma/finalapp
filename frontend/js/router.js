@@ -1,4 +1,4 @@
-import { el, icon } from './ui.js?v=20261114a';
+import { el, icon } from './ui.js?v=20261116a';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -61,7 +61,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261114a').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261116a').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
@@ -122,7 +122,8 @@ function setActiveTab(path) {
     t.removeAttribute('aria-current');
   });
   let key = '/';
-  if (path.startsWith('/lounge') || path.startsWith('/chat') || path.startsWith('/music')) key = '/lounge';
+  if (path.startsWith('/lounge') || path.startsWith('/chat')
+      || path.startsWith('/music') || path.startsWith('/updates')) key = '/lounge';
   else if (path.startsWith('/spin') || path.startsWith('/brickstacker') || path.startsWith('/mines')) key = '/spin';
   else if (path.startsWith('/market') || path.startsWith('/harem') || path.startsWith('/char') || path.startsWith('/auction') || path.startsWith('/trades')) key = '/market';
   else if (path.startsWith('/profile') || path.startsWith('/settings') || path.startsWith('/transactions') || path.startsWith('/user/')) key = '/profile';

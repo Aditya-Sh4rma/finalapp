@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from pydantic import BaseModel
 
 from backend.app.auth import TgUser, get_current_user
 from backend.app.services import announcements as service
+from backend.app.services import media
+from backend.app.utils import ApiError
 
 router = APIRouter(prefix="/announcements", tags=["announcements"])
 
@@ -11,6 +13,9 @@ class AnnouncementBody(BaseModel):
     title: str = ""
     body: str = ""
     kind: str = "update"
+    image_key: str = ""
+    image_url: str = ""
+    caption: str = ""
 
 
 class MarkReadBody(BaseModel):
@@ -39,7 +44,25 @@ async def mark_read(body: MarkReadBody | None = None,
     return {"ok": True, "unread": unread}
 
 
+@router.post("/image")
+async def upload_image(
+    file: UploadFile = File(...),
+    tg: TgUser = Depends(get_current_user),
+):
+    data = await file.read(media.MAX_UPLOAD_BYTES + 1)
+    if len(data) > media.MAX_UPLOAD_BYTES:
+        raise ApiError(413, "IMAGE_TOO_LARGE",
+                       "Image must be 8 MB or smaller")
+    if not data:
+        raise ApiError(400, "INVALID_IMAGE", "Choose an image to upload")
+    return await service.upload_media(tg.id, data)
+
+
 @router.post("")
 async def publish(body: AnnouncementBody,
                   tg: TgUser = Depends(get_current_user)):
-    return await service.create(tg, body.title, body.body, body.kind)
+    return await service.create(
+        tg, body.title, body.body, body.kind,
+        image_key=body.image_key, image_url=body.image_url,
+        caption=body.caption,
+    )

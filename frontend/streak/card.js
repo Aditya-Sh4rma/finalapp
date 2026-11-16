@@ -1,8 +1,8 @@
-import { api } from '../js/api.js?v=20261114a';
-import { store } from '../js/store.js?v=20261114a';
-import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js?v=20261114a';
-import { onCleanup, navigate } from '../js/router.js?v=20261114a';
-import { haptic } from '../js/tg.js?v=20261114a';
+import { api } from '../js/api.js?v=20261116a';
+import { store } from '../js/store.js?v=20261116a';
+import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js?v=20261116a';
+import { onCleanup, navigate } from '../js/router.js?v=20261116a';
+import { haptic } from '../js/tg.js?v=20261116a';
 
 let activeOverlay = null;
 
@@ -119,14 +119,12 @@ export function renderStreakCard({
     if (!st) return;
     autoOpenDone = true;
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (!card.isConnected || activeOverlay) return;
-        if (onAutoOpen) {
-          try { onAutoOpen(); } catch (_) {}
-        }
-        haptic('light');
-        openCalendar(st, refresh, onClaim);
-      });
+      if (!card.isConnected || activeOverlay) return;
+      if (onAutoOpen) {
+        try { onAutoOpen(); } catch (_) {}
+      }
+      haptic('light');
+      openCalendar(st, refresh, onClaim);
     });
   }
 
@@ -408,13 +406,82 @@ function openCalendar(st, refresh, onClaim) {
   overlay.addEventListener('click', (e) => {
     /* Ignore the tail of the opening double-tap: a second tap can land on
        the fresh backdrop and dismiss the sheet before it is even readable. */
-    if (e.target === overlay && performance.now() - openedAt > 350) {
+    if (e.target === overlay && performance.now() - openedAt > 320) {
       closeOverlay(overlay, refresh);
     }
   });
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => overlay.classList.add('show'));
-  });
+  attachSheetDrag(overlay, sheet, refresh);
+  /* Force one style flush so the transition starts in this frame instead
+     of waiting for two extra animation frames. */
+  void overlay.offsetWidth;
+  overlay.classList.add('show');
+}
+
+/* Swipe down to dismiss. The drag starts anywhere on the sheet while its
+   content is at the top; the header and grid can always pull it down. */
+function attachSheetDrag(overlay, sheet, refresh) {
+  let drag = null;
+  const body = sheet.querySelector('.sk-sheet-body');
+
+  const ignored = (target) => target && target.closest
+    && target.closest('button, a, input, textarea, select, label');
+
+  sheet.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || overlay.classList.contains('closing')) return;
+    if (ignored(e.target)) return;
+    if (body && body.contains(e.target) && body.scrollTop > 0) return;
+    const t = e.touches[0];
+    drag = {
+      x: t.clientX, y: t.clientY,
+      lastY: t.clientY, lastT: performance.now(),
+      active: false, dy: 0, vy: 0,
+    };
+  }, { passive: true });
+
+  sheet.addEventListener('touchmove', (e) => {
+    if (!drag || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dy = t.clientY - drag.y;
+    const dx = t.clientX - drag.x;
+    if (!drag.active) {
+      if (Math.abs(dy) < 7) return;
+      if (dy < 0 || Math.abs(dx) > Math.abs(dy)) { drag = null; return; }
+      drag.active = true;
+      sheet.classList.add('dragging');
+    }
+    const now = performance.now();
+    drag.vy = (t.clientY - drag.lastY) / Math.max(1, now - drag.lastT);
+    drag.lastY = t.clientY;
+    drag.lastT = now;
+    drag.dy = dy;
+    const eased = dy <= 140 ? dy : 140 + (dy - 140) * .55;
+    sheet.style.transform = `translate3d(0, ${eased}px, 0)`;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  const finish = (e) => {
+    if (!drag) return;
+    const { active, dy, vy } = drag;
+    drag = null;
+    if (!active) return;
+    sheet.classList.remove('dragging');
+    const cancelled = e.type === 'touchcancel';
+    if (!cancelled && (dy > 96 || (vy > .55 && dy > 24))) {
+      sheet.style.transition = 'transform .22s cubic-bezier(.4, 0, .7, .2)';
+      sheet.style.transform = 'translate3d(0, 100%, 0)';
+      closeOverlay(overlay, refresh);
+      return;
+    }
+    sheet.style.transition = 'transform .26s cubic-bezier(.22, 1, .36, 1)';
+    sheet.style.transform = 'translate3d(0, 0, 0)';
+    setTimeout(() => {
+      if (!overlay.isConnected) return;
+      sheet.style.transition = '';
+      sheet.style.transform = '';
+    }, 270);
+  };
+  sheet.addEventListener('touchend', finish);
+  sheet.addEventListener('touchcancel', finish);
 }
 
 function dayCell(d, info, done, today) {
@@ -551,6 +618,7 @@ function closeOverlay(overlay, refresh) {
   if (activeOverlay === overlay) activeOverlay = null;
   document.body.classList.remove('sk-lock');
   overlay.classList.remove('show');
-  setTimeout(() => overlay.remove(), 280);
+  overlay.classList.add('closing');
+  setTimeout(() => overlay.remove(), 260);
   if (refresh) refresh();
 }
