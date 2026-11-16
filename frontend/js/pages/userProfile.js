@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261116a';
-import { navigate } from '../router.js?v=20261116a';
-import { haptic } from '../tg.js?v=20261116a';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261116a';
-import { el, icon, fmt, emptyState, toast, charCard, skeletonGrid, buildCharArt, rarityBadge, openSheet, copyText } from '../ui.js?v=20261116a';
-import { idText } from '../usernames.js?v=20261116a';
+import { api } from '../api.js?v=20261116c';
+import { navigate } from '../router.js?v=20261116c';
+import { haptic } from '../tg.js?v=20261116c';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261116c';
+import { el, icon, fmt, emptyState, toast, charCard, skeletonGrid, buildCharArt, rarityBadge, openSheet, copyText } from '../ui.js?v=20261116c';
+import { idText } from '../usernames.js?v=20261116c';
 
 function initials(name) {
   return (name || '?').trim().charAt(0).toUpperCase() || '?';

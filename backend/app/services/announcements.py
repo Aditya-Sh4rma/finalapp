@@ -68,6 +68,19 @@ async def upload_media(user_id: int, data: bytes) -> dict:
     }
 
 
+async def delete_media(user_id: int, key: str) -> dict:
+    """Delete an announcement image the admin attached but did not publish."""
+    if not await is_admin(user_id):
+        raise ApiError(403, "ADMIN_ONLY",
+                       "Only admins can delete announcement media")
+    key = (key or "").strip()
+    prefix = f"announcements/{int(user_id)}/"
+    if not key.startswith(prefix) or len(key) > 300:
+        raise ApiError(400, "BAD_IMAGE", "Invalid announcement image")
+    ok = await media.delete_image(key)
+    return {"ok": ok}
+
+
 async def create(me, title: str, body: str, kind: str = "update",
                  image_key: str = "", image_url: str = "",
                  caption: str = "") -> dict:

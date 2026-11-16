@@ -58,6 +58,14 @@ async def upload_image(
     return await service.upload_media(tg.id, data)
 
 
+@router.delete("/image")
+async def delete_image(
+    key: str = Query(..., min_length=1, max_length=300),
+    tg: TgUser = Depends(get_current_user),
+):
+    return await service.delete_media(tg.id, key)
+
+
 @router.post("")
 async def publish(body: AnnouncementBody,
                   tg: TgUser = Depends(get_current_user)):

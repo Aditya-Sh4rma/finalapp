@@ -1,8 +1,8 @@
-import { api } from '../api.js?v=20261116a';
-import { el, icon, timeAgo, toast, openSheet } from '../ui.js?v=20261116a';
-import { haptic } from '../tg.js?v=20261116a';
-import { onCleanup } from '../router.js?v=20261116a';
-import { mountCommunityDrawer } from '../community.js?v=20261116a';
+import { api } from '../api.js?v=20261116c';
+import { el, icon, timeAgo, toast, openSheet } from '../ui.js?v=20261116c';
+import { haptic } from '../tg.js?v=20261116c';
+import { onCleanup } from '../router.js?v=20261116c';
+import { mountCommunityDrawer } from '../community.js?v=20261116c';
 
 const KIND_LABEL = {
   update: 'App update',
@@ -301,9 +301,12 @@ export async function render(container) {
     }, icon('image'), 'Add image');
 
     let imageKey = '';
+    let imageUrl = '';
     let objectUrl = null;
     let uploading = false;
     let busy = false;
+    let closed = false;
+    let published = false;
 
     const errorEl = el('div', { class: 'rm-modal-error', role: 'alert', hidden: true });
     const submitLabel = el('span', { text: 'Publish' });
@@ -326,8 +329,14 @@ export async function render(container) {
       submitBtn.disabled = busy || uploading;
     }
 
+    function discardKey(key) {
+      if (!key) return;
+      api.del('/announcements/image', { query: { key } }).catch(() => {});
+    }
+
     function clearMedia() {
       imageKey = '';
+      imageUrl = '';
       if (objectUrl) {
         URL.revokeObjectURL(objectUrl);
         objectUrl = null;
@@ -342,7 +351,12 @@ export async function render(container) {
     }
 
     attachBtn.onclick = () => imageInput.click();
-    removeMediaBtn.onclick = clearMedia;
+    removeMediaBtn.onclick = () => {
+      const key = imageKey;
+      clearMedia();
+      discardKey(key);
+      haptic('light');
+    };
 
     imageInput.addEventListener('change', async () => {
       const file = imageInput.files && imageInput.files[0];
@@ -356,6 +370,8 @@ export async function render(container) {
         showError('Image must be 8 MB or smaller.');
         return;
       }
+      const previousKey = imageKey;
+      const previousUrl = imageUrl;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       objectUrl = URL.createObjectURL(file);
       previewImg.src = objectUrl;
@@ -363,25 +379,53 @@ export async function render(container) {
       captionFields.hidden = false;
       uploading = true;
       attachBtn.disabled = true;
+      removeMediaBtn.disabled = true;
       uploadNote.textContent = 'Uploading image…';
       errorEl.hidden = true;
       syncSubmit();
       try {
         const res = await api.upload('/announcements/image', file, { timeout: 30000 });
         if (!res || !res.key) throw new Error('Could not upload image');
+        if (closed) {
+          discardKey(res.key);
+          return;
+        }
         imageKey = res.key;
-        if (res.url) previewImg.src = res.url;
+        imageUrl = res.url || '';
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
+        if (imageUrl) previewImg.src = imageUrl;
         uploadNote.textContent = formatImageSize(res.width, res.height);
+        if (previousKey && previousKey !== imageKey) discardKey(previousKey);
         haptic('light');
       } catch (e) {
-        clearMedia();
-        uploadNote.textContent = '';
+        if (closed) return;
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
+        if (previousKey) {
+          imageKey = previousKey;
+          imageUrl = previousUrl;
+          if (previousUrl) previewImg.src = previousUrl;
+          else previewImg.removeAttribute('src');
+          mediaBox.hidden = false;
+          captionFields.hidden = false;
+          uploadNote.textContent = 'Current image kept';
+        } else {
+          clearMedia();
+        }
         showError(e.message || 'Could not upload image');
         haptic('error');
       } finally {
-        uploading = false;
-        attachBtn.disabled = false;
-        syncSubmit();
+        if (!closed) {
+          uploading = false;
+          attachBtn.disabled = false;
+          removeMediaBtn.disabled = false;
+          syncSubmit();
+        }
       }
     });
 
@@ -406,7 +450,20 @@ export async function render(container) {
       errorEl,
       submitBtn);
 
-    const ov = openSheet(content, { sheetClass: 'rm-modal-sheet' });
+    const ov = openSheet(content, {
+      sheetClass: 'rm-modal-sheet',
+      onClose: () => {
+        closed = true;
+        if (published) return;
+        const key = imageKey;
+        imageKey = '';
+        discardKey(key);
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
+      },
+    });
     if (!ov) return;
     closeBtn.onclick = () => ov.close();
     setTimeout(() => titleInput.focus(), 260);
@@ -437,6 +494,7 @@ export async function render(container) {
           caption: imageKey ? captionInput.value.trim() : '',
         }, { timeout: 20000 });
         haptic('success');
+        published = true;
         if (objectUrl) URL.revokeObjectURL(objectUrl);
         ov.close();
         toast('Announcement published');

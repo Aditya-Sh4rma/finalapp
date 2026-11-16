@@ -201,7 +201,43 @@ def presigned_get_url(key: str | None) -> str | None:
 
 
 def _delete_sync(key: str) -> None:
-    _client().delete_object(Bucket=settings.B2_BUCKET_NAME, Key=key)
+    """Permanently remove an object and every version behind it.
+
+    The bucket has versioning enabled. A plain delete_object would only add a
+    delete marker and keep the old payload forever, which silently fills B2.
+    """
+    client = _client()
+    targets = []
+    try:
+        pages = client.get_paginator("list_object_versions").paginate(
+            Bucket=settings.B2_BUCKET_NAME, Prefix=key)
+        for page in pages:
+            for item in (page.get("Versions") or []) + (page.get("DeleteMarkers") or []):
+                if item.get("Key") == key and item.get("VersionId"):
+                    targets.append({"Key": key, "VersionId": item["VersionId"]})
+    except Exception as exc:
+        logger.warning("B2 version list failed (%s)", type(exc).__name__)
+        targets = []
+
+    if targets:
+        failed = []
+        for start in range(0, len(targets), 1000):
+            res = client.delete_objects(
+                Bucket=settings.B2_BUCKET_NAME,
+                Delete={"Objects": targets[start:start + 1000], "Quiet": True},
+            )
+            failed.extend(res.get("Errors") or [])
+        if failed:
+            raise RuntimeError(f"{len(failed)} object versions were not deleted")
+        return
+
+    # Unversioned bucket (or an already missing object): avoid creating a new
+    # delete marker by checking existence first.
+    try:
+        client.head_object(Bucket=settings.B2_BUCKET_NAME, Key=key)
+    except Exception:
+        return
+    client.delete_object(Bucket=settings.B2_BUCKET_NAME, Key=key)
 
 
 async def delete_image(key: str | None) -> bool:
@@ -210,9 +246,11 @@ async def delete_image(key: str | None) -> bool:
     if not is_configured():
         logger.warning("B2 delete skipped: storage is not configured")
         return False
-    try:
-        await asyncio.to_thread(_delete_sync, key)
-        return True
-    except Exception as exc:
-        logger.warning("B2 delete failed (%s)", type(exc).__name__)
-        return False
+    for attempt in range(2):
+        try:
+            await asyncio.to_thread(_delete_sync, key)
+            return True
+        except Exception as exc:
+            logger.warning("B2 delete failed (%s, attempt %d)",
+                           type(exc).__name__, attempt + 1)
+    return False
