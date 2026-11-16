@@ -32,22 +32,40 @@ function loadingState(label) {
     el('span', { class: 'jp-loading-label', text: label }));
 }
 
-export async function render(container) {
-  container.classList.add('jp-page');
-  container.append(loadingState('Loading Arcade…'));
-  let info;
+/* Home sends players here with ?streak=1. Consume it once so refreshes and
+   back-navigation don't reopen the sheet unexpectedly. */
+function consumeStreakQuery() {
   try {
-    info = await api.get('/spin/info', undefined, { timeout: 20000 });
-  } catch (e) {
-    container.innerHTML = '';
-    container.append(el('p', { class: 'muted center mt-20', text: e.message }));
-    return;
+    const raw = location.hash || '';
+    const qIdx = raw.indexOf('?');
+    if (qIdx < 0) return false;
+    const qs = new URLSearchParams(raw.slice(qIdx + 1));
+    if (qs.get('streak') !== '1') return false;
+    qs.delete('streak');
+    const query = qs.toString();
+    history.replaceState(
+      null,
+      '',
+      location.pathname + location.search + raw.slice(0, qIdx) + (query ? `?${query}` : ''),
+    );
+    return true;
+  } catch (_) {
+    return false;
   }
-  store.refreshMe();
-  container.innerHTML = '';
+}
+
+export async function render(container, params, query = {}) {
+  const autoStreak = query.streak === '1' || String(query.streak) === '1';
+  if (autoStreak) consumeStreakQuery();
+  container.classList.add('jp-page');
 
   const sparkles = el('div', { class: 'jp-sparkles' },
     ...[0, 1, 2, 3, 4, 5].map((i) => el('i', { class: `jp-spark s${i % 3}`, style: `animation-delay:${i * 1.3}s;left:${8 + i * 15}%` })));
+
+  /* The streak card does not need spin info, so mount it (and honour the
+     Home handoff) before the arcade request finishes. */
+  const gameStack = el('section', { class: 'game-stack', 'aria-label': 'Arcade games' },
+    loadingState('Loading Arcade…'));
 
   container.append(
     el('div', { class: 'spk-head' },
@@ -56,12 +74,19 @@ export async function render(container) {
         el('span', { class: 'spk-name', text: 'Arcade' })),
     ),
     sparkles,
-    renderStreakCard(),
-    el('section', { class: 'game-stack', 'aria-label': 'Arcade games' },
-      jackpotPost(info),
-      renderBsEntry(),
-      renderMnEntry()),
+    renderStreakCard({ autoOpen: autoStreak }),
+    gameStack,
   );
+
+  let info;
+  try {
+    info = await api.get('/spin/info', undefined, { timeout: 20000 });
+  } catch (e) {
+    gameStack.replaceChildren(el('p', { class: 'muted center mt-20', text: e.message }));
+    return;
+  }
+  store.refreshMe();
+  gameStack.replaceChildren(jackpotPost(info), renderBsEntry(), renderMnEntry());
 
   function jackpotPost(info) {
     return el('button', { class: 'jp-post game-card', onclick: () => {

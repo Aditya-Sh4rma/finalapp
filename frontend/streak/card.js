@@ -1,10 +1,29 @@
 import { api } from '../js/api.js?v=20261114a';
 import { store } from '../js/store.js?v=20261114a';
 import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js?v=20261114a';
-import { onCleanup } from '../js/router.js?v=20261114a';
+import { onCleanup, navigate } from '../js/router.js?v=20261114a';
 import { haptic } from '../js/tg.js?v=20261114a';
 
 let activeOverlay = null;
+
+/* Share the last known status across Home and the Arcade. Opening the sheet
+   from a cached snapshot makes the transition feel instant: the card paints
+   first, then the fresh request only updates it in the background. */
+let statusCache = null;
+let statusCachedAt = 0;
+const CACHE_FRESH_MS = 90_000;
+
+function cacheStatus(st) {
+  if (!st) return;
+  statusCache = st;
+  statusCachedAt = Date.now();
+}
+
+function cachedStatus() {
+  return statusCache && Date.now() - statusCachedAt < CACHE_FRESH_MS
+    ? statusCache
+    : null;
+}
 
 function svgIcon(paths, cls = '') {
   const s = el('span', { class: `sk-ic ${cls}`.trim() });
@@ -20,12 +39,23 @@ const P_COIN = '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>
 const P_CALENDAR = '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h2M14 14h2M8 18h2M14 18h2"/>';
 const P_X = '<path d="M18 6 6 18M6 6l12 12"/>';
 
-export function renderStreakCard({ onClaim = null } = {}) {
-  const card = el('button', { class: 'sk-card sk-loading', 'aria-label': 'Daily streak' });
+export function renderStreakCard({
+  onClaim = null,
+  navigateOnClick = false,
+  autoOpen = false,
+  onAutoOpen = null,
+} = {}) {
+  const card = el('button', {
+    class: 'sk-card sk-loading',
+    'aria-label': navigateOnClick
+      ? 'Open the daily streak in the Arcade'
+      : 'Daily streak',
+  });
   let midnightTimer = null;
   let latestSt = null;
   let latestSig = '';
   let opening = false;
+  let autoOpenDone = false;
 
   const statusSig = (st) => [
     st.current_day, st.can_claim, st.broken, st.previous_day,
@@ -34,12 +64,14 @@ export function renderStreakCard({ onClaim = null } = {}) {
 
   const applyStatus = (st) => {
     if (!st) return null;
+    cacheStatus(st);
     latestSt = st;
     const sig = statusSig(st);
     if (sig !== latestSig) {
       latestSig = sig;
       if (card.isConnected) buildCard(card, st);
     }
+    maybeAutoOpen();
     return st;
   };
 
@@ -65,6 +97,7 @@ export function renderStreakCard({ onClaim = null } = {}) {
       const fresh = await api.get('/streak/status');
       if (!card.isConnected) return;
       if (fresh) {
+        cacheStatus(fresh);
         latestSt = fresh;
         buildCard(card, fresh);
         openCalendar(fresh, refresh, onClaim);
@@ -78,7 +111,33 @@ export function renderStreakCard({ onClaim = null } = {}) {
     }
   };
 
-  card.addEventListener('click', openStreak);
+  /* Arriving from Home with ?streak=1: wait until the card is mounted and
+     the shared status is available, then let the route hand off. */
+  function maybeAutoOpen() {
+    if (!autoOpen || autoOpenDone || !card.isConnected) return;
+    const st = latestSt || cachedStatus();
+    if (!st) return;
+    autoOpenDone = true;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!card.isConnected || activeOverlay) return;
+        if (onAutoOpen) {
+          try { onAutoOpen(); } catch (_) {}
+        }
+        haptic('light');
+        openCalendar(st, refresh, onClaim);
+      });
+    });
+  }
+
+  card.addEventListener('click', () => {
+    if (navigateOnClick) {
+      haptic('light');
+      navigate('/spin?streak=1');
+      return;
+    }
+    openStreak();
+  });
 
   const refreshIfVisible = () => {
     if (document.visibilityState === 'visible') refresh();
@@ -109,10 +168,20 @@ export function renderStreakCard({ onClaim = null } = {}) {
     }
   });
 
+  /* Paint the shared snapshot immediately so the card never flashes empty
+     when moving between Home and the Arcade. */
+  const boot = cachedStatus();
+  if (boot) {
+    latestSt = boot;
+    latestSig = statusSig(boot);
+    buildCard(card, boot);
+  }
+
   refresh();
   scheduleMidnightRefresh();
   document.addEventListener('visibilitychange', refreshIfVisible);
   window.addEventListener('focus', refreshIfVisible);
+  requestAnimationFrame(maybeAutoOpen);
   return card;
 }
 

@@ -9,10 +9,8 @@
 
 .balance-card {
   margin-top: 16px;
-  background:
-    radial-gradient(340px 130px at 85% -30%, rgba(255,209,102,.16), transparent 60%),
-    linear-gradient(150deg, var(--surface-2), var(--surface));
-  border: 1px solid rgba(var(--accent-rgb),.22);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: 20px;
   padding: 18px;
   position: relative;
@@ -27,8 +25,6 @@
 }
 .coin-big {
   width: 34px; height: 34px; border-radius: 50%;
-  background: radial-gradient(circle at 32% 28%, #FFE9B0, #F0AE33 72%);
-  box-shadow: inset 0 -3px 5px rgba(120,60,0,.25), 0 4px 14px rgba(255,190,80,.15);
 }
 
 .quick-actions {
@@ -42,9 +38,11 @@
 }
 .qa-item {
   position: relative;
-  display: flex; flex-direction: column; align-items: center; gap: 7px;
-  padding: 13px 4px 12px;
-  font-size: 10.5px; font-weight: 800; color: var(--muted);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px;
+  min-height: 66px;
+  padding: 12px 4px;
+  font-size: 10.5px; font-weight: 700; color: var(--muted);
   transition: background .15s ease;
 }
 .qa-item + .qa-item::before {
@@ -55,13 +53,8 @@
 }
 .qa-item:active { background: var(--hover-soft); }
 .qa-item svg {
-  width: 32px; height: 32px;
-  padding: 7px;
-  border-radius: 11px;
+  width: 22px; height: 22px;
   color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid rgba(var(--accent-rgb), 0.22);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
 }
 
 /* Home hero */
@@ -74,11 +67,9 @@
   justify-content: space-between;
   overflow: hidden;
   border-radius: 24px;
-  border: 1px solid rgba(var(--accent-rgb), .2);
-  background:
-    radial-gradient(80% 60% at 85% 0%, rgba(var(--accent-rgb), .3), transparent 60%),
-    linear-gradient(160deg, var(--surface-2), var(--surface-deep));
-  box-shadow: 0 24px 50px -24px rgba(0,0,0,.8);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  box-shadow: 0 18px 40px -32px rgba(0, 0, 0, .55);
   animation: heroIn .35s ease both;
 }
 @keyframes heroIn {
@@ -136,9 +127,9 @@
   overflow: hidden;
   color: #fff;
   font-size: clamp(26px, 8vw, 34px);
-  line-height: 1.03;
+  line-height: 1.05;
   letter-spacing: -.4px;
-  text-shadow: 0 4px 24px rgba(0,0,0,.55);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, .35);
 }
 .hh-sub {
   margin-top: 6px;
@@ -146,12 +137,12 @@
   color: rgba(255,255,255,.72);
 }
 .hh-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
-.hh-spin { box-shadow: 0 10px 24px rgba(var(--accent-rgb),.35); }
 .hh-view {
-  background: rgba(255,255,255,.1);
-  border: 1px solid rgba(255,255,255,.24);
+  background: rgba(255, 255, 255, .10);
+  border: 1px solid rgba(255, 255, 255, .22);
   color: #fff;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 .hh-view svg { width: 14px; height: 14px; }
 
@@ -166,11 +157,11 @@
   text-align: center; gap: 5px;
   padding: 22px 16px;
   border-radius: 18px;
-  border: 1px dashed var(--stroke-strong);
+  border: 1px solid var(--border);
   background: var(--card);
 }
 .he-ic {
-  width: 44px; height: 44px;
+  width: 42px; height: 42px;
   border-radius: 14px;
   display: grid; place-items: center;
   color: var(--accent);
@@ -307,12 +298,15 @@
 
 .back-btn {
   position: absolute; top: 12px; left: 12px; z-index: 5;
-  width: 36px; height: 36px; border-radius: 12px;
-  background: rgba(11,10,20,.62);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--stroke-strong);
+  width: 36px; height: 36px; border-radius: 50%;
+  background: rgba(10, 9, 16, .44);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, .16);
   display: grid; place-items: center; color: #fff;
+  transition: background .15s ease, transform .15s ease;
 }
+.back-btn:active { transform: scale(.94); background: rgba(10, 9, 16, .60); }
 .back-btn svg { width: 18px; height: 18px; }
 
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }

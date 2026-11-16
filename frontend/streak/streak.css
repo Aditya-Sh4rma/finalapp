@@ -38,14 +38,11 @@ body.sk-lock { overflow: hidden; }
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 20px;
-  background:
-    radial-gradient(120% 150% at 100% 0%, var(--gold-soft), transparent 58%),
-    var(--card);
-  box-shadow: var(--shadow-soft);
+  background: var(--card);
   cursor: pointer;
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
-  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+  transition: transform .16s ease, border-color .16s ease, background .16s ease;
 }
 .sk-card.ready { border-color: var(--gold-border); }
 .sk-card:active { transform: scale(.985); }
@@ -73,14 +70,11 @@ body.sk-lock { overflow: hidden; }
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   color: var(--gold);
-  border: 1px solid var(--gold-border);
-  border-radius: 15px;
-  background: linear-gradient(160deg, var(--gold-soft), var(--surface-2));
 }
-.sk-card-ic .sk-ic svg { width: 24px; height: 24px; }
+.sk-card-ic .sk-ic svg { width: 26px; height: 26px; }
 
 .sk-card-body {
   display: flex;
@@ -130,7 +124,7 @@ body.sk-lock { overflow: hidden; }
   height: 100%;
   min-width: 0;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--gold), #E0A93B);
+  background: var(--gold);
   transition: width .35s ease;
 }
 .sk-card-progress i[style*="width:0"] { opacity: 0; }
@@ -143,8 +137,8 @@ body.sk-lock { overflow: hidden; }
   min-height: 32px;
   padding: 0 13px;
   border-radius: 10px;
-  background: var(--gold);
-  color: #2A1A00;
+  background: var(--gold-fill);
+  color: var(--on-gold);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: .1px;
@@ -176,7 +170,7 @@ body.sk-lock { overflow: hidden; }
   justify-content: center;
   padding-top: 8dvh;
   background-color: transparent;
-  transition: background-color .24s ease;
+  transition: background-color .22s ease;
   -webkit-tap-highlight-color: transparent;
 }
 .sk-overlay.show { background-color: var(--overlay); }
@@ -193,16 +187,17 @@ body.sk-lock { overflow: hidden; }
   border: 1px solid var(--border-strong);
   border-bottom: 0;
   border-radius: 26px 26px 0 0;
-  background:
-    radial-gradient(110% 35% at 50% 0%, var(--gold-soft), transparent 60%),
-    var(--bg);
-  box-shadow: 0 -18px 60px rgba(0, 0, 0, .24);
+  background: var(--bg);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, .18);
   overflow: hidden;
-  transform: translateY(34px);
-  transition: transform .28s cubic-bezier(.2, .8, .25, 1);
+  transform: translate3d(0, 34px, 0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform;
+  transition: transform .3s cubic-bezier(.22, 1, .36, 1);
 }
 .sk-overlay.show .sk-sheet {
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
 }
 .sk-sheet::before {
   content: "";
@@ -284,9 +279,7 @@ body.sk-lock { overflow: hidden; }
   padding: 14px;
   border: 1px solid var(--border);
   border-radius: 19px;
-  background:
-    radial-gradient(120% 140% at 100% -10%, var(--gold-soft), transparent 58%),
-    var(--card);
+  background: var(--card);
   overflow: hidden;
 }
 .sk-summary-top {
@@ -302,9 +295,6 @@ body.sk-lock { overflow: hidden; }
   width: 43px;
   height: 43px;
   color: var(--gold);
-  border: 1px solid var(--gold-border);
-  border-radius: 13px;
-  background: var(--gold-soft);
 }
 .sk-summary-icon .sk-ic svg { width: 21px; height: 21px; }
 .sk-summary-copy {
@@ -391,7 +381,7 @@ body.sk-lock { overflow: hidden; }
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--gold), #E0A93B);
+  background: var(--gold);
   transition: width .35s ease;
 }
 .sk-progress-foot {
@@ -430,14 +420,9 @@ body.sk-lock { overflow: hidden; }
   width: 34px;
   height: 34px;
   color: var(--gold);
-  border: 1px solid var(--gold-border);
-  border-radius: 10px;
-  background: var(--gold-soft);
 }
 .sk-today-icon.character {
   color: var(--accent);
-  border-color: rgba(var(--accent-rgb), .20);
-  background: var(--accent-soft);
 }
 .sk-today-icon .sk-ic svg { width: 16px; height: 16px; }
 .sk-today-copy {
@@ -618,13 +603,12 @@ body.sk-lock { overflow: hidden; }
   padding: 0 16px;
   border: 0;
   border-radius: 14px;
-  background: linear-gradient(135deg, var(--gold), #D9A12F);
-  color: #2A1A00;
+  background: var(--gold-fill);
+  color: var(--on-gold);
   font-family: Manrope, var(--font-display), sans-serif;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
-  letter-spacing: .1px;
-  box-shadow: 0 7px 18px rgba(160, 106, 16, .18);
+  letter-spacing: 0;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform .14s ease, opacity .14s ease;
@@ -778,8 +762,8 @@ body.sk-lock { overflow: hidden; }
   z-index: 1;
   padding: 2px 5px;
   border-radius: 5px;
-  background: var(--gold);
-  color: #2A1A00;
+  background: var(--gold-fill);
+  color: var(--on-gold);
   font-size: 7px;
   font-weight: 800;
   letter-spacing: .4px;

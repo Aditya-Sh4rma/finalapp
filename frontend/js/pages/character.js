@@ -32,6 +32,8 @@ export async function render(container, params) {
   const locked = c.locked ?? 0;
 
   /* Hero — full artwork, tap for a clear full-screen view */
+  const heroArt = artImg(c, 'cd-hero-img');
+  if (heroArt.tagName === 'IMG') heroArt.loading = 'eager';
   container.append(
     el('div', { class: 'cd-hero' },
       el('button', {
@@ -45,7 +47,7 @@ export async function render(container, params) {
         type: 'button',
         'aria-label': `View ${c.name} full size`,
         onclick: () => openImageViewer(c),
-      }, artImg(c, 'cd-hero-img')),
+      }, heroArt),
     ),
   );
 
@@ -102,27 +104,29 @@ export async function render(container, params) {
     );
   }
 
-  /* Actions */
+  /* Actions — one clear primary action, quiet secondary controls */
+  const favLabel = el('span', { text: c.favorited ? 'Favorited' : 'Favorite' });
   const favBtn = el('button', {
-    class: `action-btn ${c.favorited ? 'faved' : ''}`,
+    class: `cd-action ${c.favorited ? 'is-active' : ''}`,
     onclick: async () => {
       haptic();
       try {
         const res = await api.post(`/harem/${c.id}/favorite`);
         c.favorited = res.favorited;
-        favBtn.classList.toggle('faved', res.favorited);
+        favBtn.classList.toggle('is-active', res.favorited);
+        favLabel.textContent = res.favorited ? 'Favorited' : 'Favorite';
         toast(res.favorited ? 'Added to favorites' : 'Removed from favorites');
       } catch (e) { toast(e.message, 'error'); }
     },
-  }, icon('heart'), 'Favorite');
+  }, icon('heart'), favLabel);
 
   const sellBtn = el('button', {
-    class: 'action-btn accent',
+    class: 'cd-action-primary',
     onclick: () => { haptic(); sellSheet(c); },
-  }, icon('coins'), 'Sell');
+  }, icon('coins'), 'Sell a copy');
 
   const aucBtn = el('button', {
-    class: 'action-btn',
+    class: 'cd-action',
     onclick: () => {
       haptic();
       if (c.available < 1) return toast('No unlocked copies available', 'error');
@@ -131,7 +135,7 @@ export async function render(container, params) {
   }, icon('gavel'), 'Auction');
 
   const tradeBtn = el('button', {
-    class: 'action-btn',
+    class: 'cd-action',
     onclick: () => {
       haptic();
       if (c.available < 1) return toast('No unlocked copies available', 'error');
@@ -146,11 +150,16 @@ export async function render(container, params) {
     });
   }
 
-  container.append(el('div', { class: 'action-row' }, favBtn, sellBtn, aucBtn, tradeBtn));
+  container.append(
+    el('div', { class: 'cd-actions' },
+      sellBtn,
+      el('div', { class: 'cd-action-row' }, favBtn, aucBtn, tradeBtn),
+    ),
+  );
 
   /* Back to harem (keep the market Harem/Auction toggle visible) */
   container.append(
-    el('button', { class: 'btn btn-ghost btn-block mt-16 cd-back-harem', onclick: () => navigate('/market') },
+    el('button', { class: 'cd-back-link', onclick: () => navigate('/market') },
       icon('back'), 'Back to Harem',
     ),
   );
@@ -165,6 +174,8 @@ function emptyStateBox(title, sub) {
 }
 
 function renderPublicView(container, c) {
+  const heroArt = artImg(c, 'cd-hero-img');
+  if (heroArt.tagName === 'IMG') heroArt.loading = 'eager';
   container.append(
     el('div', { class: 'cd-hero' },
       el('button', {
@@ -178,7 +189,7 @@ function renderPublicView(container, c) {
         type: 'button',
         'aria-label': `View ${c.name} full size`,
         onclick: () => openImageViewer(c),
-      }, artImg(c, 'cd-hero-img')),
+      }, heroArt),
     ),
     el('section', { class: 'cd-head' },
       el('h1', { class: 'cd-name', text: c.name }),

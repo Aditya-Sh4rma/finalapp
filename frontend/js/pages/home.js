@@ -185,10 +185,10 @@ export async function render(container) {
     items.forEach((c) => collectionRail.append(homeCharCard(c)));
   }
 
+  /* Tapping the streak card hops to the Arcade, where the sheet opens
+     immediately using the status this card already loaded. */
   container.append(renderStreakCard({
-    onClaim: (r) => {
-      if (r?.waifu) syncHarem();
-    },
+    navigateOnClick: true,
   }));
 
   /* Your Harem */
