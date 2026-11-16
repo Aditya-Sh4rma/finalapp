@@ -1680,8 +1680,9 @@ body.rooms-open { overflow: hidden; }
 .upd-media img {
   display: block;
   width: 100%;
-  max-height: 380px;
-  object-fit: cover;
+  max-height: 520px;
+  object-fit: contain;
+  background: var(--ch-surface-2);
   cursor: zoom-in;
   transition: opacity .18s ease;
 }
