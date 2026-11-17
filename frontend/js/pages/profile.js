@@ -1,31 +1,44 @@
-import { api } from '../api.js?v=20261116c';
-import { store } from '../store.js?v=20261116c';
-import { navigate } from '../router.js?v=20261116c';
-import { haptic } from '../tg.js?v=20261116c';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261116c';
-import { el, icon, fmt, emptyState, openSheet, toast, artImg, copyText } from '../ui.js?v=20261116c';
+import { api } from '../api.js?v=20261116d';
+import { store } from '../store.js?v=20261116d';
+import { navigate } from '../router.js?v=20261116d';
+import { haptic } from '../tg.js?v=20261116d';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261116d';
+import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261116d';
 
-const SHOWCASE_LIMIT = 5;
-const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const SHOWCASE_LIMIT = 12;
 
-let showcaseCache = null; // { userId, items, count }
-
-function copyPlayerId(me) {
-  copyText(me.id, 'Player ID copied');
+function statText(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '0';
+  if (n >= 1000000) {
+    const v = Math.round((n / 1000000) * 10) / 10;
+    return `${String(v).replace(/\.0$/, '')}M`;
+  }
+  if (n >= 10000) {
+    const v = Math.round((n / 1000) * 10) / 10;
+    return `${String(v).replace(/\.0$/, '')}K`;
+  }
+  return fmt(n);
 }
 
-function avatarFallback(name, cls = 'avatar') {
-  const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';
-  return el('span', { class: cls, text: initial });
-}
-
-function profileAvatar(profile) {
-  const name = profile.name || profile.display_name || profile.first_name
+function displayName(profile) {
+  return profile.name || profile.display_name || profile.first_name
     || `Player ${profile.id}`;
+}
+
+function initial(name) {
+  return (name || '?').trim().charAt(0).toUpperCase() || '?';
+}
+
+function avatarFallback(name) {
+  return el('span', { class: 'pr-avatar-fallback', text: initial(name) });
+}
+
+function avatarContent(profile) {
+  const name = displayName(profile);
   const url = profile.avatar_url || profile.photo_url;
   if (!url) return avatarFallback(name);
   const img = el('img', {
-    class: 'pf-av',
     src: url,
     alt: '',
     loading: 'eager',
@@ -37,554 +50,223 @@ function profileAvatar(profile) {
   return img;
 }
 
-function mediaPath(url) {
-  return String(url || '').split('?')[0];
-}
-
-function figure(value, label, tone = '') {
-  return el('span', { class: 'pf-fig' + (tone ? ' ' + tone : '') },
-    el('b', { text: value }),
-    el('span', { text: label }),
-  );
-}
-
-function showcaseCard(c) {
-  return el('button', {
-    class: 'pf-show-card',
+function characterCard(card) {
+  const btn = el('button', {
+    class: 'pr-card',
     type: 'button',
-    'aria-label': `View ${c.name}`,
-    style: `--rc:${c.rarity_color || 'var(--stroke-strong)'}`,
-    onclick: () => { haptic(); navigate(`/char/${c.id}`); },
-  },
-    el('span', { class: 'pf-show-art' }, artImg(c, 'pf-show-img')),
-    el('span', { class: 'pf-show-name', text: c.name }),
-  );
+    'aria-label': `View ${card.name || 'character'}`,
+    onclick: () => { haptic(); navigate(`/char/${card.id}`); },
+  }, artImg(card, 'pr-card-img'));
+  const owned = Number(card.owned);
+  if (Number.isFinite(owned) && owned > 0) {
+    btn.append(el('span', { class: 'pr-count', text: `x${owned}` }));
+  }
+  return btn;
 }
 
-function showcaseSkeleton() {
-  return el('div', { class: 'pf-show-skel', 'aria-hidden': 'true' },
-    Array.from({ length: 3 }, () => el('div', { class: 'skeleton' })),
-  );
+function skeletonStrip(count = 4) {
+  const strip = el('div', { class: 'pr-skel-strip', 'aria-hidden': 'true' });
+  for (let i = 0; i < count; i += 1) {
+    strip.append(el('div', { class: 'pr-skel pr-skel-card' }));
+  }
+  return strip;
+}
+
+function renderSkeleton(container) {
+  container.append(
+    el('section', { class: 'pr-page', 'aria-busy': 'true' },
+      el('div', { class: 'pr-skel pr-skel-banner' }),
+      el('div', { class: 'pr-skel-row' },
+        el('div', { class: 'pr-skel pr-skel-avatar' }),
+        el('div', { class: 'pr-skel pr-skel-edit' })),
+      el('div', { class: 'pr-skel pr-skel-line title' }),
+      el('div', { class: 'pr-skel pr-skel-line short' }),
+      el('div', { class: 'pr-skel pr-skel-line short' }),
+      skeletonStrip()));
+}
+
+function renderError(container, retry) {
+  container.innerHTML = '';
+  container.append(
+    el('section', { class: 'pr-page' },
+      el('div', { class: 'pr-error' },
+        el('p', { text: "Couldn't load this profile" }),
+        el('button', {
+          class: 'pr-retry',
+          type: 'button',
+          onclick: retry,
+        }, 'Retry'))));
 }
 
 export async function render(container) {
-  const cachedMe = store.me;
-
-  let me = cachedMe;
+  let me = store.me;
   if (!me) {
-    container.append(el('div', { class: 'skeleton', style: 'height:320px;border-radius:24px' }));
-    me = await store.refreshMe();
+    renderSkeleton(container);
+    try {
+      me = await store.refreshMe();
+    } catch (_) {
+      me = null;
+    }
+    if (!me) {
+      renderError(container, () => render(container));
+      return;
+    }
   }
+
   container.innerHTML = '';
+  const root = el('section', { class: 'pr-page' });
+  container.append(root);
 
-  if (!me) {
-    container.append(emptyState('x', 'Not signed in', 'Please reopen the Mini App.'));
-    return;
-  }
+  let state = { ...me };
+  let name = displayName(state);
+  let bio = (state.bio || '').trim();
+  let followingCount = Number(state.followers_count) || 0;
 
-  const cachedShowcase = showcaseCache && showcaseCache.userId === me.id
-    ? showcaseCache
-    : null;
-  const haremPromise = api.get(`/harem?limit=${SHOWCASE_LIMIT}&sort=rarity`)
-    .catch(() => null);
-
-  let meState = { ...me };
-  let pulls = cachedShowcase ? cachedShowcase.items.slice() : [];
-  // /me reports total copies; unique count comes from harem stats. Until that
-  // arrives, show a placeholder instead of flashing the copies number.
-  let characterCount = cachedShowcase ? cachedShowcase.count : null;
-  let stateVersion = 0;
-
-  let currentName = meState.name || meState.display_name || meState.first_name
-    || `Player ${meState.id}`;
-  let currentBio = (meState.bio || '').trim();
-
-  const coverArtHost = el('div', { class: 'pf-cover-art-host' });
-  const gear = el('button', {
-    class: 'pf-gear',
+  /* ----- banner ----- */
+  const banner = el('div', { class: 'pr-banner' });
+  const settingsBtn = el('button', {
+    class: 'pr-circle pr-settings',
     type: 'button',
-    title: 'Settings',
     'aria-label': 'Settings',
     onclick: () => { haptic(); navigate('/settings'); },
-  }, icon('settings'));
+  }, icon('settings', '', 1.8));
 
-  const cover = el('div', { class: 'pf-cover' },
-    coverArtHost,
-    el('div', { class: 'pf-cover-scrim' }),
-    gear,
-  );
+  function paintBanner(profile) {
+    banner.innerHTML = '';
+    const url = profile.banner_url;
+    if (url) {
+      const img = el('img', {
+        src: url,
+        alt: '',
+        loading: 'eager',
+        decoding: 'async',
+        fetchpriority: 'high',
+        referrerpolicy: 'no-referrer',
+      });
+      img.addEventListener('error', () => img.remove());
+      banner.append(img);
+    }
+    banner.append(settingsBtn);
+  }
+  paintBanner(state);
 
-  const avatarWrap = el('button', {
-    class: 'pf-av-wrap pf-av-btn',
+  /* ----- avatar row ----- */
+  const avatar = el('div', { class: 'pr-avatar' }, avatarContent(state));
+  const editBtn = el('button', {
+    class: 'pr-edit-btn',
     type: 'button',
-    title: 'Change profile picture',
-    'aria-label': 'Change profile picture',
-    onclick: () => openEditProfile(),
-  });
+    onclick: () => { haptic(); navigate('/profile/edit'); },
+  }, 'Edit profile');
+  const avatarRow = el('div', { class: 'pr-avatar-row' }, avatar, editBtn);
 
+  /* ----- identity ----- */
+  const nameEl = el('h1', { class: 'pr-name', text: name });
   const idBtn = el('button', {
-    class: 'pf-id',
+    class: 'pr-id',
     type: 'button',
-    title: 'Copy player ID',
-    'aria-label': 'Copy player ID',
-    onclick: () => copyPlayerId(meState),
-  }, icon('tag'), el('span', { text: String(meState.id) }));
+    'aria-label': `Copy ID ${state.id}`,
+    onclick: () => { haptic(); copyText(state.id, 'ID copied'); },
+  }, el('span', { text: `ID ${state.id}` }), icon('copy', '', 1.8));
+  const bioEl = el('p', { class: 'pr-bio', text: bio });
+  bioEl.hidden = !bio;
 
-  const nameEl = el('h1', { class: 'pf-name', text: currentName });
-  const bioEl = el('p', { class: 'pf-bio', text: currentBio });
-  bioEl.hidden = !currentBio;
-
-  const repStat = el('button', { class: 'pf-social-stat', type: 'button', disabled: '' },
-    el('b', { text: formatPercent(meState.reputation_percent) }),
-    el('span', { text: 'Reputation' }),
-  );
+  const repValue = el('b', { text: formatPercent(state.reputation_percent) });
+  const repStat = el('span', { class: 'pr-stat rep' },
+    repValue, el('span', { text: 'Reputation' }));
+  const followerValue = el('b', { text: statText(followingCount) });
+  const followerLabel = el('span', {
+    text: followingCount === 1 ? 'Follower' : 'Followers',
+  });
   const followersStat = el('button', {
-    class: 'pf-social-stat',
+    class: 'pr-stat followers',
     type: 'button',
-    onclick: () => openRelationshipList(meState.id, 'followers'),
-  },
-    el('b', { text: fmt(meState.followers_count) }),
-    el('span', { text: 'Followers' }),
-  );
-  const followingStat = el('button', {
-    class: 'pf-social-stat',
-    type: 'button',
-    onclick: () => openRelationshipList(meState.id, 'following'),
-  },
-    el('b', { text: fmt(meState.following_count) }),
-    el('span', { text: 'Following' }),
-  );
-  const socialRow = el('div', { class: 'pf-social' },
-    repStat, followersStat, followingStat);
+    onclick: () => { haptic(); openRelationshipList(state.id, 'followers'); },
+  }, followerValue, followerLabel);
+  const stats = el('div', { class: 'pr-stats' }, repStat, followersStat);
 
-  const showcaseHost = el('div', { class: 'pf-showcase-host' },
-    !cachedShowcase && characterCount > 0 ? showcaseSkeleton() : null);
+  /* ----- collection ----- */
+  const colCount = el('span', { class: 'pr-col-count', text: '…' });
+  const colHead = el('div', { class: 'pr-col-head' },
+    el('h2', { class: 'pr-col-title' },
+      el('span', { text: 'Collection' }), colCount),
+    el('button', {
+      class: 'pr-viewall',
+      type: 'button',
+      onclick: () => { haptic(); navigate('/market?tab=harem'); },
+    }, 'View all'));
 
-  const charCountEl = el('b', { text: fmt(characterCount) });
-  const charFigure = el('span', { class: 'pf-fig' },
-    charCountEl,
-    el('span', { text: 'characters' }),
-  );
+  const collectionHost = el('div', {});
+  collectionHost.append(skeletonStrip());
 
-  const activity = [
-    ['gavel', 'My Auctions', '/auction?tab=mine'],
-    ['swap', 'My Trades', '/trades'],
-    ['trophy', 'Leaderboard', '/leaderboard'],
-  ];
-
-  container.append(
-    el('section', { class: 'pf-page' },
-      cover,
-
-      el('div', { class: 'pf-identity' },
-        avatarWrap,
-        el('button', {
-          class: 'pf-edit',
-          type: 'button',
-          onclick: openEditProfile,
-        }, icon('edit'), el('span', { text: 'Edit' })),
-      ),
-
-      el('div', { class: 'pf-id-row' }, idBtn),
-
-      el('div', { class: 'pf-info' },
-        nameEl,
-        bioEl,
-        el('div', { class: 'pf-figures' },
-          figure(fmt(meState.coins), 'coins', 'gold'),
-          el('span', { class: 'pf-fig-sep' }),
-          charFigure,
-        ),
-        socialRow,
-      ),
-
-      showcaseHost,
-
-      el('nav', { class: 'pf-links' },
-        activity.map(([ic, label, path]) =>
-          el('button', {
-            class: 'pf-link',
-            type: 'button',
-            onclick: () => { haptic(); navigate(path); },
-          },
-            el('span', { class: 'pf-link-ic' }, icon(ic)),
-            el('span', { class: 'pf-link-label', text: label }),
-            el('span', { class: 'pf-link-chev' }, icon('chevron')),
-          ),
-        ),
-      ),
-    ),
+  root.append(
+    banner,
+    avatarRow,
+    nameEl,
+    idBtn,
+    bioEl,
+    stats,
+    colHead,
+    collectionHost,
   );
 
-  function renderShowcase() {
-    showcaseHost.innerHTML = '';
-    if (!pulls.length) return;
-    showcaseHost.append(
-      el('section', { class: 'pf-collection' },
-        el('div', { class: 'pf-col-head' },
-          el('div', {},
-            el('h2', { text: 'Collection' }),
-            el('p', { text: 'Your rarest pulls' }),
-          ),
-          el('button', {
-            class: 'pf-col-all',
-            type: 'button',
-            onclick: () => { haptic(); navigate('/market?tab=harem'); },
-          }, 'View all', icon('chevron')),
-        ),
-        el('div', { class: 'pf-show' }, pulls.map(showcaseCard)),
-      ),
-    );
-  }
-
-  function setAvatar(profile) {
-    avatarWrap.innerHTML = '';
-    avatarWrap.append(profileAvatar(profile));
-    avatarWrap.append(el('span', { class: 'pf-av-cam' }, icon('camera')));
-  }
-
-  function setCover(profile) {
-    coverArtHost.innerHTML = '';
-    cover.classList.toggle('pf-cover-empty', !profile.banner_url);
-    if (!profile.banner_url) return;
-    const img = el('img', {
-      class: 'pf-cover-art pf-cover-banner',
-      src: profile.banner_url,
-      alt: '',
-      loading: 'eager',
-      decoding: 'async',
-      fetchpriority: 'high',
-      referrerpolicy: 'no-referrer',
-    });
-    img.addEventListener('error', () => { coverArtHost.innerHTML = ''; });
-    coverArtHost.append(img);
-  }
-
-  function setSocial(profile) {
-    repStat.querySelector('b').textContent = formatPercent(profile.reputation_percent);
-    followersStat.querySelector('b').textContent = fmt(profile.followers_count);
-    followingStat.querySelector('b').textContent = fmt(profile.following_count);
+  function setFollowers(profile) {
+    const count = Number(profile.followers_count);
+    if (!Number.isFinite(count)) return;
+    followingCount = count;
+    followerValue.textContent = statText(count);
+    followerLabel.textContent = count === 1 ? 'Follower' : 'Followers';
   }
 
   function applyProfile(profile) {
-    stateVersion += 1;
-    const prevName = currentName;
-    const prevAvatarPath = mediaPath(meState.avatar_url || meState.photo_url);
-    const prevBannerPath = mediaPath(meState.banner_url);
-    meState = { ...meState, ...profile };
-    currentName = meState.name || meState.display_name || meState.first_name
-      || `Player ${meState.id}`;
-    currentBio = (meState.bio || '').trim();
-    nameEl.textContent = currentName;
-    bioEl.textContent = currentBio;
-    bioEl.hidden = !currentBio;
-    const nextAvatarPath = mediaPath(meState.avatar_url || meState.photo_url);
-    const nextBannerPath = mediaPath(meState.banner_url);
-    if (nextAvatarPath !== prevAvatarPath || (!nextAvatarPath && prevName !== currentName)) {
-      setAvatar(meState);
-    }
-    if (nextBannerPath !== prevBannerPath) setCover(meState);
-    setSocial(meState);
+    state = { ...state, ...profile };
+    name = displayName(state);
+    bio = (state.bio || '').trim();
+    nameEl.textContent = name;
+    bioEl.textContent = bio;
+    bioEl.hidden = !bio;
+    avatar.innerHTML = '';
+    avatar.append(avatarContent(state));
+    paintBanner(state);
+    repValue.textContent = formatPercent(state.reputation_percent);
+    setFollowers(state);
     if (store.me) Object.assign(store.me, profile);
     store.lastRefresh = Date.now();
     store.emit();
   }
 
-  setAvatar(meState);
-  setCover(meState);
-  renderShowcase();
-
-  const versionAtStart = stateVersion;
-  haremPromise.then((harem) => {
-    if (!harem || !container.isConnected) return;
-    const items = ((harem.items) || []).slice(0, SHOWCASE_LIMIT);
-    const nextCount = harem.stats?.characters !== undefined
-      ? harem.stats.characters
-      : characterCount;
-    const changed = !cachedShowcase
-      || nextCount !== characterCount
-      || items.length !== pulls.length
-      || items.some((c, i) => c.id !== pulls[i].id || c.owned !== pulls[i].owned);
-    pulls = items;
-    characterCount = nextCount;
-    charCountEl.textContent = fmt(characterCount);
-    showcaseCache = {
-      userId: me.id,
-      items: pulls.slice(),
-      count: characterCount,
-    };
-    if (changed) renderShowcase();
-  });
+  (async () => {
+    try {
+      const res = await api.get(`/harem?limit=${SHOWCASE_LIMIT}&sort=rarity`);
+      if (!root.isConnected) return;
+      const items = (res.items || []).slice(0, SHOWCASE_LIMIT);
+      const total = Number(res.stats?.characters);
+      colCount.textContent = Number.isFinite(total)
+        ? `${statText(total)} ${total === 1 ? 'character' : 'characters'}`
+        : `${statText(items.length)} characters`;
+      collectionHost.innerHTML = '';
+      if (!items.length) {
+        collectionHost.append(el('p', {
+          class: 'pr-empty',
+          text: 'No characters yet',
+        }));
+        return;
+      }
+      const strip = el('div', { class: 'pr-strip' });
+      items.forEach((card) => strip.append(characterCard(card)));
+      collectionHost.append(strip);
+    } catch (e) {
+      if (!root.isConnected) return;
+      colCount.textContent = '0 characters';
+      collectionHost.innerHTML = '';
+      collectionHost.append(el('p', { class: 'pr-empty', text: 'No characters yet' }));
+      toast(e.message || 'Could not load collection', 'error');
+    }
+  })();
 
   const cacheAge = Date.now() - (store.lastRefresh || 0);
-  if (cachedMe && cacheAge > 15000) {
+  if (cacheAge > 15000) {
     store.refreshMe().then((fresh) => {
-      if (!fresh || !container.isConnected || stateVersion !== versionAtStart) return;
-      applyProfile(fresh);
-    });
-  }
-
-  function mediaControl(kind, label) {
-    const isAvatar = kind === 'avatar';
-    const preview = el('div', {
-      class: `pf-photo-preview ${isAvatar ? 'is-avatar' : 'is-banner'}`,
-    });
-    const defaultLabel = isAvatar ? 'Change' : 'Change banner';
-    const changeLabel = el('span', { text: defaultLabel });
-    const changeBtn = el('button', {
-      class: 'pf-photo-btn',
-      type: 'button',
-      'aria-label': `Change ${label.toLowerCase()}`,
-    }, icon(isAvatar ? 'camera' : 'image'), changeLabel);
-    const removeBtn = el('button', {
-      class: 'pf-photo-remove',
-      type: 'button',
-      text: 'Remove',
-      'aria-label': `Remove ${label.toLowerCase()}`,
-    });
-    const input = el('input', {
-      type: 'file',
-      accept: 'image/jpeg,image/png,image/webp',
-      style: 'display:none',
-      'aria-label': `Upload ${label.toLowerCase()}`,
-    });
-
-    const url = () => isAvatar
-      ? (meState.avatar_url || meState.photo_url)
-      : meState.banner_url;
-    const isCustom = () => isAvatar
-      ? !!meState.avatar_is_custom
-      : !!meState.banner_is_custom;
-
-    function setChangeState(text, busy = false) {
-      changeLabel.textContent = text;
-      changeBtn.disabled = busy;
-      changeBtn.classList.toggle('is-busy', busy);
-    }
-
-    function placeholder() {
-      preview.innerHTML = '';
-      preview.append(el('span', { class: 'pf-photo-ph' },
-        icon(isAvatar ? 'user-round' : 'image')));
-    }
-
-    function paint(previewUrl = null) {
-      preview.innerHTML = '';
-      const showUrl = previewUrl || url();
-      if (showUrl) {
-        const img = el('img', {
-          src: showUrl,
-          alt: '',
-          loading: 'eager',
-          decoding: 'async',
-          referrerpolicy: 'no-referrer',
-        });
-        img.addEventListener('error', placeholder);
-        preview.append(img);
-      } else {
-        placeholder();
-      }
-      removeBtn.hidden = !isCustom();
-    }
-
-    function sync() {
-      paint();
-      removeBtn.disabled = false;
-      setChangeState(defaultLabel, false);
-    }
-
-    changeBtn.addEventListener('click', () => input.click());
-    input.addEventListener('change', async () => {
-      const file = input.files && input.files[0];
-      input.value = '';
-      if (!file) return;
-      if (file.type && !MEDIA_TYPES.includes(file.type)) {
-        toast('Choose a JPG, PNG or WebP image', 'error');
-        return;
-      }
-      if (file.size > 8 * 1024 * 1024) {
-        toast('Image must be 8 MB or smaller', 'error');
-        return;
-      }
-      const localUrl = URL.createObjectURL(file);
-      paint(localUrl);
-      removeBtn.disabled = true;
-      setChangeState('Uploading…', true);
-      try {
-        const updated = await api.upload(`/me/${kind}`, file, { timeout: 60000 });
-        applyProfile(updated);
-        sync();
-        toast(isAvatar ? 'Profile picture updated' : 'Profile banner updated');
-      } catch (e) {
-        sync();
-        toast(e.message || 'Upload failed', 'error');
-      } finally {
-        URL.revokeObjectURL(localUrl);
-      }
-    });
-
-    removeBtn.addEventListener('click', async () => {
-      removeBtn.disabled = true;
-      setChangeState('Wait…', true);
-      try {
-        const updated = await api.del(`/me/${kind}`);
-        applyProfile(updated);
-        sync();
-        toast(isAvatar ? 'Profile picture removed' : 'Profile banner removed');
-      } catch (e) {
-        toast(e.message || 'Could not remove image', 'error');
-        sync();
-      }
-    });
-
-    let row;
-    if (isAvatar) {
-      row = el('div', { class: 'pf-photo-row' },
-        preview,
-        el('div', { class: 'pf-photo-main' },
-          el('span', { class: 'pf-photo-label', text: 'Profile photo' }),
-          el('div', { class: 'pf-photo-actions' }, changeBtn, removeBtn),
-        ),
-        input,
-      );
-    } else {
-      row = el('div', { class: 'pf-photo-block' },
-        el('div', { class: 'pf-photo-head' },
-          el('span', { class: 'pf-photo-label', text: 'Banner' }),
-          removeBtn,
-        ),
-        preview,
-        el('div', { class: 'pf-photo-actions' }, changeBtn),
-        input,
-      );
-    }
-    paint();
-    row.sync = sync;
-    return row;
-  }
-
-  function openEditProfile() {
-    const nameInput = el('input', {
-      id: 'pf-edit-name',
-      type: 'text',
-      maxlength: '32',
-      autocomplete: 'off',
-      autocapitalize: 'words',
-      enterkeyhint: 'done',
-      placeholder: 'Your display name',
-    });
-    nameInput.value = currentName;
-
-    const bioInput = el('textarea', {
-      id: 'pf-edit-bio',
-      rows: '4',
-      maxlength: '150',
-      placeholder: 'Tell people a little about yourself',
-    });
-    bioInput.value = currentBio;
-
-    const nameCount = el('span', { class: 'pf-field-count', text: `0/${32}` });
-    const bioCount = el('span', { class: 'pf-field-count', text: `0/${150}` });
-    const closeBtn = el('button', {
-      class: 'pf-edit-close',
-      type: 'button',
-      'aria-label': 'Close editor',
-    }, icon('x'));
-    const cancelBtn = el('button', { class: 'btn pf-btn-cancel', type: 'button', text: 'Cancel' });
-    const saveLabel = el('span', { text: 'Save' });
-    const saveBtn = el('button', { class: 'btn pf-btn-save', type: 'button' },
-      icon('check'), saveLabel);
-
-    const setSaving = (busy) => {
-      saveBtn.disabled = busy || !nameInput.value.trim();
-      saveBtn.classList.toggle('is-busy', busy);
-      saveBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
-      saveLabel.textContent = busy ? 'Saving…' : 'Save';
-    };
-
-    const sync = () => {
-      nameCount.textContent = `${nameInput.value.length}/32`;
-      bioCount.textContent = `${bioInput.value.length}/150`;
-      nameCount.classList.toggle('warn', nameInput.value.length >= 29);
-      bioCount.classList.toggle('warn', bioInput.value.length >= 136);
-      if (!saveBtn.classList.contains('is-busy')) {
-        saveBtn.disabled = !nameInput.value.trim();
-      }
-    };
-    nameInput.addEventListener('input', sync);
-    bioInput.addEventListener('input', sync);
-    nameInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        saveBtn.click();
-      }
-    });
-    sync();
-
-    const mediaRows = [
-      mediaControl('avatar', 'Profile picture'),
-      mediaControl('banner', 'Profile banner'),
-    ];
-
-    const content = el('div', { class: 'pf-edit-sheet' },
-      el('header', { class: 'pf-edit-head' },
-        el('h2', { class: 'pf-edit-title', text: 'Edit profile' }),
-        closeBtn,
-      ),
-
-      el('div', { class: 'pf-edit-body' },
-        el('section', { class: 'pf-edit-photos' }, mediaRows),
-
-        el('section', { class: 'pf-edit-fields' },
-          el('div', { class: 'pf-field' },
-            el('div', { class: 'pf-field-head' },
-              el('label', { class: 'pf-field-label', for: 'pf-edit-name', text: 'Display name' }),
-              nameCount,
-            ),
-            el('div', { class: 'pf-input-shell' },
-              el('span', { class: 'pf-input-ic' }, icon('user-round')),
-              nameInput,
-            ),
-          ),
-
-          el('div', { class: 'pf-field' },
-            el('div', { class: 'pf-field-head' },
-              el('label', { class: 'pf-field-label', for: 'pf-edit-bio', text: 'Bio' }),
-              bioCount,
-            ),
-            el('div', { class: 'pf-input-shell area' },
-              el('span', { class: 'pf-input-ic' }, icon('notebook-pen')),
-              bioInput,
-            ),
-          ),
-        ),
-      ),
-
-      el('div', { class: 'pf-edit-actions' }, cancelBtn, saveBtn),
-    );
-
-    const ov = openSheet(content, { sheetClass: 'pf-edit-sheet-wrap' });
-    closeBtn.onclick = () => ov && ov.close();
-    cancelBtn.onclick = () => ov && ov.close();
-    saveBtn.onclick = async () => {
-      const name = nameInput.value.trim().replace(/\s+/g, ' ');
-      const nextBio = bioInput.value.trim();
-      if (!name) {
-        toast('Display name cannot be empty', 'error');
-        nameInput.focus();
-        return;
-      }
-      setSaving(true);
-      try {
-        const updated = await api.post('/me/profile', { display_name: name, bio: nextBio });
-        applyProfile(updated);
-        mediaRows.forEach((row) => row.sync());
-        if (ov) ov.close();
-        toast('Profile updated');
-      } catch (e) {
-        toast(e.message || 'Could not update profile', 'error');
-        setSaving(false);
-      }
-    };
+      if (fresh && root.isConnected) applyProfile(fresh);
+    }).catch(() => {});
   }
 }

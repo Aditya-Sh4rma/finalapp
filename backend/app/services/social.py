@@ -151,3 +151,23 @@ async def give_rep(giver_id: int, receiver_id: int) -> dict:
         "rep_given": True,
         "reputation_percent": percent,
     }
+
+
+async def remove_rep(giver_id: int, receiver_id: int) -> dict:
+    if giver_id == receiver_id:
+        raise ApiError(400, "SELF_REP", "You cannot remove Rep from yourself")
+    await asyncio.gather(
+        _require_user(giver_id),
+        _require_user(receiver_id),
+    )
+    result = await reps.delete_one({
+        "giver_id": giver_id,
+        "receiver_id": receiver_id,
+    })
+    percent = await reputation_percent(receiver_id)
+    return {
+        "ok": True,
+        "removed": result.deleted_count > 0,
+        "rep_given": False,
+        "reputation_percent": percent,
+    }

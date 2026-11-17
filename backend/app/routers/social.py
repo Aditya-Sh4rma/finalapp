@@ -28,6 +28,7 @@ async def user_collection(
     user_id: int,
     page: int = Query(1),
     limit: int = Query(12, le=60),
+    sort: str = Query("recent"),
     tg: TgUser = Depends(get_current_user),
 ):
     """Public collection for a Mini-App or bot player."""
@@ -40,7 +41,7 @@ async def user_collection(
 
     page, limit = page_params(page, limit)
     return await build_harem_cards(
-        user_id, sort="recent", page=page, limit=limit)
+        user_id, sort=sort, page=page, limit=limit)
 
 
 async def _relationship_list(
@@ -122,3 +123,8 @@ async def unfollow_user(user_id: int, tg: TgUser = Depends(get_current_user)):
 @router.post("/{user_id}/rep")
 async def give_rep(user_id: int, tg: TgUser = Depends(get_current_user)):
     return await social.give_rep(tg.id, user_id)
+
+
+@router.delete("/{user_id}/rep")
+async def remove_rep(user_id: int, tg: TgUser = Depends(get_current_user)):
+    return await social.remove_rep(tg.id, user_id)

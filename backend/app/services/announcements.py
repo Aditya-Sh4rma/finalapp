@@ -8,9 +8,10 @@ announcements share the same timestamp.
 import re
 
 from bson import ObjectId
+from pymongo import ReturnDocument
 
 from backend.app.config import settings
-from backend.app.db import announcements, miniapp_users
+from backend.app.db import announcement_settings, announcements, miniapp_users
 from backend.app.services import media
 from backend.app.utils import ApiError, clean_username, iso, utcnow
 
@@ -18,6 +19,8 @@ MAX_TITLE = 120
 MAX_BODY = 4000
 MAX_CAPTION = 800
 KINDS = ("update", "character", "feature", "event", "notice")
+THEMES = ("sakura", "pearl", "midnight", "mint", "ember")
+DEFAULT_THEME = "sakura"
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
@@ -53,6 +56,72 @@ async def is_admin(user_id: int) -> bool:
     doc = await miniapp_users.find_one(
         {"telegram_id": user_id}, {"is_admin": 1})
     return bool((doc or {}).get("is_admin"))
+
+
+async def get_channel() -> dict:
+    doc = await announcement_settings.find_one({"_id": "channel"}) or {}
+    theme = doc.get("theme")
+    if theme not in THEMES:
+        theme = DEFAULT_THEME
+    wallpaper_key = doc.get("wallpaper_key") or None
+    return {
+        "theme": theme,
+        "wallpaper_url": media.presigned_get_url(wallpaper_key),
+        "has_wallpaper": bool(wallpaper_key),
+    }
+
+
+async def set_channel_theme(user_id: int, theme: str) -> dict:
+    if not await is_admin(user_id):
+        raise ApiError(403, "ADMIN_ONLY",
+                       "Only admins can change the channel theme")
+    value = (theme or "").strip().lower()
+    if value not in THEMES:
+        raise ApiError(400, "BAD_THEME", "Unknown channel theme")
+    await announcement_settings.update_one(
+        {"_id": "channel"},
+        {"$set": {"theme": value, "updated_at": utcnow(),
+                  "updated_by": int(user_id)}},
+        upsert=True,
+    )
+    return await get_channel()
+
+
+async def replace_wallpaper(user_id: int, data: bytes) -> dict:
+    if not await is_admin(user_id):
+        raise ApiError(403, "ADMIN_ONLY",
+                       "Only admins can change the channel wallpaper")
+    info = await media.upload_image(user_id, "wallpaper", data)
+    try:
+        previous = await announcement_settings.find_one_and_update(
+            {"_id": "channel"},
+            {"$set": {"wallpaper_key": info["key"], "updated_at": utcnow(),
+                      "updated_by": int(user_id)}},
+            upsert=True,
+            return_document=ReturnDocument.BEFORE,
+        )
+    except Exception:
+        await media.delete_image(info["key"])
+        raise ApiError(500, "WALLPAPER_SAVE_FAILED",
+                       "Could not save the wallpaper")
+    old_key = (previous or {}).get("wallpaper_key")
+    if old_key and old_key != info["key"]:
+        await media.delete_image(old_key)
+    return await get_channel()
+
+
+async def remove_wallpaper(user_id: int) -> dict:
+    if not await is_admin(user_id):
+        raise ApiError(403, "ADMIN_ONLY",
+                       "Only admins can change the channel wallpaper")
+    previous = await announcement_settings.find_one_and_update(
+        {"_id": "channel", "wallpaper_key": {"$exists": True}},
+        {"$unset": {"wallpaper_key": ""},
+         "$set": {"updated_at": utcnow(), "updated_by": int(user_id)}},
+    )
+    if previous:
+        await media.delete_image(previous.get("wallpaper_key"))
+    return await get_channel()
 
 
 async def upload_media(user_id: int, data: bytes) -> dict:
@@ -151,6 +220,7 @@ async def list_feed(user_id: int, before: str | None = None,
         "items": rows,
         "unread": await unread_count(user_id),
         "can_publish": await is_admin(user_id),
+        "channel": await get_channel(),
     }
 
 

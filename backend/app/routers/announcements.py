@@ -22,6 +22,10 @@ class MarkReadBody(BaseModel):
     last_id: str | None = None
 
 
+class ThemeBody(BaseModel):
+    theme: str = ""
+
+
 @router.get("")
 async def list_announcements(
     before: str | None = Query(None),
@@ -64,6 +68,31 @@ async def delete_image(
     tg: TgUser = Depends(get_current_user),
 ):
     return await service.delete_media(tg.id, key)
+
+
+@router.put("/theme")
+async def set_theme(body: ThemeBody,
+                    tg: TgUser = Depends(get_current_user)):
+    return await service.set_channel_theme(tg.id, body.theme)
+
+
+@router.post("/wallpaper")
+async def upload_wallpaper(
+    file: UploadFile = File(...),
+    tg: TgUser = Depends(get_current_user),
+):
+    data = await file.read(media.MAX_UPLOAD_BYTES + 1)
+    if len(data) > media.MAX_UPLOAD_BYTES:
+        raise ApiError(413, "IMAGE_TOO_LARGE",
+                       "Image must be 8 MB or smaller")
+    if not data:
+        raise ApiError(400, "INVALID_IMAGE", "Choose an image to upload")
+    return await service.replace_wallpaper(tg.id, data)
+
+
+@router.delete("/wallpaper")
+async def delete_wallpaper(tg: TgUser = Depends(get_current_user)):
+    return await service.remove_wallpaper(tg.id)
 
 
 @router.post("")

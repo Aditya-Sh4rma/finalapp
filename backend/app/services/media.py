@@ -22,11 +22,12 @@ MIN_SIDE = 32
 MAX_SIDE = 6000
 
 AVATAR_SIZE = (640, 640)
-BANNER_SIZE = (1600, 800)
+BANNER_SIZE = (1680, 600)
 ANNOUNCEMENT_MAX = (1600, 1600)
+WALLPAPER_MAX = (2000, 2000)
 
 _ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
-_ALLOWED_KINDS = {"avatar", "banner", "announcement"}
+_ALLOWED_KINDS = {"avatar", "banner", "announcement", "wallpaper"}
 
 # Reuse presigned URLs for their lifetime. Regenerating on every profile read
 # changes the query string, which makes browsers treat the same image as a new
@@ -75,6 +76,8 @@ def _object_key(user_id: int, kind: str) -> str:
         raise ValueError("invalid media kind")
     if kind == "announcement":
         return f"announcements/{int(user_id)}/{uuid.uuid4().hex}.webp"
+    if kind == "wallpaper":
+        return f"announcements/wallpaper/{uuid.uuid4().hex}.webp"
     return f"profiles/{int(user_id)}/{kind}/{uuid.uuid4().hex}.webp"
 
 
@@ -115,6 +118,8 @@ def _process_image(data: bytes, kind: str) -> tuple[bytes, int, int]:
             # Keep the full composition for channel media instead of cropping
             # it to a fixed ratio.
             img.thumbnail(ANNOUNCEMENT_MAX, Image.Resampling.LANCZOS)
+        elif kind == "wallpaper":
+            img.thumbnail(WALLPAPER_MAX, Image.Resampling.LANCZOS)
         else:
             target = AVATAR_SIZE if kind == "avatar" else BANNER_SIZE
             centering = (0.5, 0.4) if kind == "avatar" else (0.5, 0.5)

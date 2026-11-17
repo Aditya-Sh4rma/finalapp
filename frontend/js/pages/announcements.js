@@ -1,8 +1,8 @@
-import { api } from '../api.js?v=20261116c';
-import { el, icon, timeAgo, toast, openSheet } from '../ui.js?v=20261116c';
-import { haptic } from '../tg.js?v=20261116c';
-import { onCleanup } from '../router.js?v=20261116c';
-import { mountCommunityDrawer } from '../community.js?v=20261116c';
+import { api } from '../api.js?v=20261116d';
+import { el, icon, timeAgo, toast, openSheet } from '../ui.js?v=20261116d';
+import { haptic } from '../tg.js?v=20261116d';
+import { onCleanup } from '../router.js?v=20261116d';
+import { mountCommunityDrawer } from '../community.js?v=20261116d';
 
 const KIND_LABEL = {
   update: 'App update',
@@ -19,20 +19,28 @@ const THEMES = [
   { id: 'mint', name: 'Mint', hint: 'Fresh light' },
   { id: 'ember', name: 'Ember', hint: 'Golden dark' },
 ];
-const THEME_KEY = 'wr_upd_channel_theme';
+const DEFAULT_THEME = 'sakura';
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-function storedTheme() {
-  try {
-    const value = localStorage.getItem(THEME_KEY);
-    return THEMES.some((t) => t.id === value) ? value : 'sakura';
-  } catch (_) {
-    return 'sakura';
-  }
-}
+/* Remembered for this tab only, so re-entering the channel paints the last
+   known global theme instantly. The server value always wins on load. */
+let cachedChannel = {
+  theme: DEFAULT_THEME,
+  wallpaper_url: null,
+  has_wallpaper: false,
+};
 
-function saveTheme(id) {
-  try { localStorage.setItem(THEME_KEY, id); } catch (_) {}
+function normalizeChannel(raw) {
+  const theme = THEMES.some((t) => t.id === raw?.theme)
+    ? raw.theme
+    : DEFAULT_THEME;
+  const wallpaperUrl = raw?.wallpaper_url || null;
+  return {
+    theme,
+    wallpaper_url: wallpaperUrl,
+    has_wallpaper: !!wallpaperUrl,
+  };
 }
 
 function formatImageSize(w, h) {
@@ -40,14 +48,30 @@ function formatImageSize(w, h) {
 }
 
 export async function render(container) {
-  let themeId = storedTheme();
-  container.classList.add('upd-page');
-  container.dataset.ch = themeId;
+  let channel = normalizeChannel(cachedChannel);
+  let themeId = channel.theme;
 
   const page = container.closest('.page') || container.parentElement;
+  container.classList.add('upd-page');
+  container.dataset.ch = themeId;
   if (page) page.classList.add('upd-shell');
+
+  /* The wallpaper is appended to <body> on purpose. The page view animates
+     with a transform, which would otherwise turn `position: fixed` into a
+     container-relative box and make the theme scroll away. */
+  const wallpaper = el('div', {
+    class: 'upd-wallpaper',
+    'aria-hidden': 'true',
+  });
+  document.body.append(wallpaper);
+  document.body.classList.add('upd-open');
+  document.body.dataset.updCh = themeId;
+
   onCleanup(() => {
     if (page) page.classList.remove('upd-shell');
+    wallpaper.remove();
+    document.body.classList.remove('upd-open');
+    delete document.body.dataset.updCh;
   });
 
   const menuBtn = el('button', {
@@ -60,6 +84,7 @@ export async function render(container) {
   mountCommunityDrawer({ menuBtn });
 
   const publishSlot = el('div', { class: 'upd-action-slot' });
+  const headActions = el('div', { class: 'upd-head-actions' }, publishSlot);
   const themeBtn = el('button', {
     class: 'upd-icon-btn',
     type: 'button',
@@ -72,18 +97,37 @@ export async function render(container) {
       el('div', { class: 'upd-head-copy' },
         el('span', { class: 'upd-kicker', text: 'OFFICIAL CHANNEL' }),
         el('h2', { class: 'upd-head-title', text: 'Announcements' }))),
-    el('div', { class: 'upd-head-actions' }, themeBtn, publishSlot));
+    headActions);
 
   const stage = el('div', { class: 'upd-stage' });
   container.append(head, stage);
 
-  function applyTheme() {
+  function paintWallpaper() {
+    const hasImage = !!channel.wallpaper_url;
+    wallpaper.dataset.ch = themeId;
+    wallpaper.classList.toggle('has-image', hasImage);
+    container.classList.toggle('has-wallpaper', hasImage);
+    if (hasImage) {
+      const safe = String(channel.wallpaper_url).replace(/"/g, '%22');
+      wallpaper.style.setProperty('--upd-image', `url("${safe}")`);
+    } else {
+      wallpaper.style.removeProperty('--upd-image');
+    }
+  }
+
+  function applyChannel(next, { syncCache = true } = {}) {
+    channel = normalizeChannel({ ...channel, ...(next || {}) });
+    themeId = channel.theme;
     container.dataset.ch = themeId;
+    document.body.dataset.updCh = themeId;
     const theme = THEMES.find((t) => t.id === themeId);
     themeBtn.setAttribute('aria-label',
       `Channel theme: ${theme ? theme.name : 'Sakura'}`);
+    paintWallpaper();
+    if (syncCache) cachedChannel = { ...channel };
   }
-  applyTheme();
+
+  applyChannel(channel, { syncCache: false });
 
   function channelIntro(count) {
     return el('section', { class: 'upd-channel' },
@@ -203,6 +247,16 @@ export async function render(container) {
       'aria-label': 'Close',
     }, icon('x'));
     const grid = el('div', { class: 'upd-theme-grid' });
+    let busy = false;
+    let overlay = null;
+
+    function syncOptions() {
+      grid.querySelectorAll('.upd-theme-opt').forEach((option) => {
+        const active = option.dataset.theme === themeId;
+        option.classList.toggle('active', active);
+        option.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
 
     THEMES.forEach((theme) => {
       const active = theme.id === themeId;
@@ -216,15 +270,132 @@ export async function render(container) {
           el('span', { class: 'upd-theme-name', text: theme.name }),
           el('span', { class: 'upd-theme-hint', text: theme.hint })),
         el('span', { class: 'upd-theme-check' }, icon('check')));
-      option.onclick = () => {
-        themeId = theme.id;
-        applyTheme();
-        saveTheme(theme.id);
+      option.dataset.theme = theme.id;
+      option.onclick = async () => {
+        if (busy || theme.id === themeId) return;
+        busy = true;
+        const previous = themeId;
+        applyChannel({ theme: theme.id });
+        syncOptions();
         haptic('light');
-        overlay.close();
+        try {
+          const res = await api.put('/announcements/theme', { theme: theme.id });
+          applyChannel(res);
+          syncOptions();
+          toast('Channel theme updated');
+          if (overlay) overlay.close();
+        } catch (e) {
+          applyChannel({ theme: previous });
+          syncOptions();
+          toast(e.message || 'Could not update the channel theme', 'error');
+          haptic('error');
+        } finally {
+          busy = false;
+        }
       };
       grid.append(option);
     });
+
+    /* ----- global wallpaper (admins only) ----- */
+    const preview = el('span', { class: 'upd-wall-preview', 'data-ch': themeId });
+    const uploadLabel = el('span', { text: 'Upload wallpaper' });
+    const uploadBtn = el('button', {
+      class: 'upd-wall-action',
+      type: 'button',
+    }, icon('image'), uploadLabel);
+    const removeBtn = channel.wallpaper_url
+      ? el('button', {
+        class: 'upd-wall-action is-danger',
+        type: 'button',
+      }, icon('trash'), el('span', { text: 'Remove wallpaper' }))
+      : null;
+    const fileInput = el('input', {
+      type: 'file',
+      accept: 'image/jpeg,image/png,image/webp',
+      hidden: true,
+      'aria-label': 'Choose a channel wallpaper',
+    });
+
+    function paintPreview() {
+      preview.dataset.ch = themeId;
+      preview.classList.toggle('has-image', !!channel.wallpaper_url);
+      if (channel.wallpaper_url) {
+        const safe = String(channel.wallpaper_url).replace(/"/g, '%22');
+        preview.style.setProperty('--upd-image', `url("${safe}")`);
+      } else {
+        preview.style.removeProperty('--upd-image');
+      }
+    }
+    paintPreview();
+
+    function setBusy(value) {
+      busy = value;
+      uploadBtn.disabled = value;
+      if (removeBtn) removeBtn.disabled = value;
+    }
+
+    uploadBtn.onclick = () => fileInput.click();
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      if (file.type && !MEDIA_TYPES.includes(file.type)) {
+        toast('Choose a JPG, PNG or WebP image', 'error');
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        toast('Image must be 8 MB or smaller', 'error');
+        return;
+      }
+      setBusy(true);
+      uploadLabel.textContent = 'Uploading…';
+      try {
+        const res = await api.upload('/announcements/wallpaper', file, {
+          timeout: 60000,
+        });
+        applyChannel(res);
+        haptic('light');
+        toast('Channel wallpaper updated');
+        if (overlay) overlay.close();
+      } catch (e) {
+        toast(e.message || 'Could not upload the wallpaper', 'error');
+        haptic('error');
+      } finally {
+        uploadLabel.textContent = 'Upload wallpaper';
+        setBusy(false);
+      }
+    });
+
+    if (removeBtn) {
+      removeBtn.onclick = async () => {
+        setBusy(true);
+        try {
+          const res = await api.del('/announcements/wallpaper');
+          applyChannel(res);
+          haptic('light');
+          toast('Channel wallpaper removed');
+          if (overlay) overlay.close();
+        } catch (e) {
+          toast(e.message || 'Could not remove the wallpaper', 'error');
+          haptic('error');
+        } finally {
+          setBusy(false);
+        }
+      };
+    }
+
+    const wallpaperRow = el('div', { class: 'upd-wall-row' },
+      preview,
+      el('div', { class: 'upd-wall-copy' },
+        el('span', { class: 'upd-wall-title', text: 'Channel wallpaper' }),
+        el('span', {
+          class: 'upd-wall-hint',
+          text: channel.wallpaper_url
+            ? 'Shown behind every post for all players.'
+            : 'Use a photo as the fixed channel background.',
+        }),
+        el('div', { class: 'upd-wall-actions' }, uploadBtn, removeBtn)));
 
     const content = el('div', { class: 'upd-theme-panel' },
       el('div', { class: 'rm-modal-head' },
@@ -232,12 +403,16 @@ export async function render(container) {
           el('h2', { class: 'rm-modal-title', text: 'Channel theme' }),
           el('p', {
             class: 'upd-theme-sub',
-            text: 'Pick the wallpaper behind channel posts. It is saved on this device.',
+            text: 'Admin only. Theme and wallpaper apply to every player and stay fixed while posts scroll.',
           })),
         closeBtn),
+      wallpaperRow,
+      fileInput,
+      el('div', { class: 'upd-theme-divider' }),
+      el('h3', { class: 'upd-theme-section', text: 'Theme' }),
       grid);
 
-    const overlay = openSheet(content, { sheetClass: 'upd-theme-sheet' });
+    overlay = openSheet(content, { sheetClass: 'upd-theme-sheet' });
     if (!overlay) return;
     closeBtn.onclick = () => overlay.close();
   }
@@ -527,14 +702,21 @@ export async function render(container) {
       return;
     }
 
+    /* The channel theme is global and admin-controlled. Regular players get
+       the server theme but never the picker. */
+    applyChannel(res.channel || {});
+
     publishSlot.innerHTML = '';
     if (res.can_publish) {
+      headActions.prepend(themeBtn);
       publishSlot.append(el('button', {
         class: 'upd-icon-btn',
         type: 'button',
         'aria-label': 'New announcement',
         onclick: () => openComposer(load),
       }, icon('plus')));
+    } else {
+      themeBtn.remove();
     }
 
     const items = res.items || [];

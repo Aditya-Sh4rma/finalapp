@@ -1,5 +1,5 @@
-import { initData, isTelegram } from './tg.js?v=20261116c';
-import { currentNavSignal } from './router.js?v=20261116c';
+import { initData, isTelegram } from './tg.js?v=20261116d';
+import { currentNavSignal } from './router.js?v=20261116d';
 
 const BASE = '/api/v1';
 
@@ -160,6 +160,7 @@ async function upload(path, file, opts = {}) {
 export const api = {
   get: (path, query, opts = {}) => request('GET', path, undefined, { ...opts, query }),
   post: (path, body, opts) => request('POST', path, body ?? {}, opts),
+  put: (path, body, opts) => request('PUT', path, body ?? {}, opts),
   del: (path, opts) => request('DELETE', path, undefined, opts),
   upload,
 };

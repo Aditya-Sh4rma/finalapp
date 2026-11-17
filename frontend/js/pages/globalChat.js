@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261116c';
-import { store } from '../store.js?v=20261116c';
-import { onCleanup, navigate } from '../router.js?v=20261116c';
-import { el, icon, fmtTime, toast } from '../ui.js?v=20261116c';
-import { haptic } from '../tg.js?v=20261116c';
-import { idText } from '../usernames.js?v=20261116c';
-import { mountCommunityDrawer } from '../community.js?v=20261116c';
+import { api } from '../api.js?v=20261116d';
+import { store } from '../store.js?v=20261116d';
+import { onCleanup, navigate } from '../router.js?v=20261116d';
+import { el, icon, fmtTime, toast } from '../ui.js?v=20261116d';
+import { haptic } from '../tg.js?v=20261116d';
+import { idText } from '../usernames.js?v=20261116d';
+import { mountCommunityDrawer } from '../community.js?v=20261116d';
 
 let CHAT_MAX = 2000;
 const GROUP_WINDOW_MS = 180000;
