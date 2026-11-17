@@ -48,6 +48,10 @@ async def meta(tg: TgUser = Depends(get_current_user)):
 
     return {
         "chat_max_message_length": s.CHAT_MAX_MESSAGE_LENGTH,
+        "chat_text_limit_free": s.CHAT_TEXT_LIMIT_FREE,
+        "chat_text_limit_premium": s.CHAT_TEXT_LIMIT_PREMIUM,
+        "chat_rate_per_second": s.CHAT_RATE_PER_SECOND,
+        "chat_rate_per_10_seconds": s.CHAT_RATE_PER_10_SECONDS,
         "support_chat_url": s.SUPPORT_CHAT_URL,
         "img_ver": str(int(_time.time())) if not hasattr(s, "_BOOT") else s._BOOT,
     }

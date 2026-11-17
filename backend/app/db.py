@@ -47,6 +47,7 @@ trades = LazyCollection("trades", miniapp=True)
 notifications = LazyCollection("notifications", miniapp=True)
 coin_transactions = LazyCollection("coin_transactions", miniapp=True)
 global_messages = LazyCollection("global_messages", miniapp=True)
+chat_reports = LazyCollection("chat_reports", miniapp=True)
 announcements = LazyCollection("announcements", miniapp=True)
 announcement_settings = LazyCollection("announcement_settings", miniapp=True)
 conversations = LazyCollection("conversations", miniapp=True)
@@ -126,6 +127,9 @@ async def ensure_indexes():
         name="global_chat_ttl"
     )
     await global_messages.create_index([("user_id", 1), ("created_at", -1)])
+    await global_messages.create_index([("reply_to_message_id", 1)])
+    await chat_reports.create_index([("created_at", -1)])
+    await chat_reports.create_index([("message_id", 1)])
 
     await announcements.create_index([("created_at", -1)])
 

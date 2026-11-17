@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from backend.app.auth import TgUser, get_current_user
 from backend.app.routers.common import page_params
 from backend.app.services import chat as chat_service
+from backend.app.utils import iso, utcnow
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -57,22 +58,38 @@ async def mark_read(conv_id: str, tg: TgUser = Depends(get_current_user)):
 # ---------- Global community chat ----------
 
 class GlobalSendBody(BaseModel):
+    # Reject media fields and any other client-invented message shapes.
+    model_config = ConfigDict(extra="forbid")
+
+    type: str | None = None
     text: str | None = None
-    reply_to_message_id: str | None = None
     sticker_id: str | None = None
-    sticker_pack_id: str | None = None
+    reply_to_message_id: str | None = None
+
+
+class PremiumStyleBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name_color_id: str | None = None
+    bubble_style_id: str | None = None
+    badge_id: str | None = None
 
 
 @router.get("/global")
 async def global_messages(
     after: str | None = Query(None),
     before: str | None = Query(None),
-    limit: int = Query(50, le=100),
+    limit: int = Query(20, le=100),
     tg: TgUser = Depends(get_current_user),
 ):
     from backend.app.services import global_chat
 
-    return {"items": await global_chat.list_global(after, before, limit)}
+    return {
+        "items": await global_chat.list_global(after, before, limit),
+        # Server clock anchor: an empty chat still needs a cursor so polling
+        # picks up the first incoming message even if the phone clock is off.
+        "now": iso(utcnow()),
+    }
 
 
 @router.post("/global")
@@ -80,10 +97,46 @@ async def send_global(body: GlobalSendBody, tg: TgUser = Depends(get_current_use
     from backend.app.services import global_chat
 
     return await global_chat.send_global(
-        tg, body.text,
+        tg, body.type, body.text,
         reply_to_message_id=body.reply_to_message_id,
         sticker_id=body.sticker_id,
-        sticker_pack_id=body.sticker_pack_id,
+    )
+
+
+@router.delete("/global/{message_id}")
+async def delete_global(message_id: str,
+                        tg: TgUser = Depends(get_current_user)):
+    from backend.app.services import global_chat
+
+    return await global_chat.delete_message(tg, message_id)
+
+
+@router.post("/global/{message_id}/report")
+async def report_global(message_id: str, body: dict | None = None,
+                        tg: TgUser = Depends(get_current_user)):
+    from backend.app.services import global_chat
+
+    reason = (body or {}).get("reason") if isinstance(body, dict) else ""
+    return await global_chat.report_message(tg, message_id, reason or "")
+
+
+@router.get("/premium")
+async def premium_info(tg: TgUser = Depends(get_current_user)):
+    from backend.app import premium
+
+    return await premium.info_for_user(tg.id)
+
+
+@router.post("/premium/style")
+async def premium_style(body: PremiumStyleBody,
+                        tg: TgUser = Depends(get_current_user)):
+    from backend.app import premium
+
+    return await premium.set_style(
+        tg.id,
+        name_color_id=body.name_color_id,
+        bubble_style_id=body.bubble_style_id,
+        badge_id=body.badge_id,
     )
 
 
@@ -119,16 +172,29 @@ async def chat_presence(tg: TgUser = Depends(get_current_user)):
 
 @router.get("/stickers")
 async def list_sticker_packs(tg: TgUser = Depends(get_current_user)):
-    """Return all configured sticker packs with their stickers."""
+    """Return all configured sticker packs with their stickers.
+
+    Premium packs are flagged and locked for free users. The send endpoint
+    repeats the check server-side; this flag only drives the padlock UI.
+    """
+    from backend.app.db import miniapp_users
+    from backend.app.premium import is_premium
     from backend.app.services.stickers import fetch_sticker_set, STICKER_PACKS
+
+    udoc = await miniapp_users.find_one(
+        {"telegram_id": tg.id}, {"premium_until": 1}) or {}
+    premium_active = is_premium(udoc)
 
     packs_out = []
     for p in STICKER_PACKS:
         entry = await fetch_sticker_set(p["set_name"])
         if entry:
+            premium_pack = bool(p.get("premium"))
             packs_out.append({
                 "id": p["set_name"],
                 "title": p.get("title") or entry.get("title", p["set_name"]),
+                "premium": premium_pack,
+                "locked": premium_pack and not premium_active,
                 "count": entry["count"],
                 "stickers": [
                     {

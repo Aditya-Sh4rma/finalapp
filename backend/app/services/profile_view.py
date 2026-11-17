@@ -8,6 +8,7 @@ import asyncio
 
 from backend.app.config import settings
 from backend.app.db import miniapp_users, users
+from backend.app.premium import effective_style
 from backend.app.services import media, social
 from backend.app.utils import clean_username, iso
 
@@ -66,6 +67,7 @@ async def profile_card(doc: dict) -> dict:
         "avatar_url": avatar_url,
         "avatar_source": avatar_source,
         "avatar_is_custom": bool(doc.get("avatar_key")),
+        "premium_style": effective_style(doc),
     }
 
 
@@ -90,6 +92,10 @@ async def profile_card_map(
                 "miniapp_photo_url": 1,
                 "photo_url": 1,
                 "banner_key": 1,
+                "premium_until": 1,
+                "name_color_id": 1,
+                "bubble_style_id": 1,
+                "badge_id": 1,
             },
         )
     }

@@ -1,15 +1,17 @@
 import asyncio
 import re
 import time
+from collections import deque
+from datetime import datetime
 
 from backend.app.config import settings
-from backend.app.db import global_messages, miniapp_users
+from backend.app.db import chat_reports, global_messages, miniapp_users
+from backend.app.premium import effective_style, is_premium
 from backend.app.utils import ApiError, clean_username, iso, utcnow
 
-_MAX_TEXT = settings.CHAT_MAX_MESSAGE_LENGTH
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
-_last_msg = {}
+_rate_buckets: dict[int, deque[float]] = {}
 _bg_tasks: set[asyncio.Task] = set()
 
 
@@ -24,7 +26,34 @@ def sanitize(text: str) -> str:
     return _CTRL_RE.sub("", text).strip()
 
 
-def serialize_message(doc: dict) -> dict:
+def reset_rate_limits() -> None:
+    """Test helper: clear all in-memory send buckets."""
+    _rate_buckets.clear()
+
+
+def _monotonic() -> float:
+    """Indirection so tests can drive the rate-limit clock."""
+    return time.monotonic()
+
+
+def _check_rate(user_id: int) -> None:
+    now = _monotonic()
+    bucket = _rate_buckets.setdefault(int(user_id), deque())
+    window = 10.0
+    while bucket and now - bucket[0] >= window:
+        bucket.popleft()
+
+    per_second = max(1, int(settings.CHAT_RATE_PER_SECOND))
+    per_ten = max(1, int(settings.CHAT_RATE_PER_10_SECONDS))
+    min_interval = 1.0 / per_second
+    if bucket and (now - bucket[-1]) < min_interval:
+        raise ApiError(429, "RATE_LIMITED", "Slow down a little.")
+    if len(bucket) >= per_ten:
+        raise ApiError(429, "RATE_LIMITED", "Slow down a little.")
+    bucket.append(now)
+
+
+def serialize_message(doc: dict, style: dict | None = None) -> dict:
     return {
         "id": str(doc["_id"]),
         "user_id": doc["user_id"],
@@ -40,91 +69,122 @@ def serialize_message(doc: dict) -> dict:
         "sticker_is_video": doc.get("sticker_is_video"),
         "reply_to_message_id": doc.get("reply_to_message_id"),
         "reply_preview": doc.get("reply_preview"),
+        "deleted": bool(doc.get("deleted")),
+        "style": style or effective_style(None),
         "created_at": iso(doc.get("created_at")),
     }
 
 
-async def send_global(me, text: str | None = None, *,
-                      reply_to_message_id: str | None = None,
-                      sticker_id: str | None = None,
-                      sticker_pack_id: str | None = None) -> dict:
-    now = utcnow()
-    last = _last_msg.get(me.id)
-    if last and (now - last).total_seconds() < 1.0:
-        raise ApiError(429, "TOO_FAST", "You're sending messages too fast")
-    _last_msg[me.id] = now
+def _parse_message_id(raw: str):
+    from bson import ObjectId
 
-    msg_type = "text"
+    try:
+        return ObjectId(str(raw))
+    except Exception:
+        return None
+
+
+async def send_global(me, msg_type: str | None = None, text: str | None = None, *,
+                      reply_to_message_id: str | None = None,
+                      sticker_id: str | None = None) -> dict:
+    if msg_type not in ("text", "sticker"):
+        raise ApiError(400, "INVALID_MESSAGE_TYPE",
+                       "Only text and sticker messages are supported")
+
+    if msg_type == "text":
+        if sticker_id:
+            raise ApiError(400, "INVALID_MESSAGE",
+                           "A text message cannot contain a sticker")
+        if not isinstance(text, str):
+            raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
+    else:
+        if text:
+            raise ApiError(400, "INVALID_MESSAGE",
+                           "A sticker message cannot contain text")
+        if not isinstance(sticker_id, str) or not sticker_id.strip():
+            raise ApiError(400, "INVALID_STICKER", "Sticker is required")
+        sticker_id = sticker_id.strip()
+
+    udoc = await miniapp_users.find_one(
+        {"telegram_id": me.id},
+        {"premium_until": 1, "name_color_id": 1,
+         "bubble_style_id": 1, "badge_id": 1},
+    ) or {}
+
     sticker_url = None
     sticker_is_video = False
+    sticker_pack_id = None
 
-    if sticker_id:
-        from backend.app.services.stickers import fetch_sticker_set
-        entry = await fetch_sticker_set(sticker_pack_id)
-        if not entry or not entry.get("stickers"):
-            raise ApiError(400, "INVALID_PACK", "Sticker pack not found")
-        match = None
-        for s in entry["stickers"]:
-            if s["id"] == sticker_id:
-                match = s
-                break
-        if not match:
-            raise ApiError(400, "INVALID_STICKER", "Sticker not found in pack")
-        msg_type = "sticker"
-        sticker_url = match["url"]
-        sticker_is_video = bool(match.get("is_video"))
-
-    if not text and msg_type != "sticker":
-        raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
-
-    if text:
-        text = sanitize(text[: _MAX_TEXT * 2])
+    if msg_type == "text":
+        text = sanitize(text)
         if not text:
             raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
-        if len(text) > _MAX_TEXT:
-            raise ApiError(400, "MESSAGE_TOO_LONG", f"Max {_MAX_TEXT} characters")
+        limit = (max(1, int(settings.CHAT_TEXT_LIMIT_PREMIUM))
+                 if is_premium(udoc)
+                 else max(1, int(settings.CHAT_TEXT_LIMIT_FREE)))
+        if len(text) > limit:
+            raise ApiError(400, "MESSAGE_TOO_LONG",
+                           f"Max {limit} characters")
+    else:
+        from backend.app.services.stickers import find_sticker
+
+        found = await find_sticker(sticker_id)
+        if not found:
+            raise ApiError(400, "INVALID_STICKER", "Sticker not found")
+        pack = found["pack"]
+        if pack.get("premium") and not is_premium(udoc):
+            raise ApiError(403, "PREMIUM_REQUIRED",
+                           "This sticker pack requires Premium")
+        sticker = found["sticker"]
+        sticker_pack_id = pack["set_name"]
+        sticker_url = sticker["url"]
+        sticker_is_video = bool(sticker.get("is_video"))
 
     reply_preview = None
     reply_target_user = None
+    reply_to_message_id = (reply_to_message_id or "").strip() or None
     if reply_to_message_id:
-        try:
-            from bson import ObjectId as _OID
-            orig = await global_messages.find_one({"_id": _OID(reply_to_message_id)})
-            if orig:
-                reply_preview = {
-                    "id": str(orig["_id"]),
-                    "name": (orig.get("name") or "Player")[:32],
-                    "text": (orig.get("text") or "")[:80],
-                    "message_type": orig.get("message_type", "text"),
-                }
-                if orig.get("user_id") != me.id:
-                    reply_target_user = orig["user_id"]
-            else:
-                reply_preview = {"unavailable": True}
-        except Exception:
-            reply_preview = None
-        if reply_preview is None:
-            reply_to_message_id = None
+        oid = _parse_message_id(reply_to_message_id)
+        if not oid:
+            raise ApiError(400, "INVALID_REPLY", "Invalid reply message")
+        orig = await global_messages.find_one({"_id": oid})
+        if not orig:
+            raise ApiError(404, "REPLY_NOT_FOUND",
+                           "The replied-to message no longer exists")
+        deleted = bool(orig.get("deleted"))
+        reply_preview = {
+            "id": str(orig["_id"]),
+            "name": clean_username(orig.get("name"), orig.get("user_id")) or "Player",
+            "text": "" if deleted else (orig.get("text") or "")[:80],
+            "message_type": orig.get("message_type", "text"),
+            "deleted": deleted,
+        }
+        if not deleted and orig.get("user_id") != me.id:
+            reply_target_user = orig["user_id"]
 
+    # Rate limit only counts sends that passed every validation check.
+    _check_rate(me.id)
+
+    now = utcnow()
     doc = {
         "user_id": me.id,
         "name": (clean_username(me.first_name, me.id)
                  or f"Player {me.id}")[:64],
         "username": clean_username(me.username, me.id) or None,
         "photo_url": (me.photo_url or None),
-        "text": text,
+        "text": text if msg_type == "text" else None,
         "message_type": msg_type,
-        "sticker_id": sticker_id if sticker_id else None,
-        "sticker_pack_id": sticker_pack_id if sticker_id else None,
+        "sticker_id": sticker_id if msg_type == "sticker" else None,
+        "sticker_pack_id": sticker_pack_id,
         "sticker_url": sticker_url,
-        "sticker_is_video": sticker_is_video if sticker_id else None,
+        "sticker_is_video": sticker_is_video if msg_type == "sticker" else None,
         "reply_to_message_id": reply_to_message_id,
         "reply_preview": reply_preview,
+        "deleted": False,
         "created_at": now,
     }
     res = await global_messages.insert_one(doc)
 
-    # bot DM notification to the replied-to user (6h edit window, resets on read)
     if reply_target_user:
         from backend.app.services import bot_notify
         _spawn(bot_notify.notify_global_reply(reply_target_user, doc["name"]))
@@ -147,14 +207,13 @@ async def send_global(me, text: str | None = None, *,
     doc["username"] = card["username"] or None
     doc["photo_url"] = card["photo_url"]
     doc["_id"] = res.inserted_id
-    return serialize_message(doc)
+    return serialize_message(doc, card.get("premium_style"))
 
 
 async def list_global(after_iso: str | None = None,
                       before_iso: str | None = None,
-                      limit: int = 50) -> list[dict]:
+                      limit: int = 20) -> list[dict]:
     flt = {}
-    from datetime import datetime
 
     def parse(v):
         return datetime.fromisoformat(v.replace("Z", "+00:00"))
@@ -168,14 +227,17 @@ async def list_global(after_iso: str | None = None,
         raise ApiError(400, "BAD_CURSOR", "Invalid cursor")
 
     lim = min(max(limit, 1), 100)
-    direction = 1 if before_iso else -1
+    # Newest-first for the initial page and for older-history pages, so the
+    # limit always returns the slice adjacent to the cursor. ``after`` polls
+    # read forward from the oldest unseen message, which never skips a gap.
+    newest_first = not after_iso
     cursor = (
         global_messages.find(flt)
-        .sort("created_at", direction)
+        .sort("created_at", -1 if newest_first else 1)
         .limit(lim)
     )
     rows = [serialize_message(d) async for d in cursor]
-    if not before_iso:
+    if newest_first:
         rows.reverse()
     if rows:
         from backend.app.services.profile_view import profile_card_map
@@ -194,7 +256,59 @@ async def list_global(after_iso: str | None = None,
             if card:
                 row["name"] = card["name"]
                 row["photo_url"] = card["photo_url"]
+                row["style"] = card.get("premium_style") or effective_style(None)
     return rows
+
+
+async def delete_message(me, message_id: str) -> dict:
+    oid = _parse_message_id(message_id)
+    if not oid:
+        raise ApiError(400, "INVALID_MESSAGE_ID", "Invalid message id")
+    doc = await global_messages.find_one({"_id": oid})
+    if not doc:
+        raise ApiError(404, "MESSAGE_NOT_FOUND", "Message not found")
+    if doc.get("user_id") != me.id:
+        raise ApiError(403, "NOT_YOUR_MESSAGE", "You can only delete your own messages")
+
+    await global_messages.update_one(
+        {"_id": oid},
+        {
+            "$set": {
+                "deleted": True,
+                "text": None,
+                "sticker_url": None,
+                "sticker_id": None,
+                "sticker_pack_id": None,
+                "sticker_is_video": None,
+                "deleted_at": utcnow(),
+            }
+        },
+    )
+    # Replies already in the channel must immediately show that the original
+    # is gone, even though the soft-deleted row remains for tap-to-scroll.
+    await global_messages.update_many(
+        {"reply_to_message_id": message_id},
+        {"$set": {"reply_preview.deleted": True, "reply_preview.text": ""}},
+    )
+    return {"ok": True}
+
+
+async def report_message(me, message_id: str, reason: str = "") -> dict:
+    oid = _parse_message_id(message_id)
+    if not oid:
+        raise ApiError(400, "INVALID_MESSAGE_ID", "Invalid message id")
+    doc = await global_messages.find_one({"_id": oid}, {"_id": 1})
+    if not doc:
+        raise ApiError(404, "MESSAGE_NOT_FOUND", "Message not found")
+    reason = sanitize(str(reason or ""))[:200]
+    await chat_reports.insert_one({
+        "message_id": str(oid),
+        "reporter_id": me.id,
+        "message_user_id": doc.get("user_id"),
+        "reason": reason,
+        "created_at": utcnow(),
+    })
+    return {"ok": True}
 
 
 async def mark_read(me) -> int:

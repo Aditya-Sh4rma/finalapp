@@ -1,588 +1,1450 @@
-import { api } from '../api.js?v=20261116d';
-import { store } from '../store.js?v=20261116d';
-import { onCleanup, navigate } from '../router.js?v=20261116d';
-import { el, icon, fmtTime, toast } from '../ui.js?v=20261116d';
-import { haptic } from '../tg.js?v=20261116d';
-import { idText } from '../usernames.js?v=20261116d';
-import { mountCommunityDrawer } from '../community.js?v=20261116d';
+import { api } from '../api.js?v=20261117a';
+import { store } from '../store.js?v=20261117a';
+import { onCleanup, navigate } from '../router.js?v=20261117a';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261117a';
+import { haptic } from '../tg.js?v=20261117a';
+import { idText } from '../usernames.js?v=20261117a';
+import { mountCommunityDrawer } from '../community.js?v=20261117a';
 
-let CHAT_MAX = 2000;
-const GROUP_WINDOW_MS = 180000;
+const PAGE_SIZE = 20;
+const GROUP_WINDOW_MS = 2 * 60 * 1000;
+const DATE_GAP_MS = 15 * 60 * 1000;
+const RECENT_KEY = 'wr_gc_recent_stickers';
+const REDUCED_MOTION = (() => {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch (_) {
+    return false;
+  }
+})();
+
+const FREE_STYLE = {
+  premium: false,
+  name_color: '#8E8E93',
+  name_color_id: null,
+  bubble_style_id: null,
+  bubble_border: null,
+  badge_id: null,
+};
+
+const EMOJI = [
+  '😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣',
+  '😊', '😇', '🙂', '🙃', '😉', '😌', '😍', '🥰',
+  '😘', '😗', '😙', '😚', '😋', '😛', '😝', '😜',
+  '🤪', '🤨', '🧐', '🤓', '😎', '🥳', '😏', '😒',
+  '😞', '😔', '😟', '😕', '🙁', '☹️', '😣', '😖',
+  '😫', '😩', '🥺', '😢', '😭', '😤', '😠', '😡',
+  '🤬', '🤯', '😳', '🥵', '🥶', '😱', '😨', '😰',
+  '😥', '😓', '🤗', '🤔', '🤭', '🤫', '🤥', '😶',
+  '😐', '😑', '😬', '🙄', '😯', '😦', '😧', '😮',
+  '😲', '🥱', '😴', '🤤', '😪', '😵', '🤐', '🥴',
+  '🤢', '🤮', '🤧', '😷', '🤒', '🤕', '🫠', '🫡',
+];
+
+const PREMIUM_EMOJI = [
+  '💖', '💎', '👑', '🌟', '✨', '🔥', '🦊', '🌸',
+  '🍀', '🦋', '🌈', '⭐', '💫', '🎀', '🫧', '🪷',
+];
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function displayName(m) {
+  return m?.name || idText(m?.user_id) || `Player ${m?.user_id || ''}`;
+}
+
+function timeOf(m) {
+  return new Date(m?.created_at || 0).getTime() || 0;
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function clock(d) {
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function startOfDay(d) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function dayKey(d) {
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function dateLabel(m) {
+  const d = new Date(m.created_at);
+  if (Number.isNaN(d.getTime())) return '';
+  const diffDays = Math.round((startOfDay(new Date()) - startOfDay(d)) / 86400000);
+  let day;
+  if (diffDays === 0) day = 'Today';
+  else if (diffDays === 1) day = 'Yesterday';
+  else if (diffDays > 1 && diffDays < 7) day = DAYS[d.getDay()];
+  else day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return `${day} ${clock(d)}`;
+}
+
+function exactTime(m) {
+  const d = new Date(m.created_at);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${clock(d)}`;
+}
+
+function previewText(m) {
+  if (!m) return '';
+  if (m.deleted) return 'Original message deleted';
+  if (m.message_type === 'sticker') return 'Sticker';
+  return m.text || '';
+}
+
+function styleFor(m) {
+  return (m && m.style && typeof m.style === 'object') ? m.style : FREE_STYLE;
+}
+
+function readRecent() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return Array.isArray(raw) ? raw.slice(0, 24) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function writeRecent(items) {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(items.slice(0, 24))); } catch (_) {}
+}
 
 export async function render(container) {
-  container.classList.add('gc-fixed');
-  let pollIv = null;
-  let presenceIv = null;
+  const me = store.me || {};
+  const meId = me.id;
+
+  let messages = [];
   let lastTs = null;
   let oldestTs = null;
   let noMoreHistory = false;
-  let replyingTo = null;
-  let userScrolledUp = false;
   let loadingOlder = false;
-  let stickerTypingAtOpen = false;
-  let stickerScrollTimer = null;
-  const seen = new Set();
+  let loadingInitial = true;
+  let loadError = null;
+  let userScrolledUp = false;
+  let unread = 0;
+  let replyingTo = null;
+  let premiumInfo = null;
+  let myStyle = { ...FREE_STYLE };
+  let textLimit = 200;
+  let onlineState = false;
+  let onlineCount = 0;
+  let pollIv = null;
+  let presenceIv = null;
+  let blurTimer = null;
+  let disposed = false;
+  let localSeq = 0;
 
-  onCleanup(() => {
-    clearInterval(pollIv);
-    clearInterval(presenceIv);
-    replyingTo = null;
-    const tb = document.getElementById('topbar');
-    if (tb) tb.style.display = '';
-    clearTimeout(stickerScrollTimer);
-    stickerScrollTimer = null;
-    stickerTypingAtOpen = false;
+  let stickerPacks = null;
+  let stickerError = null;
+  let panelOpen = false;
+  let panelTab = 'stickers';
+  let keyboardOpen = false;
+
+  let recent = readRecent();
+  let bottomResizeObserver = null;
+
+  const page = el('div', { class: 'gcx-page' });
+  const scrollEl = el('div', {
+    class: 'gcx-scroll',
+    role: 'log',
+    'aria-live': 'polite',
+    'aria-label': 'Global chat messages',
+    'aria-relevant': 'additions',
   });
+  const innerEl = el('div', { class: 'gcx-inner' });
+  scrollEl.append(innerEl);
 
-  function dn(m) {
-    return m.name || idText(m.user_id) || 'Player ' + m.user_id;
-  }
+  const olderSpinner = el('div', { class: 'gcx-top-loading', hidden: true },
+    el('span', { class: 'gcx-spinner', 'aria-label': 'Loading older messages' }));
 
-  function scrollToBottom(force) {
-    requestAnimationFrame(() => {
-      if (force || !userScrolledUp) scrollEl.scrollTop = scrollEl.scrollHeight;
-    });
-  }
+  const onlineDot = el('span', { class: 'gcx-online-dot' });
+  const onlineText = el('span', { text: 'Connecting...' });
+  const onlineLine = el('div', { class: 'gcx-online-line' }, onlineDot, onlineText);
 
-  const onlineNum = el('span', {});
   const menuBtn = el('button', {
-    class: 'gc-menu-btn',
+    class: 'gcx-icon-btn',
     type: 'button',
-    'aria-label': 'Open community menu',
+    'aria-label': 'Open channels',
     'aria-expanded': 'false',
     'aria-controls': 'rooms-drawer',
-  }, icon('menu'));
-  const chatHeader = el('div', { class: 'row-between mb-8 gc-head' },
-    el('div', { class: 'gc-head-left' }, menuBtn,
-      el('h2', { class: 'gc-title', text: 'Global Chat' })),
-    el('span', { class: 'gc-presence' },
-      el('div', { class: 'online-dot' }), onlineNum));
+  }, icon('menu', '', 1.8));
 
-  const scrollEl = el('div', { class: 'chat-scroll' });
+  const nav = el('header', { class: 'gcx-nav' },
+    menuBtn,
+    el('div', { class: 'gcx-title-wrap' },
+      el('h1', { class: 'gcx-title', text: 'Global Chat' }),
+      onlineLine),
+    el('span', { class: 'gcx-nav-spacer', 'aria-hidden': 'true' }));
 
-  const replyNameDiv = el('div', { class: 'fw-800 fs-12 accent-text' });
-  const replyTextDiv = el('div', { class: 'muted fs-11' });
-  const replyCloseBtn = el('button', { class: 'rm-btn' }, icon('x'));
-  const replyBar = el('div', { class: 'reply-bar', style: 'display:none' },
-    el('div', { class: 'grow' }, replyNameDiv, replyTextDiv), replyCloseBtn);
-
-  const packTabsRow = el('div', { class: 'pack-tabs' });
-  const stickerGrid = el('div', { class: 'sticker-grid' });
-  const stickerCloseBtn = el('button', {
-    class: 'sticker-close',
+  const jumpBadge = el('span', { class: 'gcx-jump-badge', hidden: true });
+  const jumpBtn = el('button', {
+    class: 'gcx-jump',
     type: 'button',
-    'aria-label': 'Close stickers',
-  }, icon('x'));
-  const stickerPanel = el('div', {
-    class: 'sticker-panel',
-    'aria-hidden': 'true',
-  },
-    el('div', { class: 'sticker-head' },
-      el('span', { class: 'sticker-title', text: 'Stickers' }),
-      stickerCloseBtn),
-    packTabsRow, stickerGrid);
-  stickerPanel.inert = true;
-  /* Tapping any sticker control must not steal focus from the composer —
-     the keyboard should stay open the whole time. */
-  stickerPanel.addEventListener('mousedown', e => e.preventDefault());
+    'aria-label': 'Jump to latest messages',
+    hidden: true,
+    onclick: () => {
+      haptic('light');
+      scrollToBottom(true);
+      scrollEl.focus({ preventScroll: true });
+    },
+  }, icon('arrowDown', '', 1.8), jumpBadge);
 
-  const composerInput = el('input', {
-    type: 'text',
+  const replyName = el('div', { class: 'gcx-reply-name' });
+  const replyText = el('div', { class: 'gcx-reply-text' });
+  const replyClose = el('button', {
+    class: 'gcx-reply-close',
+    type: 'button',
+    'aria-label': 'Cancel reply',
+    onclick: () => closeReplyBar(),
+  }, icon('x', '', 1.8));
+  const replyBar = el('div', { class: 'gcx-reply', hidden: true },
+    el('div', { class: 'gcx-reply-copy' }, replyName, replyText), replyClose);
+
+  const composerInput = el('textarea', {
+    class: 'gcx-input',
+    rows: '1',
     placeholder: 'Message',
     'aria-label': 'Message',
     autocomplete: 'off',
+    autocapitalize: 'sentences',
+    spellcheck: 'true',
   });
-  const stickerToggleBtn = el('button', {
-    class: 'attach-btn',
+  const smileyBtn = el('button', {
+    class: 'gcx-smiley',
     type: 'button',
-    'aria-label': 'Stickers',
+    'aria-label': 'Open stickers and emoji',
     'aria-expanded': 'false',
-  }, icon('smile'));
+    onclick: () => togglePanel(),
+  }, icon('smile', '', 1.8));
+  const field = el('div', { class: 'gcx-field' }, composerInput, smileyBtn);
   const sendBtn = el('button', {
-    class: 'send-btn is-empty',
+    class: 'gcx-send',
     type: 'button',
     'aria-label': 'Send message',
-  }, icon('arrowUp'));
-  const composerWrap = el('div', { class: 'chat-composer is-empty' },
-    stickerToggleBtn, composerInput, sendBtn);
+    hidden: true,
+    onclick: () => sendText(),
+  }, icon('arrowUp', '', 1.8));
+  const counter = el('span', { class: 'gcx-counter', hidden: true });
+  const counterRow = el('div', { class: 'gcx-counter-row' }, counter);
+  const composer = el('div', { class: 'gcx-composer' },
+    counterRow,
+    el('div', { class: 'gcx-composer-row' }, field, sendBtn));
 
-  mountCommunityDrawer({ menuBtn });
+  const panelScroll = el('div', { class: 'gcx-panel-scroll' });
+  const panelTabs = el('div', { class: 'gcx-panel-tabs' });
+  const panel = el('div', { class: 'gcx-panel', hidden: true },
+    panelScroll, panelTabs);
 
-  let lastMeta = null;
+  /* iOS order: messages, reply bar, composer, then the keyboard-area panel. */
+  const bottomArea = el('div', { class: 'gcx-bottom' }, replyBar, composer, panel);
+  page.append(nav, scrollEl, olderSpinner, jumpBtn, bottomArea);
+  container.append(page);
 
-  function displayName(m) {
-    return m.name || idText(m.user_id) || 'Player ' + m.user_id;
+  document.body.classList.add('gcx-active');
+  const topbar = document.getElementById('topbar');
+  const tabbar = document.getElementById('tabbar');
+  if (topbar) topbar.style.display = 'none';
+
+  const drawer = mountCommunityDrawer({ menuBtn });
+
+  const reducedMotion = REDUCED_MOTION;
+
+  function myName() {
+    return me.name || me.display_name || me.first_name || idText(meId) || 'Player';
   }
 
-  function makeAvatar(m, grouped) {
-    if (grouped) return el('span', { class: 'gavatar spacer' });
-    let face;
+  function myPhoto() {
+    return me.photo_url || me.avatar_url || null;
+  }
+
+  function nearBottom() {
+    return scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <= 100;
+  }
+
+  function scrollToBottom(force) {
+    if (!force && userScrolledUp) return;
+    requestAnimationFrame(() => {
+      scrollEl.scrollTop = scrollEl.scrollHeight;
+    });
+  }
+
+  function clearUnread() {
+    unread = 0;
+    jumpBadge.hidden = true;
+    jumpBadge.textContent = '';
+  }
+
+  function updateJump() {
+    jumpBtn.hidden = !userScrolledUp;
+    jumpBadge.hidden = unread <= 0;
+    if (unread > 0) jumpBadge.textContent = unread > 99 ? '99+' : String(unread);
+    updateJumpPosition();
+  }
+
+  function updateJumpPosition() {
+    requestAnimationFrame(() => {
+      if (disposed) return;
+      const h = bottomArea.getBoundingClientRect().height;
+      jumpBtn.style.bottom = `${Math.round(h + 16)}px`;
+    });
+  }
+
+  function sortMessages() {
+    messages.sort((a, b) => {
+      const diff = timeOf(a) - timeOf(b);
+      if (diff) return diff;
+      return String(a.id).localeCompare(String(b.id));
+    });
+  }
+
+  function newestServerTs() {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (!String(messages[i].id).startsWith('local-')) return messages[i].created_at;
+    }
+    return null;
+  }
+
+  function oldestServerTs() {
+    for (const m of messages) {
+      if (!String(m.id).startsWith('local-')) return m.created_at;
+    }
+    return null;
+  }
+
+  function rememberTs(m) {
+    if (!m || String(m.id).startsWith('local-')) return;
+    if (!lastTs || m.created_at > lastTs) lastTs = m.created_at;
+    if (!oldestTs || m.created_at < oldestTs) oldestTs = m.created_at;
+  }
+
+  function avatarButton(m) {
+    const name = displayName(m);
+    const initial = (name.trim()[0] || '?').toUpperCase();
+    const face = el('span', { class: 'gcx-avatar-initial', text: initial });
     if (m.photo_url) {
-      const img = document.createElement('img');
-      img.className = 'gavatar'; img.src = m.photo_url;
-      img.loading = 'lazy'; img.referrerpolicy = 'no-referrer';
-      img.addEventListener('error', () => img.replaceWith(makeInitials(m)));
-      face = img;
-    } else {
-      face = makeInitials(m);
+      const img = el('img', {
+        src: m.photo_url,
+        alt: '',
+        loading: 'lazy',
+        decoding: 'async',
+        referrerpolicy: 'no-referrer',
+      });
+      img.addEventListener('error', () => {
+        const fallback = el('span', { class: 'gcx-avatar-initial', text: initial });
+        face.replaceWith(fallback);
+      });
+      face.textContent = '';
+      face.append(img);
     }
     return el('button', {
-      class: 'gavatar-btn',
+      class: 'gcx-avatar',
       type: 'button',
-      title: `${displayName(m)}'s profile`,
-      'aria-label': `Open ${displayName(m)}'s profile`,
+      'aria-label': `Open ${name}'s profile`,
       onclick: (e) => {
         e.stopPropagation();
-        haptic();
+        haptic('light');
         navigate(`/user/${m.user_id}`);
       },
     }, face);
   }
 
-  function makeInitials(m) {
-    return el('span', { class: 'gavatar',
-      text: ((displayName(m))[0] || '?').toUpperCase() });
+  function nameBlock(m) {
+    const style = styleFor(m);
+    const nm = el('span', { class: 'gcx-name-text', text: displayName(m) });
+    const box = el('div', {
+      class: 'gcx-name',
+      style: `color:${style.premium ? style.name_color : '#8E8E93'}`,
+    }, nm);
+    if (style.premium && style.badge_id) {
+      box.append(icon('star-filled', 'gcx-star'));
+    }
+    return box;
   }
 
-  function spinnerDiv() {
-    return el('div', { style: 'display:grid;place-items:center;padding:30px' },
-      el('div', { class: 'spinner' }));
+  function quoteNode(m) {
+    const rp = m.reply_preview || {};
+    const gone = !!rp.deleted || !!rp.unavailable;
+    const quote = el('button', {
+      class: 'gcx-quote',
+      type: 'button',
+      'aria-label': gone ? 'Original message deleted' : 'Jump to replied message',
+    },
+      el('span', { class: 'gcx-quote-name', text: rp.name || displayName(m) || 'Player' }),
+      el('span', {
+        class: 'gcx-quote-text',
+        text: gone ? 'Original message deleted' : (rp.text || (rp.message_type === 'sticker' ? 'Sticker' : '')),
+      }));
+    if (rp.id) {
+      quote.addEventListener('click', (e) => {
+        e.stopPropagation();
+        scrollToMessage(rp.id);
+      });
+    }
+    return quote;
   }
 
-  function errorState(msg) {
-    return el('div', { class: 'empty-state', style: 'margin:auto' },
-      el('div', { class: 'es-icon' }, icon('x')),
-      el('h3', { text: 'Could not load chat' }),
-      el('p', { text: msg || '' }),
-      el('button', { class: 'btn btn-primary mt-12',
-        onclick() { scrollEl.innerHTML = ''; loadHistory(); }, text: 'Retry' }));
+  function stickerNode(m) {
+    if (!m.sticker_url) {
+      return el('div', { class: 'gcx-bubble is-deleted', text: 'Sticker unavailable' });
+    }
+    if (m.sticker_is_video) {
+      return el('video', {
+        class: 'gcx-sticker',
+        src: m.sticker_url,
+        autoplay: true,
+        loop: true,
+        muted: true,
+        playsinline: true,
+        preload: 'metadata',
+        'aria-label': 'Sticker',
+      });
+    }
+    const img = el('img', {
+      class: 'gcx-sticker',
+      src: m.sticker_url,
+      alt: 'Sticker',
+      loading: 'lazy',
+      decoding: 'async',
+      referrerpolicy: 'no-referrer',
+    });
+    img.addEventListener('error', () => {
+      img.replaceWith(el('div', { class: 'gcx-bubble is-deleted', text: 'Sticker unavailable' }));
+    });
+    return img;
   }
 
-  function appendMsg(m) {
-    if (seen.has(m.id)) return;
-    seen.add(m.id);
-    renderMsgRow(m, false);
-  }
-  function insertAtTop(m) {
-    if (seen.has(m.id)) return;
-    seen.add(m.id);
-    renderMsgRow(m, true);
-  }
-  function renderMsgRow(m, prepend) {
-    const mine = m.user_id === store.me?.id;
-    const prev = lastMeta;
-    const grouped = !prepend && prev && prev.user_id === m.user_id &&
-      (new Date(m.created_at) - new Date(prev.created_at)) < GROUP_WINDOW_MS;
-
-    const row = el('div', {
-      class: `gmsg-row ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''}`,
+  function messageNode(m, mine) {
+    const style = styleFor(m);
+    const node = el('div', {
+      class: 'gcx-msg'
+        + (mine ? ' own' : '')
+        + (m._status === 'sending' ? ' is-sending' : ''),
       'data-mid': m.id,
     });
-    msgEls.set(m.id, row);
 
-    const swipe = el('div', { class: 'gmsg-swipe' });
-    const replyHint = el('div', {
-      class: 'gmsg-swipe-reply', 'aria-hidden': 'true',
-    }, icon('reply'));
-    row.append(swipe, replyHint);
-    if (!mine) swipe.append(makeAvatar(m, grouped));
+    if (m.reply_preview) node.append(quoteNode(m));
 
-    const col = el('div', { class: 'gmsg-col' });
-    if (!mine && !grouped)
-      col.append(el('div', { class: 'gmsg-name', text: displayName(m) }));
-
-    if (m.reply_preview) {
-      const rp = m.reply_preview;
-      const rq = el('div', { class: 'reply-quote' },
-        el('div', { class: 'reply-quote-name',
-          text: rp.unavailable ? '' : (rp.name || '?') }),
-        el('div', { class: 'reply-quote-text',
-          text: rp.unavailable ? 'Original message unavailable'
-            : (rp.text || (rp.message_type === 'sticker' ? 'Sticker' : '')) }));
-      if (!rp.unavailable)
-        rq.addEventListener('click', (e) => { e.stopPropagation(); scrollToMessage(rp.id); });
-      col.append(rq);
+    const line = el('div', { class: 'gcx-msg-line' });
+    if (mine && m._status === 'failed') {
+      line.append(el('button', {
+        class: 'gcx-fail',
+        type: 'button',
+        'aria-label': 'Retry sending message',
+        title: 'Tap to retry',
+        onclick: (e) => {
+          e.stopPropagation();
+          retryMessage(m);
+        },
+      }, '!'));
     }
 
-    if (m.sticker_url && m.message_type === 'sticker') {
-      const isVid = m.sticker_is_video === true ||
-        (m.sticker_is_video == null && /\.(webm|mp4)(\?|$)/.test(m.sticker_url));
-      let media;
-      if (isVid) {
-        media = el('video', { class: 'chat-sticker-img', src: m.sticker_url,
-                              autoplay: true, loop: true, muted: true,
-                              playsinline: true });
-      } else {
-        media = el('img', { class: 'chat-sticker-img', src: m.sticker_url,
-                            alt: '', referrerpolicy: 'no-referrer' });
-      }
-      media.addEventListener('error', () => {
-        const ph = el('div', { class: 'gmsg-bubble muted', style: 'font-size:12px' },
-          'Sticker unavailable');
-        media.replaceWith(ph);
-      });
-      col.append(media);
+    if (m.deleted) {
+      line.append(el('div', { class: 'gcx-bubble is-deleted', text: 'Message deleted' }));
+    } else if (m.message_type === 'sticker') {
+      line.append(stickerNode(m));
     } else {
-      col.append(el('div', { class: 'gmsg-bubble', text: m.text || '' }));
+      const bubble = el('div', { class: 'gcx-bubble', text: m.text || '' });
+      if (style.premium && style.bubble_border)
+        bubble.style.borderColor = style.bubble_border;
+      line.append(bubble);
     }
+    node.append(line);
 
-    col.append(el('div', { class: 'msg-time', style: mine ? 'text-align:right' : '',
-                           text: fmtTime(m.created_at) }));
-    swipe.append(col);
-    bindSwipeReply(row, swipe, replyHint, m);
-
-    const emptyPh = scrollEl.querySelector('.empty-state');
-    if (emptyPh) emptyPh.remove();
-
-    if (prepend) scrollEl.prepend(row); else scrollEl.append(row);
-    setLastMeta(m);
+    if (!String(m.id).startsWith('local-')) bindLongPress(node, m);
+    return node;
   }
 
-  /* Telegram-style swipe left on a message to reply. The row follows the
-     finger, a reply icon fades in on the right, and a short pull springs
-     back without starting a reply. */
-  const SWIPE_REPLY_DIST = 56;
+  function needsDivider(prev, m) {
+    if (!prev) return true;
+    const a = new Date(prev.created_at);
+    const b = new Date(m.created_at);
+    if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return true;
+    if (dayKey(a) !== dayKey(b)) return true;
+    return timeOf(m) - timeOf(prev) > DATE_GAP_MS;
+  }
 
-  function bindSwipeReply(row, swipe, hint, m) {
-    let drag = null;
-    let suppressClick = false;
+  function appendGroup(group) {
+    const mine = group[0].user_id === meId;
+    const node = el('div', { class: `gcx-group ${mine ? 'own' : 'other'}` });
+    if (mine) {
+      const col = el('div', { class: 'gcx-bubbles' });
+      group.forEach((m) => col.append(messageNode(m, true)));
+      node.append(col);
+      innerEl.append(node);
+      return;
+    }
 
-    row.addEventListener('pointerdown', (e) => {
-      if (drag) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY,
-               active: false, dx: 0 };
-    });
+    const content = el('div', { class: 'gcx-group-content' });
+    const rail = el('div', { class: 'gcx-avatar-rail' }, avatarButton(group[0]));
+    const col = el('div', { class: 'gcx-bubbles' }, nameBlock(group[0]));
+    group.forEach((m) => col.append(messageNode(m, false)));
+    content.append(rail, col);
+    node.append(content);
+    innerEl.append(node);
+  }
 
-    row.addEventListener('pointermove', (e) => {
-      if (!drag || drag.id !== e.pointerId) return;
-      const dx = e.clientX - drag.x;
-      const dy = e.clientY - drag.y;
-      if (!drag.active) {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        /* Vertical movement belongs to the chat scroller, and only a left
-           pull opens reply. */
-        if (dx >= 0 || Math.abs(dy) > Math.abs(dx) * 1.1) {
-          drag = null;
-          return;
-        }
-        drag.active = true;
-        swipe.classList.add('is-dragging');
-        try { row.setPointerCapture(e.pointerId); } catch (_) {}
-      }
-      e.preventDefault();
-      const raw = Math.min(110, -dx);
-      drag.dx = raw;
-      const pull = raw > 64 ? 64 + (raw - 64) * 0.3 : raw;
-      swipe.style.transform = `translateX(${-pull}px)`;
-      const p = Math.min(1, raw / SWIPE_REPLY_DIST);
-      hint.style.opacity = String(p);
-      hint.style.transform = `translateY(-50%) scale(${0.62 + p * 0.38})`;
-    });
+  function renderSkeleton() {
+    innerEl.innerHTML = '';
+    const wrap = el('div', { class: 'gcx-skeleton', 'aria-hidden': 'true' });
+    for (let i = 0; i < 6; i += 1) {
+      const own = i % 2 === 1;
+      const width = [118, 176, 92, 210, 140, 160][i];
+      wrap.append(el('div', { class: `gcx-skel-row${own ? ' own' : ''}` },
+        el('div', { class: 'gcx-skel-bubble', style: `width:${width}px` })));
+    }
+    innerEl.append(wrap);
+  }
 
-    const finish = (e) => {
-      if (!drag || drag.id !== e.pointerId) return;
-      const d = drag;
-      drag = null;
-      if (!d.active) return;
-      swipe.classList.remove('is-dragging');
-      swipe.style.transform = '';
-      hint.style.opacity = '0';
-      hint.style.transform = 'translateY(-50%) scale(.62)';
-      suppressClick = true;
-      setTimeout(() => { suppressClick = false; }, 80);
-      if (d.dx >= SWIPE_REPLY_DIST) {
-        haptic('light');
-        startReplyFn(m);
-      }
+  function renderMessages(mode = 'preserve') {
+    const wasNear = nearBottom();
+    const prevHeight = scrollEl.scrollHeight;
+    const prevTop = scrollEl.scrollTop;
+
+    innerEl.innerHTML = '';
+
+    if (loadingInitial) {
+      renderSkeleton();
+      return;
+    }
+
+    if (loadError) {
+      innerEl.append(el('div', { class: 'gcx-error' },
+        el('p', { text: 'Could not load chat' }),
+        el('button', {
+          class: 'gcx-retry',
+          type: 'button',
+          text: 'Retry',
+          onclick: () => boot(),
+        })));
+      return;
+    }
+
+    if (!messages.length) {
+      innerEl.append(el('div', { class: 'gcx-empty', text: 'No messages yet. Say hi.' }));
+      return;
+    }
+
+    let prev = null;
+    let group = [];
+    const flush = () => {
+      if (group.length) appendGroup(group);
+      group = [];
     };
 
-    row.addEventListener('pointerup', finish);
-    row.addEventListener('pointercancel', finish);
-    row.addEventListener('pointerleave', () => {
-      if (drag && !drag.active) drag = null;
-    });
-    row.addEventListener('click', (e) => {
-      if (!suppressClick) return;
-      e.preventDefault();
-      e.stopPropagation();
-    }, true);
-  }
-
-  function setLastMeta(m) { lastMeta = m; }
-
-  function scrollToMessage(mid) {
-    const el_ = msgEls.get(mid);
-    if (el_) {
-      el_.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setTimeout(() => { el_.style.background = ''; }, 1500);
-      el_.style.background = 'var(--accent-soft)';
-    } else {
-      toast('Original message unavailable');
-    }
-  }
-  const msgEls = new Map();
-
-  async function loadHistory() {
-    try {
-      const res = await api.get('/chat/global', { limit: 50 });
-      scrollEl.innerHTML = '';
-      msgEls.clear();
-      if (!res.items.length) {
-        scrollEl.append(el('div', { class: 'empty-state', style: 'margin:auto' },
-          el('div', { class: 'es-icon' }, icon('chat')),
-          el('h3', { text: 'Welcome to Global Chat!' }),
-          el('p', { text: 'No messages yet.' })));
-        return;
+    for (const m of messages) {
+      if (needsDivider(prev, m)) {
+        flush();
+        innerEl.append(el('div', { class: 'gcx-date' },
+          el('b', { text: dateLabel(m).split(' ').slice(0, -1).join(' ') }),
+          document.createTextNode(` ${dateLabel(m).split(' ').slice(-1)[0]}`)));
       }
-      for (const m of res.items) appendMsg(m);
-      lastTs = res.items[res.items.length - 1].created_at;
-      oldestTs = res.items[0].created_at;
-      scrollToBottom(true);
-    } catch (e) {
-      scrollEl.innerHTML = '';
-      scrollEl.append(errorState(e.message));
+      if (prev && !needsDivider(prev, m)
+          && prev.user_id === m.user_id
+          && timeOf(m) - timeOf(prev) <= GROUP_WINDOW_MS) {
+        group.push(m);
+      } else {
+        flush();
+        group = [m];
+      }
+      prev = m;
     }
-  }
+    flush();
 
-  async function loadOlder() {
-    if (loadingOlder || noMoreHistory || !oldestTs) return;
-    loadingOlder = true;
-    try {
-      const older = await api.get('/chat/global', { before: oldestTs, limit: 40 });
-      if (!older.items.length) { noMoreHistory = true; return; }
-      const prevH = scrollEl.scrollHeight;
-      const prevT = scrollEl.scrollTop;
-      for (const m of older.items.reverse()) insertAtTop(m);
-      oldestTs = older.items[0].created_at;
-      scrollEl.scrollTop = prevT + (scrollEl.scrollHeight - prevH);
-      if (older.items.length < 40) noMoreHistory = true;
-    } catch (e) { toast(e.message, 'error'); }
-    finally { loadingOlder = false; }
-  }
-
-  async function pollNewMessages() {
-    try {
-      if (!lastTs) return;
-      const fresh = await api.get('/chat/global', { after: lastTs, limit: 50 });
-      if (!fresh.items.length) return;
-      const nearBtm = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 160;
-      for (const m of fresh.items) appendMsg(m);
-      lastTs = fresh.items[fresh.items.length - 1].created_at;
-      if (nearBtm) scrollToBottom(true);
-    } catch (_) {}
-  }
-
-  async function updatePresenceAndRead() {
-    try {
-      await api.post('/chat/global/read');
-      const r = await fetch(api_base_url + '/chat/global/presence',
-        { headers: getAuthHeaderValue() });
-      if (r.ok) onlineNum.textContent = `${(await r.json()).online ?? 0} Online`;
-    } catch (_) {}
-  }
-  const api_base_url = '/api/v1';
-  function getAuthHeaderValue() {
-    const d = window.Telegram?.WebApp?.initData || '';
-    if (d) return { Authorization: `tma ${d}` };
-    const devId = new URLSearchParams(window.location.search).get('dev_id');
-    return devId ? { 'X-Dev-Id': devId } : {};
-  }
-
-  let packsLoaded = false;
-  let allPacks = [];
-  let currentPackIdx = 0;
-
-  async function loadAndShowPacks() {
-    try {
-      const res = await api.get('/chat/stickers');
-      allPacks = res.packs || [];
-      packsLoaded = true;
-      renderPackTabs();
-      showPack(currentPackIdx);
-    } catch (e) { toast(e.message, 'error'); }
-  }
-
-  function renderPackTabs() {
-    packTabsRow.innerHTML = '';
-    allPacks.forEach((pk, i) => {
-      packTabsRow.append(el('button', {
-        class: `pack-tab${i === currentPackIdx ? ' active' : ''}`, text: pk.title,
-        onclick(e) {
-          currentPackIdx = i;
-          packTabsRow.querySelectorAll('.pack-tab').forEach(t => t.classList.remove('active'));
-          e.currentTarget.classList.add('active');
-          showPack(i);
-        }}));
+    requestAnimationFrame(() => {
+      if (disposed) return;
+      if (mode === 'bottom' || (mode === 'live' && wasNear)) {
+        scrollEl.scrollTop = scrollEl.scrollHeight;
+        clearUnread();
+      } else if (mode === 'anchor') {
+        scrollEl.scrollTop = prevTop + (scrollEl.scrollHeight - prevHeight);
+      } else {
+        scrollEl.scrollTop = prevTop;
+      }
+      updateJump();
     });
   }
 
-  function showPack(idx) {
-    const pk = allPacks[idx];
-    stickerGrid.innerHTML = '';
-    if (!pk) return;
-    for (const s of pk.stickers || []) {
-      const cell = el('button', {
-        class: 'sticker-cell',
-        type: 'button',
-        'aria-label': 'Send sticker',
-        onclick() {
-          sendStickerMessage(s.id, pk.id);
-          closeStickerPanel();
-        },
-      });
-      const common = { loading: 'lazy', alt: '',
-        style: 'width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;' };
-      if (s.is_video && s.preview_url === s.url)
-        cell.append(el('video', { ...common, src: s.url, muted: true, playsinline: true, preload: 'metadata' }));
-      else
-        cell.append(el('img', { ...common, src: s.preview_url || s.url }));
-      stickerGrid.append(cell);
+  function showOlderSpinner(show) {
+    olderSpinner.hidden = !show;
+  }
+
+  function scrollToMessage(messageId) {
+    const node = Array.from(scrollEl.querySelectorAll('.gcx-msg'))
+      .find((x) => x.dataset.mid === String(messageId));
+    if (!node) {
+      toast('Original message is not loaded');
+      return;
     }
+    node.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' });
+    node.classList.add('gcx-highlight');
+    setTimeout(() => node.classList.remove('gcx-highlight'), 1000);
   }
 
-  function syncComposer() {
-    const empty = !composerInput.value.trim();
-    composerWrap.classList.toggle('is-empty', empty);
-    sendBtn.classList.toggle('is-empty', empty);
+  function bindLongPress(node, m) {
+    let timer = null;
+    let startX = 0;
+    let startY = 0;
+    let fired = false;
+
+    const clear = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+
+    node.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      fired = false;
+      clear();
+      timer = setTimeout(() => {
+        timer = null;
+        fired = true;
+        haptic('medium');
+        openMessageMenu(m);
+      }, 480);
+    });
+    node.addEventListener('pointermove', (e) => {
+      if (!timer) return;
+      if (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10) clear();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((evt) => {
+      node.addEventListener(evt, clear);
+    });
+    node.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!fired) openMessageMenu(m);
+    });
   }
 
-  function setStickerPanel(open) {
-    stickerPanel.classList.toggle('is-open', open);
-    stickerPanel.setAttribute('aria-hidden', String(!open));
-    stickerPanel.inert = !open;
-    stickerToggleBtn.classList.toggle('is-active', open);
-    stickerToggleBtn.setAttribute('aria-expanded', String(open));
-    if (open && !packsLoaded) loadAndShowPacks();
+  function menuAction(iconName, label, onClick, danger = false) {
+    return el('button', {
+      class: `gcx-menu-action${danger ? ' is-danger' : ''}`,
+      type: 'button',
+      onclick: onClick,
+    }, icon(iconName, '', 1.8), el('span', { text: label }));
   }
 
-  function openStickerPanel() {
-    /* Keep the pointerdown snapshot if the button already took focus. */
-    stickerTypingAtOpen = stickerTypingAtOpen
-      || document.activeElement === composerInput;
-    setStickerPanel(true);
-    /* The keyboard stays up; only the chat area makes room for the panel. */
-    if (stickerTypingAtOpen) composerInput.focus({ preventScroll: true });
-    clearTimeout(stickerScrollTimer);
-    stickerScrollTimer = setTimeout(() => {
-      if (!userScrolledUp) scrollEl.scrollTop = scrollEl.scrollHeight;
-    }, 300);
+  function openMessageMenu(m) {
+    if (String(m.id).startsWith('local-')) return;
+    const ov = openSheet(el('div', { class: 'gcx-menu' },
+      el('div', { class: 'gcx-menu-time', text: exactTime(m) }),
+      !m.deleted ? menuAction('reply', 'Reply', () => { ov.close(); startReply(m); }) : null,
+      !m.deleted && m.text ? menuAction('copy', 'Copy', () => { ov.close(); copyText(m.text, 'Copied'); }) : null,
+      menuAction('info', 'Report', () => { ov.close(); reportMessage(m); }),
+      m.user_id === meId ? menuAction('trash', 'Delete', async () => {
+        ov.close();
+        const ok = await confirmDialog({
+          title: 'Delete message?',
+          body: 'This removes the message for everyone.',
+          confirmText: 'Delete',
+          danger: true,
+        });
+        if (ok) deleteMessage(m);
+      }, true) : null,
+      menuAction('x', 'Cancel', () => ov.close())
+    ), { sheetClass: 'gcx-menu-sheet' });
   }
 
-  function closeStickerPanel() {
-    const keepKeyboard = stickerTypingAtOpen;
-    setStickerPanel(false);
-    clearTimeout(stickerScrollTimer);
-    stickerScrollTimer = null;
-    stickerTypingAtOpen = false;
-    if (keepKeyboard && document.activeElement !== composerInput)
-      composerInput.focus({ preventScroll: true });
-  }
-
-  async function doSend() {
-    const text = composerInput.value.trim().slice(0, CHAT_MAX);
-    if (!text) return;
-    composerInput.value = '';
-    syncComposer();
-    haptic();
-    sendBtn.setAttribute('disabled', '');
+  async function reportMessage(m) {
     try {
-      const body = { text };
-      if (replyingTo) body.reply_to_message_id = replyingTo.id;
-      const m = await api.post('/chat/global', body);
-      appendMsg(m); lastTs = m.created_at; scrollToBottom(true);
-      closeReplyBar(); api.post('/chat/global/read').catch(() => {});
+      await api.post(`/chat/global/${m.id}/report`, { reason: '' });
+      toast('Report submitted');
     } catch (e) {
-      toast(e.message, 'error');
-      composerInput.value = text;
-      syncComposer();
-      composerInput.focus({ preventScroll: true });
-    } finally {
-      sendBtn.removeAttribute('disabled');
+      toast(e.message || 'Could not report message', 'error');
     }
   }
 
-  function startReplyFn(m) {
-    replyingTo = { id: m.id, name: dn(m), text: m.sticker_url ? 'Sticker' : (m.text || '').slice(0, 80) };
-    replyNameDiv.textContent = `Replying to ${replyingTo.name}`;
-    replyTextDiv.textContent = replyingTo.text;
-    replyBar.style.display = '';
-    setTimeout(() => composerInput.focus(), 50);
+  async function deleteMessage(m) {
+    try {
+      await api.del(`/chat/global/${m.id}`);
+      m.deleted = true;
+      m.text = null;
+      m.sticker_url = null;
+      m.sticker_id = null;
+      m.reply_preview = m.reply_preview || null;
+      messages.forEach((other) => {
+        if (other.reply_preview && other.reply_preview.id === m.id) {
+          other.reply_preview.deleted = true;
+          other.reply_preview.text = '';
+        }
+      });
+      renderMessages('preserve');
+      toast('Message deleted');
+    } catch (e) {
+      toast(e.message || 'Could not delete message', 'error');
+    }
+  }
+
+  function startReply(m) {
+    replyingTo = m;
+    replyName.textContent = displayName(m);
+    replyText.textContent = previewText(m).slice(0, 80);
+    replyBar.hidden = false;
+    updateJumpPosition();
+    composerInput.focus({ preventScroll: true });
   }
 
   function closeReplyBar() {
     replyingTo = null;
-    replyBar.style.display = 'none';
+    replyBar.hidden = true;
+    updateJumpPosition();
   }
 
-  async function sendStickerMessage(sid, pid) {
+  function syncViewport() {
+    const vv = window.visualViewport;
+    if (!vv || disposed) return;
+    const expanded = keyboardOpen || panelOpen;
+    if (expanded) {
+      page.style.height = `${Math.round(vv.height)}px`;
+      page.style.top = `${Math.round(vv.offsetTop)}px`;
+      page.style.bottom = 'auto';
+    } else {
+      page.style.height = '';
+      page.style.top = '';
+      page.style.bottom = '';
+    }
+    updateJumpPosition();
+  }
+
+  function syncBottomChrome() {
+    const expanded = keyboardOpen || panelOpen;
+    page.classList.toggle('gcx-expanded', expanded);
+    if (tabbar) tabbar.style.display = expanded ? 'none' : '';
+    syncViewport();
+  }
+
+  function autoGrow() {
+    const max = 126;
+    composerInput.style.height = 'auto';
+    const next = Math.min(composerInput.scrollHeight || 36, max);
+    composerInput.style.height = `${Math.max(36, next)}px`;
+    composerInput.style.overflowY = (composerInput.scrollHeight || 0) > max ? 'auto' : 'hidden';
+    updateJumpPosition();
+  }
+
+  function updateComposer() {
+    let value = composerInput.value;
+    if (value.length > textLimit) {
+      value = value.slice(0, textLimit);
+      composerInput.value = value;
+    }
+    const hasText = !!value.trim();
+    sendBtn.hidden = !hasText;
+    const n = value.length;
+    const threshold = Math.ceil(textLimit * 0.8);
+    counter.hidden = n < threshold;
+    counter.textContent = `${n}/${textLimit}`;
+    counter.classList.toggle('at-limit', n >= textLimit);
+    autoGrow();
+    if (!userScrolledUp) scrollToBottom(false);
+  }
+
+  function applyPremiumInfo(info) {
+    premiumInfo = info;
+    myStyle = info.style || { ...FREE_STYLE };
+    textLimit = Number(info.text_limit) || 200;
+    composerInput.setAttribute('maxlength', String(textLimit));
+    updateComposer();
+    if (panelOpen) renderPanel();
+  }
+
+  async function loadPremiumInfo() {
     try {
-      haptic();
-      const body = { sticker_id: sid, sticker_pack_id: pid };
-      if (replyingTo) body.reply_to_message_id = replyingTo.id;
-      const m = await api.post('/chat/global', body);
-      appendMsg(m); lastTs = m.created_at; scrollToBottom(true);
-      closeReplyBar();
-    } catch (e) { toast(e.message, 'error'); }
+      const info = await api.get('/chat/premium');
+      if (!disposed) applyPremiumInfo(info);
+    } catch (_) {}
   }
 
-  sendBtn.addEventListener('mousedown', e => e.preventDefault());
-  sendBtn.addEventListener('click', () => doSend());
-  composerInput.addEventListener('input', () => {
-    syncComposer();
-    if (stickerPanel.classList.contains('is-open')) closeStickerPanel();
-  });
-  composerInput.addEventListener('pointerdown', () => {
-    if (stickerPanel.classList.contains('is-open')) closeStickerPanel();
-  });
-  composerInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
-  });
-  /* Remember typing focus before the button can steal it on touch. */
-  stickerToggleBtn.addEventListener('pointerdown', () => {
-    stickerTypingAtOpen = document.activeElement === composerInput;
-  });
-  stickerToggleBtn.addEventListener('mousedown', e => e.preventDefault());
-  stickerToggleBtn.addEventListener('click', () => {
-    haptic();
-    if (stickerPanel.classList.contains('is-open')) closeStickerPanel();
-    else openStickerPanel();
-  });
-  stickerCloseBtn.addEventListener('click', () => {
+  function togglePanel() {
+    if (panelOpen) closePanel();
+    else openPanel();
+  }
+
+  function openPanel(tab = 'stickers') {
+    panelOpen = true;
+    panelTab = tab;
+    panel.hidden = false;
+    smileyBtn.classList.add('is-active');
+    smileyBtn.setAttribute('aria-expanded', 'true');
+    if (document.activeElement === composerInput) composerInput.blur();
+    syncBottomChrome();
+    renderPanel();
+    ensureStickerPacks();
+    const keepBottom = nearBottom();
+    if (keepBottom) setTimeout(() => scrollToBottom(true), 80);
+  }
+
+  function closePanel() {
+    panelOpen = false;
+    panel.hidden = true;
+    smileyBtn.classList.remove('is-active');
+    smileyBtn.setAttribute('aria-expanded', 'false');
+    if (!keyboardOpen) syncBottomChrome();
+    else syncViewport();
+    updateJumpPosition();
+  }
+
+  function setPanelTab(tab) {
+    panelTab = tab;
+    renderPanel();
+  }
+
+  function panelTabButton(id, iconName, label) {
+    return el('button', {
+      class: `gcx-panel-tab${panelTab === id ? ' is-active' : ''}`,
+      type: 'button',
+      'aria-label': label,
+      'aria-pressed': panelTab === id ? 'true' : 'false',
+      onclick: () => { haptic('light'); setPanelTab(id); },
+    }, icon(iconName, '', 1.8));
+  }
+
+  function renderPanel() {
+    panelTabs.innerHTML = '';
+    panelTabs.append(
+      panelTabButton('recent', 'clock', 'Recent stickers'),
+      panelTabButton('emoji', 'smile', 'Emoji'),
+      panelTabButton('stickers', 'sticker', 'Stickers'),
+    );
+    panelTabs.querySelectorAll('.gcx-panel-tab').forEach((btn, idx) => {
+      btn.classList.toggle('is-active',
+        ['recent', 'emoji', 'stickers'][idx] === panelTab);
+    });
+
+    panelScroll.innerHTML = '';
+    if (panelTab === 'emoji') {
+      renderEmojiTab();
+      return;
+    }
+    if (panelTab === 'recent') {
+      renderRecentTab();
+      return;
+    }
+    renderStickerTab();
+  }
+
+  function sectionHead(label, unlock = false) {
+    const head = el('div', { class: 'gcx-section-head' },
+      el('span', { class: 'gcx-section-label', text: label }));
+    if (unlock) {
+      head.append(el('button', {
+        class: 'gcx-unlock',
+        type: 'button',
+        text: 'Unlock',
+        onclick: () => openPremiumSheet(),
+      }));
+    }
+    return head;
+  }
+
+  function packLocked(pk) {
+    return !!(pk && pk.premium && !(premiumInfo && premiumInfo.active));
+  }
+
+  function stickerGrid(items, { locked = false, pack = null } = {}) {
+    const grid = el('div', { class: 'gcx-grid' });
+    items.forEach((s) => {
+      const isLocked = locked || (pack && packLocked(pack));
+      const cell = el('button', {
+        class: `gcx-sticker-cell${isLocked ? ' is-locked' : ''}`,
+        type: 'button',
+        'aria-label': isLocked ? 'Locked premium sticker' : 'Send sticker',
+        onclick: () => {
+          if (isLocked) {
+            openPremiumSheet();
+            return;
+          }
+          sendSticker(s, pack);
+        },
+      });
+      /* Telegram's preview file is always a still image (WebP/JPEG), even for
+         video stickers, so the picker uses <img> for every cell. */
+      cell.append(el('img', {
+        src: s.preview_url || s.url,
+        alt: 'Sticker',
+        loading: 'lazy',
+        decoding: 'async',
+      }));
+      if (isLocked) cell.append(el('span', { class: 'gcx-lock' }, icon('lock', '', 1.8)));
+      grid.append(cell);
+    });
+    return grid;
+  }
+
+  function recentItems() {
+    return recent.map((r) => ({
+      id: r.id,
+      url: r.url,
+      preview_url: r.preview_url || r.url,
+      is_video: !!r.is_video,
+      pack_id: r.pack_id,
+      premium: !!r.premium,
+    }));
+  }
+
+  function renderRecentTab() {
+    panelScroll.append(sectionHead('Recent'));
+    const items = recentItems();
+    if (!items.length) {
+      panelScroll.append(el('div', {
+        class: 'gcx-panel-empty',
+        text: 'No recent stickers yet.',
+      }));
+      return;
+    }
+    const grid = el('div', { class: 'gcx-grid' });
+    items.forEach((s) => {
+      const locked = s.premium && !(premiumInfo && premiumInfo.active);
+      const cell = el('button', {
+        class: `gcx-sticker-cell${locked ? ' is-locked' : ''}`,
+        type: 'button',
+        'aria-label': locked ? 'Locked premium sticker' : 'Send sticker',
+        onclick: () => {
+          if (locked) { openPremiumSheet(); return; }
+          sendSticker(s, { id: s.pack_id, premium: s.premium });
+        },
+      });
+      cell.append(el('img', {
+        src: s.preview_url, alt: 'Sticker', loading: 'lazy',
+      }));
+      if (locked) cell.append(el('span', { class: 'gcx-lock' }, icon('lock', '', 1.8)));
+      grid.append(cell);
+    });
+    panelScroll.append(grid);
+  }
+
+  function renderStickerTab() {
+    if (stickerPacks === null) {
+      panelScroll.append(el('div', {
+        class: 'gcx-panel-empty',
+        text: stickerError ? 'Could not load stickers.' : 'Loading stickers...',
+      }));
+      return;
+    }
+
+    const recents = recentItems();
+    if (recents.length) {
+      panelScroll.append(sectionHead('Recent'));
+      const grid = el('div', { class: 'gcx-grid' });
+      recents.forEach((s) => {
+        const locked = s.premium && !(premiumInfo && premiumInfo.active);
+        const cell = el('button', {
+          class: `gcx-sticker-cell${locked ? ' is-locked' : ''}`,
+          type: 'button',
+          'aria-label': locked ? 'Locked premium sticker' : 'Send sticker',
+          onclick: () => {
+            if (locked) { openPremiumSheet(); return; }
+            sendSticker(s, { id: s.pack_id, premium: s.premium });
+          },
+        });
+        cell.append(el('img', {
+          src: s.preview_url, alt: 'Sticker', loading: 'lazy',
+        }));
+        if (locked) cell.append(el('span', { class: 'gcx-lock' }, icon('lock', '', 1.8)));
+        grid.append(cell);
+      });
+      panelScroll.append(grid);
+    }
+
+    stickerPacks.forEach((pk) => {
+      const locked = packLocked(pk);
+      panelScroll.append(sectionHead(locked ? 'Premium stickers' : pk.title, locked));
+      panelScroll.append(stickerGrid(pk.stickers || [], { locked, pack: pk }));
+    });
+  }
+
+  function renderEmojiTab() {
+    panelScroll.append(sectionHead('Emoji'));
+    const grid = el('div', { class: 'gcx-grid' });
+    EMOJI.forEach((emoji) => {
+      grid.append(el('button', {
+        class: 'gcx-emoji-cell',
+        type: 'button',
+        'aria-label': `Insert ${emoji}`,
+        text: emoji,
+        onclick: () => insertEmoji(emoji),
+      }));
+    });
+    panelScroll.append(grid);
+
+    const premiumActive = !!(premiumInfo && premiumInfo.active);
+    panelScroll.append(sectionHead('Premium emoji', !premiumActive));
+    const premiumGrid = el('div', { class: 'gcx-grid' });
+    PREMIUM_EMOJI.forEach((emoji) => {
+      const cell = el('button', {
+        class: `gcx-emoji-cell${premiumActive ? '' : ' is-locked'}`,
+        type: 'button',
+        'aria-label': premiumActive ? `Insert ${emoji}` : 'Locked premium emoji',
+        onclick: () => {
+          if (!premiumActive) { openPremiumSheet(); return; }
+          insertEmoji(emoji);
+        },
+      }, el('span', { class: 'gcx-emoji-char', text: emoji }));
+      if (!premiumActive)
+        cell.append(el('span', { class: 'gcx-lock' }, icon('lock', '', 1.8)));
+      premiumGrid.append(cell);
+    });
+    panelScroll.append(premiumGrid);
+  }
+
+  function insertEmoji(emoji) {
+    const start = composerInput.selectionStart ?? composerInput.value.length;
+    const end = composerInput.selectionEnd ?? start;
+    composerInput.value = composerInput.value.slice(0, start)
+      + emoji + composerInput.value.slice(end);
+    const pos = start + emoji.length;
+    updateComposer();
+    /* Keep the panel open: focusing the composer would switch back to the
+       keyboard and dismiss the picker. */
+    if (!panelOpen) composerInput.focus({ preventScroll: true });
+    try { composerInput.setSelectionRange(pos, pos); } catch (_) {}
+  }
+
+  async function ensureStickerPacks() {
+    if (stickerPacks !== null) return;
+    try {
+      const res = await api.get('/chat/stickers');
+      if (disposed) return;
+      stickerPacks = res.packs || [];
+      stickerError = null;
+      if (panelOpen) renderPanel();
+    } catch (e) {
+      if (disposed) return;
+      stickerError = e;
+      if (panelOpen) renderPanel();
+      toast(e.message || 'Could not load stickers', 'error');
+    }
+  }
+
+  function rememberRecent(sticker, pack) {
+    const entry = {
+      id: sticker.id,
+      url: sticker.url,
+      preview_url: sticker.preview_url || sticker.url,
+      is_video: !!sticker.is_video,
+      pack_id: pack?.id || null,
+      premium: !!(pack?.premium),
+    };
+    recent = [entry, ...recent.filter((x) => x.id !== entry.id)].slice(0, 24);
+    writeRecent(recent);
+  }
+
+  function openPremiumSheet() {
+    const active = !!(premiumInfo && premiumInfo.active);
+    const palette = (premiumInfo && premiumInfo.palette) || { name_colors: [], bubble_styles: [] };
+    const content = el('div', { class: 'gcx-premium' },
+      el('div', { class: 'gcx-premium-kicker' }, icon('star-filled', 'gcx-premium-star'), 'Waifu Premium'),
+      el('h2', { class: 'gcx-premium-title', text: 'Make your messages stand out' }),
+      el('p', {
+        class: 'gcx-premium-sub',
+        text: active
+          ? 'Your premium cosmetics are visible to everyone in Global Chat.'
+          : 'Premium is not active on this account. Ask the community admin to activate it.',
+      }),
+      el('ul', { class: 'gcx-premium-list' },
+        el('li', { text: 'A star badge next to your name' }),
+        el('li', { text: 'A fixed-palette name colour' }),
+        el('li', { text: 'A coloured border on your bubbles' }),
+        el('li', { text: '500 characters per message' }),
+        el('li', { text: 'Premium sticker packs and emoji' })),
+    );
+
+    if (active) {
+      const nameRow = el('div', { class: 'gcx-premium-swatches' });
+      (palette.name_colors || []).forEach((c) => {
+        const btn = el('button', {
+          class: `gcx-swatch${premiumInfo.style?.name_color_id === c.id ? ' is-active' : ''}`,
+          type: 'button',
+          'aria-label': `Name colour ${c.label}`,
+          'data-name-color': c.id,
+          onclick: async () => {
+            const ok = await savePremiumStyle({ name_color_id: c.id });
+            if (ok) {
+              nameRow.querySelectorAll('[data-name-color]').forEach((b) => {
+                b.classList.toggle('is-active', b.dataset.nameColor === c.id);
+              });
+            }
+          },
+        }, el('span', { class: 'gcx-swatch-dot', style: `background:${c.color}` }));
+        nameRow.append(btn);
+      });
+
+      const bubbleRow = el('div', { class: 'gcx-premium-swatches' });
+      (palette.bubble_styles || []).forEach((b) => {
+        const btn = el('button', {
+          class: `gcx-swatch gcx-swatch-bubble${premiumInfo.style?.bubble_style_id === b.id ? ' is-active' : ''}`,
+          type: 'button',
+          'aria-label': `Bubble border ${b.label}`,
+          'data-bubble-style': b.id,
+          onclick: async () => {
+            const ok = await savePremiumStyle({ bubble_style_id: b.id });
+            if (ok) {
+              bubbleRow.querySelectorAll('[data-bubble-style]').forEach((x) => {
+                x.classList.toggle('is-active', x.dataset.bubbleStyle === b.id);
+              });
+            }
+          },
+        }, el('span', { class: 'gcx-swatch-border', style: `border-color:${b.border}` }));
+        bubbleRow.append(btn);
+      });
+
+      content.append(
+        el('div', { class: 'gcx-premium-label', text: 'Name colour' }), nameRow,
+        el('div', { class: 'gcx-premium-label', text: 'Bubble border' }), bubbleRow,
+      );
+      if (premiumInfo.until) {
+        content.append(el('p', {
+          class: 'gcx-premium-until',
+          text: `Active until ${new Date(premiumInfo.until).toLocaleDateString()}`,
+        }));
+      }
+    }
+
+    content.append(el('button', {
+      class: 'gcx-premium-close',
+      type: 'button',
+      text: 'Close',
+      onclick: () => ov.close(),
+    }));
+    const ov = openSheet(content, { sheetClass: 'gcx-premium-sheet' });
+  }
+
+  async function savePremiumStyle(patch) {
+    try {
+      const info = await api.post('/chat/premium/style', patch);
+      if (disposed) return false;
+      applyPremiumInfo(info);
+      messages.forEach((m) => { if (m.user_id === meId) m.style = info.style; });
+      renderMessages('preserve');
+      toast('Style updated');
+      return true;
+    } catch (e) {
+      if (e.status === 403 || e.code === 'PREMIUM_REQUIRED') {
+        await loadPremiumInfo();
+        toast('Premium is not active on this account', 'error');
+      } else {
+        toast(e.message || 'Could not update style', 'error');
+      }
+      return false;
+    }
+  }
+
+  function optimisticMessage(kind, payload) {
+    const id = `local-${++localSeq}`;
+    const now = new Date().toISOString();
+    const reply = replyingTo ? {
+      id: replyingTo.id,
+      name: displayName(replyingTo),
+      text: (previewText(replyingTo) || '').slice(0, 80),
+      message_type: replyingTo.message_type,
+      deleted: !!replyingTo.deleted,
+    } : null;
+    const m = {
+      id,
+      user_id: meId,
+      name: myName(),
+      photo_url: myPhoto(),
+      text: kind === 'text' ? payload.text : null,
+      message_type: kind,
+      sticker_id: kind === 'sticker' ? payload.sticker_id : null,
+      sticker_pack_id: kind === 'sticker' ? (payload.pack_id || null) : null,
+      sticker_url: kind === 'sticker' ? payload.sticker_url : null,
+      sticker_is_video: kind === 'sticker' ? !!payload.sticker_is_video : null,
+      reply_to_message_id: replyingTo ? replyingTo.id : null,
+      reply_preview: reply,
+      deleted: false,
+      style: myStyle,
+      created_at: now,
+      _status: 'sending',
+      _body: payload.body,
+    };
+    return m;
+  }
+
+  function retryMessage(m) {
+    if (m._status !== 'failed' || !m._body) return;
+    m._status = 'sending';
+    renderMessages('preserve');
+    dispatchSend(m, m._body);
+  }
+
+  async function dispatchSend(local, body) {
+    try {
+      const server = await api.post('/chat/global', body);
+      if (disposed) return;
+      const dupIdx = messages.findIndex((x) => x.id === server.id);
+      if (dupIdx >= 0) messages.splice(dupIdx, 1);
+      const idx = messages.findIndex((x) => x.id === local.id);
+      if (idx >= 0) messages[idx] = server;
+      else messages.push(server);
+      sortMessages();
+      rememberTs(server);
+      closeReplyBar();
+      renderMessages('bottom');
+      api.post('/chat/global/read').catch(() => {});
+    } catch (e) {
+      if (disposed) return;
+      local._status = 'failed';
+      renderMessages('preserve');
+      if (e.status === 429 || e.code === 'RATE_LIMITED') toast('Slow down a little.', 'error');
+      else toast(e.message || 'Could not send message', 'error');
+    }
+  }
+
+  function sendText() {
+    const value = composerInput.value;
+    const text = value.trim();
+    if (!text) return;
+    if (text.length > textLimit) {
+      updateComposer();
+      toast(`Max ${textLimit} characters`, 'error');
+      return;
+    }
+    const body = { type: 'text', text };
+    if (replyingTo) body.reply_to_message_id = replyingTo.id;
+    const local = optimisticMessage('text', { text, body });
+    messages.push(local);
+    sortMessages();
+    composerInput.value = '';
+    updateComposer();
+    closeReplyBar();
     haptic('light');
-    closeStickerPanel();
-  });
+    renderMessages('bottom');
+    dispatchSend(local, body);
+  }
+
+  function sendSticker(sticker, pack) {
+    if (!sticker || !sticker.id) return;
+    const body = { type: 'sticker', sticker_id: sticker.id };
+    if (replyingTo) body.reply_to_message_id = replyingTo.id;
+    const local = optimisticMessage('sticker', {
+      sticker_id: sticker.id,
+      /* The sent message uses the full media file, not the still preview. */
+      sticker_url: sticker.url,
+      sticker_is_video: !!sticker.is_video,
+      pack_id: pack?.id || null,
+      body,
+    });
+    messages.push(local);
+    sortMessages();
+    rememberRecent(sticker, pack);
+    haptic('light');
+    closeReplyBar();
+    if (panelOpen) closePanel();
+    renderMessages('bottom');
+    dispatchSend(local, body);
+  }
+
+  async function loadOlder() {
+    if (loadingOlder || noMoreHistory || loadingInitial) return;
+    if (!oldestTs) return;
+    loadingOlder = true;
+    showOlderSpinner(true);
+    const prevHeight = scrollEl.scrollHeight;
+    const prevTop = scrollEl.scrollTop;
+    try {
+      const res = await api.get('/chat/global', { before: oldestTs, limit: PAGE_SIZE });
+      if (disposed) return;
+      const items = res.items || [];
+      if (!items.length) {
+        noMoreHistory = true;
+        return;
+      }
+      const existing = new Set(messages.map((m) => m.id));
+      items.forEach((m) => {
+        if (!existing.has(m.id)) {
+          messages.push(m);
+          existing.add(m.id);
+        }
+      });
+      sortMessages();
+      oldestTs = items[0].created_at;
+      if (items.length < PAGE_SIZE) noMoreHistory = true;
+      showOlderSpinner(false);
+      loadingOlder = false;
+      renderMessages('preserve');
+      requestAnimationFrame(() => {
+        scrollEl.scrollTop = prevTop + (scrollEl.scrollHeight - prevHeight);
+      });
+    } catch (e) {
+      toast(e.message || 'Could not load older messages', 'error');
+    } finally {
+      loadingOlder = false;
+      showOlderSpinner(false);
+    }
+  }
+
+  async function pollNewMessages() {
+    if (disposed || loadingInitial || !lastTs) return;
+    try {
+      const near = nearBottom();
+      const fresh = await api.get('/chat/global', { after: lastTs, limit: 50 });
+      if (disposed) return;
+      const items = fresh.items || [];
+      if (!items.length) return;
+      const existing = new Set(messages.map((m) => m.id));
+      let incoming = 0;
+      items.forEach((m) => {
+        if (existing.has(m.id)) return;
+        messages.push(m);
+        existing.add(m.id);
+        if (m.user_id !== meId) incoming += 1;
+      });
+      if (!items.length) return;
+      sortMessages();
+      const latest = items[items.length - 1];
+      if (!lastTs || latest.created_at > lastTs) lastTs = latest.created_at;
+      if (!oldestTs || items[0].created_at < oldestTs) oldestTs = items[0].created_at;
+      if (near) {
+        clearUnread();
+        renderMessages('bottom');
+      } else {
+        unread += incoming;
+        renderMessages('live');
+        updateJump();
+      }
+    } catch (_) {}
+  }
+
+  function setOnline(n) {
+    onlineState = true;
+    onlineCount = Math.max(0, Number(n) || 0);
+    onlineLine.classList.add('is-online');
+    onlineText.textContent = `${onlineCount} online`;
+  }
+
+  function setOffline() {
+    onlineState = false;
+    onlineLine.classList.remove('is-online');
+    onlineText.textContent = 'Connecting...';
+  }
+
+  async function updatePresence() {
+    if (!navigator.onLine) { setOffline(); return; }
+    try {
+      const res = await api.post('/chat/global/read');
+      if (!disposed) setOnline(res.online);
+    } catch (_) {
+      if (!disposed) setOffline();
+    }
+  }
+
+  async function boot() {
+    loadingInitial = true;
+    loadError = null;
+    renderMessages('preserve');
+    loadPremiumInfo();
+    try {
+      const res = await api.get('/chat/global', { limit: PAGE_SIZE });
+      if (disposed) return;
+      messages = (res.items || []).slice();
+      sortMessages();
+      lastTs = newestServerTs() || res.now || new Date().toISOString();
+      oldestTs = oldestServerTs();
+      loadingInitial = false;
+      renderMessages('bottom');
+      updatePresence();
+    } catch (e) {
+      if (disposed) return;
+      loadingInitial = false;
+      loadError = e;
+      renderMessages('preserve');
+      setOffline();
+    }
+  }
+
+  composerInput.addEventListener('input', updateComposer);
   composerInput.addEventListener('focus', () => {
-    if (stickerPanel.classList.contains('is-open')) closeStickerPanel();
+    if (panelOpen) {
+      panelOpen = false;
+      panel.hidden = true;
+      smileyBtn.classList.remove('is-active');
+      smileyBtn.setAttribute('aria-expanded', 'false');
+    }
+    keyboardOpen = true;
+    syncBottomChrome();
+    setTimeout(() => { if (!userScrolledUp) scrollToBottom(false); }, 250);
   });
-  replyCloseBtn.addEventListener('click', closeReplyBar);
+  composerInput.addEventListener('blur', () => {
+    keyboardOpen = false;
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(() => {
+      if (!panelOpen && !disposed) syncBottomChrome();
+    }, 120);
+  });
+  composerInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendText();
+    }
+  });
+
+  smileyBtn.addEventListener('pointerdown', (e) => e.preventDefault());
+  sendBtn.addEventListener('pointerdown', (e) => e.preventDefault());
+  replyClose.addEventListener('pointerdown', (e) => e.preventDefault());
+
+  replyBar.addEventListener('click', (e) => {
+    if (e.target === replyClose || replyClose.contains(e.target)) return;
+    if (replyingTo) scrollToMessage(replyingTo.id);
+  });
 
   scrollEl.addEventListener('scroll', () => {
-    userScrolledUp = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight > 80;
-    if (scrollEl.scrollTop < 100 && oldestTs && !noMoreHistory)
+    const up = !nearBottom();
+    if (up !== userScrolledUp) {
+      userScrolledUp = up;
+      if (!up) clearUnread();
+      updateJump();
+    }
+    if (scrollEl.scrollTop < 60 && !loadingOlder && !noMoreHistory
+        && !loadingInitial && messages.length) {
       loadOlder();
+    }
   });
 
-  const topbar = document.getElementById('topbar');
-  if (topbar) topbar.style.display = 'none';
+  window.addEventListener('online', updatePresence);
+  window.addEventListener('offline', setOffline);
+  window.addEventListener('resize', syncViewport);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncViewport);
+    window.visualViewport.addEventListener('scroll', syncViewport);
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    bottomResizeObserver = new ResizeObserver(updateJumpPosition);
+    bottomResizeObserver.observe(bottomArea);
+  }
 
-  container.append(
-    chatHeader,
-    el('div', { style: 'flex:1;display:flex;flex-direction:column;min-height:0' }, scrollEl),
-    replyBar,
-    stickerPanel,
-    composerWrap,
-  );
+  onCleanup(() => {
+    disposed = true;
+    clearInterval(pollIv);
+    clearInterval(presenceIv);
+    clearTimeout(blurTimer);
+    if (bottomResizeObserver) bottomResizeObserver.disconnect();
+    window.removeEventListener('online', updatePresence);
+    window.removeEventListener('offline', setOffline);
+    window.removeEventListener('resize', syncViewport);
+    if (window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', syncViewport);
+      window.visualViewport.removeEventListener('scroll', syncViewport);
+    }
+    if (topbar) topbar.style.display = '';
+    if (tabbar) tabbar.style.display = '';
+    document.body.classList.remove('gcx-active');
+    try { drawer?.close?.(); } catch (_) {}
+  });
 
-  api.get('/meta').then(m => {
-    CHAT_MAX = m.chat_max_message_length || 2000;
-    composerInput.setAttribute('maxlength', String(CHAT_MAX));
-  }).catch(() => {});
-
-  scrollEl.append(spinnerDiv());
-  loadHistory();
-  updatePresenceAndRead();
-  scrollToBottom(true);
+  updateComposer();
+  autoGrow();
+  renderMessages('preserve');
+  requestAnimationFrame(updateJumpPosition);
+  boot();
   pollIv = setInterval(pollNewMessages, 2500);
-  presenceIv = setInterval(updatePresenceAndRead, 30000);
+  presenceIv = setInterval(updatePresence, 30000);
 }

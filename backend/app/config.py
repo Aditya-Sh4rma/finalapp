@@ -82,6 +82,10 @@ class Settings:
     MINES_IDLE_TTL_SECONDS = _int("MINES_IDLE_TTL_SECONDS", 3600)
 
     CHAT_MAX_MESSAGE_LENGTH = _int("CHAT_MAX_MESSAGE_LENGTH", 2000)
+    CHAT_TEXT_LIMIT_FREE = _int("CHAT_TEXT_LIMIT_FREE", 200)
+    CHAT_TEXT_LIMIT_PREMIUM = _int("CHAT_TEXT_LIMIT_PREMIUM", 500)
+    CHAT_RATE_PER_SECOND = _int("CHAT_RATE_PER_SECOND", 1)
+    CHAT_RATE_PER_10_SECONDS = _int("CHAT_RATE_PER_10_SECONDS", 5)
 
     # Telegram IDs allowed to publish official announcements.
     ADMIN_IDS = _list_int("ADMIN_IDS", [])

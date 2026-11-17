@@ -32,6 +32,10 @@ async def ensure_user(tg_user) -> dict:
                 "welcome_granted": False,
                 "global_chat_last_read": None,
                 "announcements_last_read_id": None,
+                "premium_until": None,
+                "name_color_id": None,
+                "bubble_style_id": None,
+                "badge_id": None,
                 "created_at": utcnow(),
             }
         },

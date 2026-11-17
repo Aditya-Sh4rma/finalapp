@@ -17,17 +17,9 @@ import time
 import httpx
 
 from backend.app.config import settings
+from backend.app.sticker_config import PACKS_BY_NAME, STICKER_PACKS
 
 logger = logging.getLogger(__name__)
-
-STICKER_PACKS = [
-    {"set_name": "set_4382_by_makestick3_bot"},
-    {"set_name": "Ammahdlaj"},
-    {"set_name": "DanuMaMuuPaing"},
-    {"set_name": "spiderdodol"},
-    {"set_name": "set_2901_by_makestick3_bot"},
-    {"set_name": "gdektochto"},
-]
 
 # ---- in-memory cache ----
 _SET_CACHE: dict[str, dict] = {}       # set_name -> {"title","count","stickers","expires"}
@@ -187,10 +179,39 @@ async def get_sticker_file_bytes(file_path: str) -> bytes | None:
     return None
 
 
-def validate_sticker(sticker_id: str, pack_id: str) -> bool:
+def _cached_match(sticker_id: str) -> dict | None:
     for p in STICKER_PACKS:
-        key = f"set:{p['set_name']}"
-        entry = _SET_CACHE.get(key)
+        entry = _SET_CACHE.get(f"set:{p['set_name']}")
+        if not entry or time.time() >= entry["expires"]:
+            continue
+        for s in entry.get("stickers", []):
+            if s["id"] == sticker_id:
+                return {"pack": p, "entry": entry, "sticker": s}
+    return None
+
+
+async def find_sticker(sticker_id: str) -> dict | None:
+    """Find a sticker across the configured packs, using the warm cache first."""
+    if not sticker_id:
+        return None
+    match = _cached_match(sticker_id)
+    if match:
+        return match
+    for p in STICKER_PACKS:
+        entry = await fetch_sticker_set(p["set_name"])
+        if not entry:
+            continue
+        for s in entry.get("stickers", []):
+            if s["id"] == sticker_id:
+                return {"pack": p, "entry": entry, "sticker": s}
+    return None
+
+
+def validate_sticker(sticker_id: str, pack_id: str | None = None) -> bool:
+    py = PACKS_BY_NAME.get(pack_id) if pack_id else None
+    packs = [py] if py else STICKER_PACKS
+    for p in packs:
+        entry = _SET_CACHE.get(f"set:{p['set_name']}")
         if entry and time.time() < entry["expires"]:
             for s in entry.get("stickers", []):
                 if s["id"] == sticker_id:
@@ -208,5 +229,6 @@ def get_all_packs_summary() -> list[dict]:
             "id": p["set_name"],
             "title": p.get("title") or (entry.get("title") if fresh else None) or p["set_name"],
             "count": count,
+            "premium": bool(p.get("premium")),
         })
     return out
