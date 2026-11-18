@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261117a';
-import { store } from '../store.js?v=20261117a';
-import { onCleanup, navigate } from '../router.js?v=20261117a';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261117a';
-import { haptic } from '../tg.js?v=20261117a';
-import { idText } from '../usernames.js?v=20261117a';
-import { mountCommunityDrawer } from '../community.js?v=20261117a';
+import { api } from '../api.js?v=20261118a';
+import { store } from '../store.js?v=20261118a';
+import { onCleanup, navigate } from '../router.js?v=20261118a';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261118a';
+import { haptic } from '../tg.js?v=20261118a';
+import { idText } from '../usernames.js?v=20261118a';
+import { mountCommunityDrawer } from '../community.js?v=20261118a';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -39,11 +39,6 @@ const EMOJI = [
   '😐', '😑', '😬', '🙄', '😯', '😦', '😧', '😮',
   '😲', '🥱', '😴', '🤤', '😪', '😵', '🤐', '🥴',
   '🤢', '🤮', '🤧', '😷', '🤒', '🤕', '🫠', '🫡',
-];
-
-const PREMIUM_EMOJI = [
-  '💖', '💎', '👑', '🌟', '✨', '🔥', '🦊', '🌸',
-  '🍀', '🦋', '🌈', '⭐', '💫', '🎀', '🫧', '🪷',
 ];
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -592,18 +587,26 @@ export async function render(container) {
     let startX = 0;
     let startY = 0;
     let fired = false;
+    let swiped = false;
+    let tracking = false;
 
-    const clear = () => {
+    const stopTimer = () => {
       if (timer) clearTimeout(timer);
       timer = null;
     };
 
     node.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      // Let quote/retry buttons handle their own taps.
+      if (e.target.closest('button, a')) return;
       startX = e.clientX;
       startY = e.clientY;
       fired = false;
-      clear();
+      swiped = false;
+      tracking = true;
+      stopTimer();
+      node.style.transform = '';
+      try { node.setPointerCapture(e.pointerId); } catch (_) {}
       timer = setTimeout(() => {
         timer = null;
         fired = true;
@@ -611,13 +614,43 @@ export async function render(container) {
         openMessageMenu(m);
       }, 480);
     });
+
     node.addEventListener('pointermove', (e) => {
-      if (!timer) return;
-      if (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10) clear();
+      if (!tracking) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+
+      /* Horizontal left drag (iMessage style) replies; vertical movement
+         stays a normal list scroll. */
+      if (!swiped && dx < -12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        stopTimer();
+        node.style.transform = `translateX(${Math.max(-56, dx)}px)`;
+        if (dx <= -56) {
+          swiped = true;
+          fired = true;
+          node.style.transform = '';
+          if (!m.deleted) {
+            haptic('light');
+            startReply(m);
+          }
+        }
+        return;
+      }
+
+      if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+        stopTimer();
+        node.style.transform = '';
+      }
     });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach((evt) => {
-      node.addEventListener(evt, clear);
-    });
+
+    const end = () => {
+      tracking = false;
+      stopTimer();
+      node.style.transform = '';
+    };
+    node.addEventListener('pointerup', end);
+    node.addEventListener('pointercancel', end);
+
     node.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (!fired) openMessageMenu(m);
@@ -974,25 +1007,6 @@ export async function render(container) {
       }));
     });
     panelScroll.append(grid);
-
-    const premiumActive = !!(premiumInfo && premiumInfo.active);
-    panelScroll.append(sectionHead('Premium emoji', !premiumActive));
-    const premiumGrid = el('div', { class: 'gcx-grid' });
-    PREMIUM_EMOJI.forEach((emoji) => {
-      const cell = el('button', {
-        class: `gcx-emoji-cell${premiumActive ? '' : ' is-locked'}`,
-        type: 'button',
-        'aria-label': premiumActive ? `Insert ${emoji}` : 'Locked premium emoji',
-        onclick: () => {
-          if (!premiumActive) { openPremiumSheet(); return; }
-          insertEmoji(emoji);
-        },
-      }, el('span', { class: 'gcx-emoji-char', text: emoji }));
-      if (!premiumActive)
-        cell.append(el('span', { class: 'gcx-lock' }, icon('lock', '', 1.8)));
-      premiumGrid.append(cell);
-    });
-    panelScroll.append(premiumGrid);
   }
 
   function insertEmoji(emoji) {
@@ -1054,7 +1068,7 @@ export async function render(container) {
         el('li', { text: 'A fixed-palette name colour' }),
         el('li', { text: 'A coloured border on your bubbles' }),
         el('li', { text: '500 characters per message' }),
-        el('li', { text: 'Premium sticker packs and emoji' })),
+        el('li', { text: 'Premium sticker packs' })),
     );
 
     if (active) {

@@ -1,8 +1,8 @@
-import { api } from '../api.js?v=20261117a';
-import * as theme from '../theme.js?v=20261117a';
-import { navigate } from '../router.js?v=20261117a';
-import { haptic, syncChrome } from '../tg.js?v=20261117a';
-import { el, icon, openSheet } from '../ui.js?v=20261117a';
+import { api } from '../api.js?v=20261118a';
+import * as theme from '../theme.js?v=20261118a';
+import { navigate } from '../router.js?v=20261118a';
+import { haptic, syncChrome } from '../tg.js?v=20261118a';
+import { el, icon, openSheet } from '../ui.js?v=20261118a';
 
 const THEME_ORBS = {
   sakura: ['linear-gradient(135deg,#D63359,#8E2342)', 'rgba(214,51,89,.5)'],

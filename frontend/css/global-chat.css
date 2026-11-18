@@ -45,8 +45,7 @@ body.gcx-active .page { padding: 0; }
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.gcx-page button:focus-visible,
-.gcx-page textarea:focus-visible {
+.gcx-page button:focus-visible {
   outline: 2px solid #FF375F;
   outline-offset: 2px;
 }
@@ -265,6 +264,10 @@ body.gcx-active .page { padding: 0; }
   align-items: flex-start;
   max-width: 100%;
   min-width: 0;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .gcx-group.own .gcx-msg { align-items: flex-end; }
 .gcx-msg + .gcx-msg { margin-top: 3px; }
@@ -570,6 +573,8 @@ body.gcx-active .page { padding: 0; }
   border-radius: 19px;
   background: transparent;
 }
+/* Focus ring follows the oval field, never the square textarea inside it. */
+.gcx-field:focus-within { border-color: #FF375F; }
 .gcx-input {
   flex: 1;
   min-width: 0;

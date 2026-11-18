@@ -1,10 +1,10 @@
-import { api, devAuth } from '../js/api.js?v=20261117a';
-import { el } from '../js/ui.js?v=20261117a';
-import { navigate } from '../js/router.js?v=20261117a';
-import { mediaSource } from '../js/mediaShield.js?v=20261117a';
-import { haptic, isTelegram, initData } from '../js/tg.js?v=20261117a';
+import { api, devAuth } from '../js/api.js?v=20261118a';
+import { el } from '../js/ui.js?v=20261118a';
+import { navigate } from '../js/router.js?v=20261118a';
+import { mediaSource } from '../js/mediaShield.js?v=20261118a';
+import { haptic, isTelegram, initData } from '../js/tg.js?v=20261118a';
 import { playSong, stopAudio, pauseLocal, resumeLocal, isPlaying,
-         getCurrentPosition, syncServerTime, onAudioEnded } from './audio.js?v=20261117a';
+         getCurrentPosition, syncServerTime, onAudioEnded } from './audio.js?v=20261118a';
 
 const SIZE = 60;
 const FLING_SPEED = 1.2;
