@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261118c';
-import { store } from '../store.js?v=20261118c';
-import { onCleanup, navigate } from '../router.js?v=20261118c';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261118c';
-import { haptic } from '../tg.js?v=20261118c';
-import { idText } from '../usernames.js?v=20261118c';
-import { mountCommunityDrawer } from '../community.js?v=20261118c';
+import { api } from '../api.js?v=20261118d';
+import { store } from '../store.js?v=20261118d';
+import { onCleanup, navigate } from '../router.js?v=20261118d';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261118d';
+import { haptic } from '../tg.js?v=20261118d';
+import { idText } from '../usernames.js?v=20261118d';
+import { mountCommunityDrawer } from '../community.js?v=20261118d';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -618,6 +618,8 @@ export async function render(container) {
     let tracking = false;
     let swipeReady = false;
     let lastDx = 0;
+    let lastGestureEnd = 0;
+    let captured = false;
 
     const stopTimer = () => {
       if (timer) clearTimeout(timer);
@@ -633,14 +635,16 @@ export async function render(container) {
 
     node.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      // Let quote/retry buttons handle their own taps.
-      if (e.target.closest('button, a')) return;
+      // Let the retry button handle its own taps. The quote is part of the
+      // gesture surface too, so swiping or long-pressing it still works.
+      if (e.target.closest('.gcx-fail')) return;
       startX = e.clientX;
       startY = e.clientY;
       fired = false;
       tracking = true;
       swipeReady = false;
       lastDx = 0;
+      lastGestureEnd = 0;
       stopTimer();
       resetSwipe();
       /* Center the reply hint on the bubble, not on the quote above it. */
@@ -651,7 +655,7 @@ export async function render(container) {
         node.style.setProperty(
           '--swipe-hint-y', `${lr.top - nr.top + lr.height / 2}px`);
       }
-      try { node.setPointerCapture(e.pointerId); } catch (_) {}
+      captured = false;
       timer = setTimeout(() => {
         timer = null;
         fired = true;
@@ -674,6 +678,12 @@ export async function render(container) {
         stopTimer();
         fired = true;
         lastDx = dx;
+        /* Capture only once the drag is clearly horizontal, so a simple tap
+           on the quote still receives its own click. */
+        if (!captured) {
+          try { node.setPointerCapture(e.pointerId); } catch (_) {}
+          captured = true;
+        }
         node.classList.add('is-swiping');
         node.style.setProperty('--swipe-x', `${Math.max(-SWIPE_MAX, dx)}px`);
         if (dx <= -SWIPE_TRIGGER && !swipeReady) {
@@ -698,15 +708,26 @@ export async function render(container) {
       tracking = false;
       stopTimer();
       const shouldReply = swipeReady && lastDx <= -SWIPE_TRIGGER;
+      const wasGesture = fired;
       // Re-enable the snap-back transition before clearing the offset.
       node.classList.remove('is-swiping', 'is-swipe-ready');
       node.style.removeProperty('--swipe-x');
       swipeReady = false;
       lastDx = 0;
+      if (wasGesture) lastGestureEnd = Date.now();
       if (shouldReply && !m.deleted) startReply(m);
     };
     node.addEventListener('pointerup', end);
     node.addEventListener('pointercancel', end);
+
+    /* A swipe or long press that began on the quote must not also trigger
+       the quote's jump-to-message click when the finger lifts. */
+    node.addEventListener('click', (e) => {
+      if (lastGestureEnd && Date.now() - lastGestureEnd < 500) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
 
     node.addEventListener('contextmenu', (e) => {
       e.preventDefault();
