@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261118b';
-import { store } from '../store.js?v=20261118b';
-import { onCleanup, navigate } from '../router.js?v=20261118b';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261118b';
-import { haptic } from '../tg.js?v=20261118b';
-import { idText } from '../usernames.js?v=20261118b';
-import { mountCommunityDrawer } from '../community.js?v=20261118b';
+import { api } from '../api.js?v=20261118c';
+import { store } from '../store.js?v=20261118c';
+import { onCleanup, navigate } from '../router.js?v=20261118c';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261118c';
+import { haptic } from '../tg.js?v=20261118c';
+import { idText } from '../usernames.js?v=20261118c';
+import { mountCommunityDrawer } from '../community.js?v=20261118c';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -427,7 +427,6 @@ export async function render(container) {
 
     node.append(el('span', { class: 'gcx-swipe-hint', 'aria-hidden': 'true' },
       icon('reply', '', 1.8)));
-    if (m.reply_preview) node.append(quoteNode(m));
 
     const line = el('div', { class: 'gcx-msg-line' });
     if (mine && m._status === 'failed') {
@@ -446,9 +445,22 @@ export async function render(container) {
     if (m.deleted) {
       line.append(el('div', { class: 'gcx-bubble is-deleted', text: 'Message deleted' }));
     } else if (m.message_type === 'sticker') {
-      line.append(stickerNode(m));
+      const sticker = stickerNode(m);
+      if (m.reply_preview) {
+        /* Stickers have no bubble of their own, so the quote attaches to
+           them as a compact caption above the image. */
+        line.append(el('div', {
+          class: `gcx-sticker-stack${mine ? ' own' : ''}`,
+        }, quoteNode(m), sticker));
+      } else {
+        line.append(sticker);
+      }
     } else {
-      const bubble = el('div', { class: 'gcx-bubble', text: m.text || '' });
+      const bubble = el('div', { class: 'gcx-bubble' });
+      /* The quote lives inside the bubble, like the message it belongs to,
+         instead of floating above it as a second bubble. */
+      if (m.reply_preview) bubble.append(quoteNode(m));
+      bubble.append(el('span', { class: 'gcx-text', text: m.text || '' }));
       if (style.premium && style.bubble_border)
         bubble.style.borderColor = style.bubble_border;
       line.append(bubble);

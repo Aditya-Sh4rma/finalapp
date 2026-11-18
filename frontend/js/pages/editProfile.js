@@ -1,8 +1,8 @@
-import { api } from '../api.js?v=20261118b';
-import { store } from '../store.js?v=20261118b';
-import { navigate, onCleanup } from '../router.js?v=20261118b';
-import { haptic } from '../tg.js?v=20261118b';
-import { el, icon, toast, openSheet } from '../ui.js?v=20261118b';
+import { api } from '../api.js?v=20261118c';
+import { store } from '../store.js?v=20261118c';
+import { navigate, onCleanup } from '../router.js?v=20261118c';
+import { haptic } from '../tg.js?v=20261118c';
+import { el, icon, toast, openSheet } from '../ui.js?v=20261118c';
 
 const NAME_MAX = 32;
 const BIO_MAX = 150;

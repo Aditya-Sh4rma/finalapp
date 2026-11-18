@@ -1,10 +1,10 @@
-import { api } from '../js/api.js?v=20261118b';
-import { store } from '../js/store.js?v=20261118b';
-import { el, icon, fmt, toast } from '../js/ui.js?v=20261118b';
-import { navigate, onCleanup } from '../js/router.js?v=20261118b';
-import { haptic } from '../js/tg.js?v=20261118b';
+import { api } from '../js/api.js?v=20261118c';
+import { store } from '../js/store.js?v=20261118c';
+import { el, icon, fmt, toast } from '../js/ui.js?v=20261118c';
+import { navigate, onCleanup } from '../js/router.js?v=20261118c';
+import { haptic } from '../js/tg.js?v=20261118c';
 import { playChip, playStart, playReveal, playBoom, playCashout,
-         toggleMute, isMuted } from './sounds.js?v=20261118b';
+         toggleMute, isMuted } from './sounds.js?v=20261118c';
 
 let viewGen = 0;
 let state = 'LOADING';

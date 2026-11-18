@@ -1,8 +1,8 @@
-import { el } from '../ui.js?v=20261118b';
-import { onCleanup } from '../router.js?v=20261118b';
-import { haptic } from '../tg.js?v=20261118b';
-import * as harem from './harem.js?v=20261118b';
-import * as auction from './auction.js?v=20261118b';
+import { el } from '../ui.js?v=20261118c';
+import { onCleanup } from '../router.js?v=20261118c';
+import { haptic } from '../tg.js?v=20261118c';
+import * as harem from './harem.js?v=20261118c';
+import * as auction from './auction.js?v=20261118c';
 
 const AUCTION_SUBS = new Set(['browse', 'mine', 'bids']);
 
