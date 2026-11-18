@@ -297,7 +297,8 @@ async def report_message(me, message_id: str, reason: str = "") -> dict:
     oid = _parse_message_id(message_id)
     if not oid:
         raise ApiError(400, "INVALID_MESSAGE_ID", "Invalid message id")
-    doc = await global_messages.find_one({"_id": oid}, {"_id": 1})
+    doc = await global_messages.find_one(
+        {"_id": oid}, {"_id": 1, "user_id": 1})
     if not doc:
         raise ApiError(404, "MESSAGE_NOT_FOUND", "Message not found")
     reason = sanitize(str(reason or ""))[:200]

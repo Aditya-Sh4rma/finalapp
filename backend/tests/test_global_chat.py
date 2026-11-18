@@ -350,6 +350,8 @@ async def test_report_stores_row(store):
     await gc.report_message(tg(42), str(oid), "spam")
     assert len(store["reports"].rows) == 1
     assert store["reports"].rows[0]["message_id"] == str(oid)
+    assert store["reports"].rows[0]["message_user_id"] == 99
+    assert store["reports"].rows[0]["reporter_id"] == 42
     assert store["reports"].rows[0]["reason"] == "spam"
 
 
