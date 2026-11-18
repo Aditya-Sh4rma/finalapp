@@ -301,20 +301,27 @@ button.pr-stat:active { opacity: .65; }
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 .pr-action {
-  height: 44px;
+  position: relative;
+  height: 40px;
   padding: 0 16px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   border: 0;
-  border-radius: 22px;
+  border-radius: 20px;
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   transition: opacity .15s ease, transform .14s ease;
+}
+/* Keep a 44px touch target while the pill itself stays visually slim. */
+.pr-action::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
 }
 .pr-action svg { width: 18px; height: 18px; flex: 0 0 18px; }
 .pr-action[disabled] { opacity: .6; }

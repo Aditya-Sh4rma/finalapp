@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261118a';
-import { store } from '../store.js?v=20261118a';
-import { navigate } from '../router.js?v=20261118a';
-import { onCleanup } from '../router.js?v=20261118a';
+import { api } from '../api.js?v=20261118b';
+import { store } from '../store.js?v=20261118b';
+import { navigate } from '../router.js?v=20261118b';
+import { onCleanup } from '../router.js?v=20261118b';
 import {
   el, icon, fmt, toast, confirmDialog, rarityBadge,
   cdTimer, coinDot, avatarEl, artImg,
-} from '../ui.js?v=20261118a';
-import { haptic } from '../tg.js?v=20261118a';
+} from '../ui.js?v=20261118b';
+import { haptic } from '../tg.js?v=20261118b';
 
 const STATUS = {
   active: { label: 'Live', cls: 'is-live', icon: 'clock', note: '' },

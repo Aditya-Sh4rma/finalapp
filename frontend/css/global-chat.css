@@ -271,6 +271,34 @@ body.gcx-active .page { padding: 0; }
 }
 .gcx-group.own .gcx-msg { align-items: flex-end; }
 .gcx-msg + .gcx-msg { margin-top: 3px; }
+.gcx-msg > .gcx-msg-line,
+.gcx-msg > .gcx-quote {
+  transform: translateX(var(--swipe-x, 0px));
+  transition: transform .16s ease;
+}
+.gcx-msg.is-swiping > .gcx-msg-line,
+.gcx-msg.is-swiping > .gcx-quote {
+  transition: none;
+  will-change: transform;
+}
+.gcx-swipe-hint {
+  position: absolute;
+  top: var(--swipe-hint-y, 50%);
+  right: 8px;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  color: #8E8E93;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease, color .12s ease;
+}
+.gcx-swipe-hint svg { width: 20px; height: 20px; }
+.gcx-msg.is-swiping .gcx-swipe-hint { opacity: .8; }
+.gcx-msg.is-swipe-ready .gcx-swipe-hint { opacity: 1; color: #FF375F; }
 .gcx-msg-line {
   display: flex;
   align-items: center;
@@ -381,19 +409,17 @@ body.gcx-active .page { padding: 0; }
   line-height: 1;
 }
 
-@keyframes gcxHighlightFade {
-  from { opacity: .85; }
-  to { opacity: 0; }
+@keyframes gcxFlash {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.015); }
+  70% { transform: scale(1.015); }
+  100% { transform: scale(1); }
 }
-.gcx-msg.gcx-highlight::before {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  z-index: 3;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, .18);
-  pointer-events: none;
-  animation: gcxHighlightFade 1s ease forwards;
+.gcx-msg.gcx-highlight .gcx-bubble,
+.gcx-msg.gcx-highlight .gcx-sticker {
+  outline: 2px solid #FF8FA8;
+  outline-offset: 2px;
+  animation: gcxFlash .6s ease;
 }
 
 /* ===== Empty / loading / error ===== */
@@ -876,11 +902,13 @@ body.gcx-active .page { padding: 0; }
 /* ===== Reduced motion ===== */
 @media (prefers-reduced-motion: reduce) {
   .gcx-jump { transition: none; }
-  .gcx-msg.gcx-highlight::before { display: none; }
+  .gcx-msg > .gcx-msg-line,
+  .gcx-msg > .gcx-quote { transition: none; }
   .gcx-msg.gcx-highlight .gcx-bubble,
   .gcx-msg.gcx-highlight .gcx-sticker {
-    outline: 2px solid #FF375F;
-    outline-offset: 1px;
+    outline: 2px solid #FF8FA8;
+    outline-offset: 2px;
+    animation: none;
   }
 }
 

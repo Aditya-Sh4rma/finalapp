@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261118a';
-import { store } from '../store.js?v=20261118a';
-import { onCleanup, navigate } from '../router.js?v=20261118a';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261118a';
-import { haptic } from '../tg.js?v=20261118a';
-import { idText } from '../usernames.js?v=20261118a';
-import { mountCommunityDrawer } from '../community.js?v=20261118a';
+import { api } from '../api.js?v=20261118b';
+import { store } from '../store.js?v=20261118b';
+import { onCleanup, navigate } from '../router.js?v=20261118b';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261118b';
+import { haptic } from '../tg.js?v=20261118b';
+import { idText } from '../usernames.js?v=20261118b';
+import { mountCommunityDrawer } from '../community.js?v=20261118b';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -144,6 +144,7 @@ export async function render(container) {
 
   let recent = readRecent();
   let bottomResizeObserver = null;
+  let highlightTimers = [];
 
   const page = el('div', { class: 'gcx-page' });
   const scrollEl = el('div', {
@@ -424,6 +425,8 @@ export async function render(container) {
       'data-mid': m.id,
     });
 
+    node.append(el('span', { class: 'gcx-swipe-hint', 'aria-hidden': 'true' },
+      icon('reply', '', 1.8)));
     if (m.reply_preview) node.append(quoteNode(m));
 
     const line = el('div', { class: 'gcx-msg-line' });
@@ -578,21 +581,42 @@ export async function render(container) {
       return;
     }
     node.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' });
-    node.classList.add('gcx-highlight');
-    setTimeout(() => node.classList.remove('gcx-highlight'), 1000);
+    highlightTimers.forEach((t) => clearTimeout(t));
+    highlightTimers = [];
+    scrollEl.querySelectorAll('.gcx-highlight')
+      .forEach((n) => n.classList.remove('gcx-highlight'));
+    /* Wait for the smooth scroll to land, then flash the exact message so it
+       is obvious which one the reply points at. */
+    highlightTimers.push(setTimeout(() => {
+      if (disposed) return;
+      node.classList.add('gcx-highlight');
+      highlightTimers.push(setTimeout(() => {
+        node.classList.remove('gcx-highlight');
+      }, 600));
+    }, reducedMotion ? 0 : 320));
   }
 
   function bindLongPress(node, m) {
+    const SWIPE_TRIGGER = 44;
+    const SWIPE_MAX = 64;
     let timer = null;
     let startX = 0;
     let startY = 0;
     let fired = false;
-    let swiped = false;
     let tracking = false;
+    let swipeReady = false;
+    let lastDx = 0;
 
     const stopTimer = () => {
       if (timer) clearTimeout(timer);
       timer = null;
+    };
+
+    const resetSwipe = () => {
+      node.classList.remove('is-swiping', 'is-swipe-ready');
+      node.style.removeProperty('--swipe-x');
+      swipeReady = false;
+      lastDx = 0;
     };
 
     node.addEventListener('pointerdown', (e) => {
@@ -602,10 +626,19 @@ export async function render(container) {
       startX = e.clientX;
       startY = e.clientY;
       fired = false;
-      swiped = false;
       tracking = true;
+      swipeReady = false;
+      lastDx = 0;
       stopTimer();
-      node.style.transform = '';
+      resetSwipe();
+      /* Center the reply hint on the bubble, not on the quote above it. */
+      const line = node.querySelector('.gcx-msg-line');
+      if (line) {
+        const nr = node.getBoundingClientRect();
+        const lr = line.getBoundingClientRect();
+        node.style.setProperty(
+          '--swipe-hint-y', `${lr.top - nr.top + lr.height / 2}px`);
+      }
       try { node.setPointerCapture(e.pointerId); } catch (_) {}
       timer = setTimeout(() => {
         timer = null;
@@ -619,34 +652,46 @@ export async function render(container) {
       if (!tracking) return;
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
+      const horizontal = Math.abs(dx) > Math.abs(dy) * 1.1;
 
-      /* Horizontal left drag (iMessage style) replies; vertical movement
-         stays a normal list scroll. */
-      if (!swiped && dx < -12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      /* iMessage-style drag: the bubble follows the finger, a reply icon
+         fades in, and releasing past the threshold opens the reply bar.
+         Committing on release keeps the gesture smooth instead of shifting
+         the layout mid-drag. */
+      if (!m.deleted && horizontal && dx < -8) {
         stopTimer();
-        node.style.transform = `translateX(${Math.max(-56, dx)}px)`;
-        if (dx <= -56) {
-          swiped = true;
-          fired = true;
-          node.style.transform = '';
-          if (!m.deleted) {
-            haptic('light');
-            startReply(m);
-          }
+        fired = true;
+        lastDx = dx;
+        node.classList.add('is-swiping');
+        node.style.setProperty('--swipe-x', `${Math.max(-SWIPE_MAX, dx)}px`);
+        if (dx <= -SWIPE_TRIGGER && !swipeReady) {
+          swipeReady = true;
+          node.classList.add('is-swipe-ready');
+          haptic('light');
+        } else if (dx > -SWIPE_TRIGGER && swipeReady) {
+          swipeReady = false;
+          node.classList.remove('is-swipe-ready');
         }
         return;
       }
 
-      if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
         stopTimer();
-        node.style.transform = '';
+        resetSwipe();
       }
     });
 
     const end = () => {
+      if (!tracking) return;
       tracking = false;
       stopTimer();
-      node.style.transform = '';
+      const shouldReply = swipeReady && lastDx <= -SWIPE_TRIGGER;
+      // Re-enable the snap-back transition before clearing the offset.
+      node.classList.remove('is-swiping', 'is-swipe-ready');
+      node.style.removeProperty('--swipe-x');
+      swipeReady = false;
+      lastDx = 0;
+      if (shouldReply && !m.deleted) startReply(m);
     };
     node.addEventListener('pointerup', end);
     node.addEventListener('pointercancel', end);
@@ -1440,6 +1485,7 @@ export async function render(container) {
     clearInterval(pollIv);
     clearInterval(presenceIv);
     clearTimeout(blurTimer);
+    highlightTimers.forEach((t) => clearTimeout(t));
     if (bottomResizeObserver) bottomResizeObserver.disconnect();
     window.removeEventListener('online', updatePresence);
     window.removeEventListener('offline', setOffline);
