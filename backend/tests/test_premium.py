@@ -18,6 +18,7 @@ import backend.app.auth as auth
 import backend.app.db as db
 import backend.app.main as main
 import backend.app.routers.me as me_router
+import backend.app.services.harem as harem
 import backend.app.services.premium_payments as payments
 import backend.app.services.profile_view as profile_view
 import backend.app.status as status
@@ -188,6 +189,54 @@ class FakeSeen:
     async def find_one(self, flt):
         doc = self.docs.get(flt["hash"])
         return dict(doc) if doc else None
+
+
+class FakeBotUsers:
+    """Bot-owned collection documents, keyed by Telegram id."""
+
+    def __init__(self, docs=None):
+        self.docs = {doc["id"]: dict(doc) for doc in (docs or [])}
+
+    async def find_one(self, flt, projection=None):
+        for doc in self.docs.values():
+            if _match(doc, flt):
+                return dict(doc)
+        return None
+
+    def find(self, flt, projection=None):
+        return FakeCursor([dict(doc) for doc in self.docs.values()
+                           if _match(doc, flt)])
+
+
+class FakeCharacters:
+    def __init__(self, docs=None):
+        self.docs = {doc["id"]: dict(doc) for doc in (docs or [])}
+
+    async def find_one(self, flt, projection=None):
+        for doc in self.docs.values():
+            if _match(doc, flt):
+                return dict(doc)
+        return None
+
+    def find(self, flt, projection=None):
+        return FakeCursor([dict(doc) for doc in self.docs.values()
+                           if _match(doc, flt)])
+
+
+class FakeLocks:
+    def __init__(self, docs=None):
+        self.docs = [dict(doc) for doc in (docs or [])]
+
+    def aggregate(self, pipeline):
+        match = pipeline[0].get("$match", {})
+        rows = [row for row in self.docs if _match(row, match)]
+        totals = {}
+        for row in rows:
+            cid = row["character_id"]
+            totals[cid] = totals.get(cid, 0) + int(row.get("quantity", 0))
+        return FakeCursor([
+            {"_id": cid, "total": total} for cid, total in totals.items()
+        ])
 
 
 # ---------------------------------------------------------------------------
@@ -673,3 +722,218 @@ async def test_profile_card_map_computes_badges_from_server_state(monkeypatch):
     assert cards[2]["badge"] is None
     assert cards[3]["badge"] is None
     assert cards[ADMIN_ID]["badge"] == "shield"
+
+
+# ---------------------------------------------------------------------------
+# 14+: pinned profile characters
+# ---------------------------------------------------------------------------
+PIN_CHARS = [
+    {"id": 10, "name": "Ten", "anime": "A", "rarity": 1, "img_url": "",
+     "event": None},
+    {"id": 20, "name": "Twenty", "anime": "B", "rarity": 2, "img_url": "",
+     "event": None},
+    {"id": 30, "name": "Thirty", "anime": "C", "rarity": 3, "img_url": "",
+     "event": None},
+    {"id": 40, "name": "Forty", "anime": "D", "rarity": 4, "img_url": "",
+     "event": None},
+    {"id": 50, "name": "Fifty", "anime": "E", "rarity": 5, "img_url": "",
+     "event": None},
+]
+
+
+def _pin_store(monkeypatch, uid=100, *, premium=True, expires_days=30,
+               pinned=None):
+    doc = (premium_doc(uid, expires_days=expires_days) if premium else {
+        "telegram_id": uid,
+        "premium_active": False,
+        "premium_expires_at": None,
+    })
+    doc["pinned_character_ids"] = list(pinned or [])
+    mini = FakeMiniUsers([doc])
+    monkeypatch.setattr(db, "miniapp_users", mini)
+    monkeypatch.setattr(profile_view, "miniapp_users", mini)
+    monkeypatch.setattr(profile_view.settings, "BOT_TOKEN", "")
+
+    bot_users = FakeBotUsers([{
+        "id": uid,
+        "characters": [
+            {"id": 10, "count": 2},
+            {"id": 20, "count": 1},
+            {"id": 30, "count": 1},
+            {"id": 40, "count": 1},
+            {"id": 50, "count": 1},
+        ],
+    }])
+    monkeypatch.setattr(harem, "users", bot_users)
+    monkeypatch.setattr(profile_view, "users", bot_users)
+    monkeypatch.setattr(harem, "characters", FakeCharacters(PIN_CHARS))
+    monkeypatch.setattr(harem, "character_locks", FakeLocks())
+    return mini
+
+
+def test_non_premium_user_cannot_pin(monkeypatch):
+    mini = _pin_store(monkeypatch, premium=False)
+    as_user(100)
+
+    resp = client().put("/api/v1/me/pinned", json={"character_ids": [10]})
+
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "PREMIUM_REQUIRED"
+    assert mini.updates == 0
+
+
+def test_premium_user_can_pin_owned_characters_in_order(monkeypatch):
+    mini = _pin_store(monkeypatch)
+    as_user(100)
+
+    resp = client().put(
+        "/api/v1/me/pinned", json={"character_ids": [20, 10]})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["pinned_character_ids"] == [20, 10]
+    assert [c["id"] for c in body["pinned_characters"]] == [20, 10]
+    assert body["max_pinned_characters"] == 4
+    assert mini.docs[100]["pinned_character_ids"] == [20, 10]
+
+
+def test_admin_can_pin_without_premium(monkeypatch):
+    mini = _pin_store(monkeypatch, uid=ADMIN_ID, premium=False)
+    as_user(ADMIN_ID)
+
+    resp = client().put("/api/v1/me/pinned", json={"character_ids": [10]})
+
+    assert resp.status_code == 200
+    assert resp.json()["pinned_character_ids"] == [10]
+    assert mini.docs[ADMIN_ID]["pinned_character_ids"] == [10]
+
+
+def test_cannot_pin_a_character_the_user_does_not_own(monkeypatch):
+    mini = _pin_store(monkeypatch)
+    as_user(100)
+
+    resp = client().put("/api/v1/me/pinned", json={"character_ids": [999]})
+
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "NOT_OWNED"
+    assert mini.updates == 0
+
+
+@pytest.mark.parametrize("body", [
+    {"character_ids": [10, 10]},
+    {"character_ids": [10, 20, 30, 40, 50]},
+    {"character_ids": "10"},
+    {"character_ids": [10.5]},
+    {"character_ids": [10], "is_premium": True},
+])
+def test_invalid_pin_payloads_are_rejected_before_writing(monkeypatch, body):
+    mini = _pin_store(monkeypatch)
+    as_user(100)
+
+    resp = client().put("/api/v1/me/pinned", json=body)
+
+    assert resp.status_code == 422
+    assert mini.updates == 0
+
+
+def test_non_positive_character_id_is_rejected(monkeypatch):
+    mini = _pin_store(monkeypatch)
+    as_user(100)
+
+    resp = client().put("/api/v1/me/pinned", json={"character_ids": [0]})
+
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "INVALID_CHARACTER"
+    assert mini.updates == 0
+
+
+@pytest.mark.asyncio
+async def test_expired_premium_hides_saved_pins(monkeypatch):
+    mini = _pin_store(monkeypatch, expires_days=-1, pinned=[10, 20])
+    bot_user = mini.docs[100]
+
+    cards = await profile_view.pinned_cards(100, bot_user)
+
+    assert cards == []
+
+
+@pytest.mark.asyncio
+async def test_pins_keep_order_and_drop_unowned_or_duplicate_ids(monkeypatch):
+    mini = _pin_store(monkeypatch, pinned=[30, 999, 10, 30])
+    bot_user = mini.docs[100]
+
+    cards = await profile_view.pinned_cards(100, bot_user)
+
+    assert [card["id"] for card in cards] == [30, 10]
+    assert [card["owned"] for card in cards] == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_own_profile_payload_exposes_pins_and_capability(monkeypatch):
+    mini = _pin_store(monkeypatch, pinned=[20, 10])
+
+    async def fake_counts(_uid):
+        return {"followers_count": 2, "following_count": 1}
+
+    async def fake_rep(_uid):
+        return 50.0
+
+    monkeypatch.setattr(profile_view.social, "social_counts", fake_counts)
+    monkeypatch.setattr(
+        profile_view.social, "reputation_percent", fake_rep)
+
+    out = await profile_view.decorate_own_profile(
+        {"id": 100}, mini.docs[100])
+
+    assert out["pinned_character_ids"] == [20, 10]
+    assert [c["id"] for c in out["pinned_characters"]] == [20, 10]
+    assert out["can_pin_characters"] is True
+    assert out["max_pinned_characters"] == 4
+
+
+@pytest.mark.asyncio
+async def test_public_profile_hides_pins_after_premium_expires(monkeypatch):
+    mini = _pin_store(monkeypatch, expires_days=-1, pinned=[10])
+
+    async def fake_counts(_uid):
+        return {"followers_count": 0, "following_count": 0}
+
+    async def fake_rep(_uid, _viewer):
+        return {"reputation_percent": 0.0, "rep_given": False,
+                "can_give_rep": False}
+
+    async def fake_following(_viewer, _target):
+        return False
+
+    monkeypatch.setattr(profile_view.social, "social_counts", fake_counts)
+    monkeypatch.setattr(profile_view.social, "rep_status", fake_rep)
+    monkeypatch.setattr(profile_view.social, "is_following", fake_following)
+
+    profile = await profile_view.public_profile(100, 200)
+
+    assert profile["pinned_characters"] == []
+    assert profile["pinned_character_ids"] == []
+
+
+@pytest.mark.asyncio
+async def test_public_profile_shows_live_pins_for_premium_member(monkeypatch):
+    _pin_store(monkeypatch, pinned=[20, 10])
+
+    async def fake_counts(_uid):
+        return {"followers_count": 0, "following_count": 0}
+
+    async def fake_rep(_uid, _viewer):
+        return {"reputation_percent": 0.0, "rep_given": False,
+                "can_give_rep": False}
+
+    async def fake_following(_viewer, _target):
+        return False
+
+    monkeypatch.setattr(profile_view.social, "social_counts", fake_counts)
+    monkeypatch.setattr(profile_view.social, "rep_status", fake_rep)
+    monkeypatch.setattr(profile_view.social, "is_following", fake_following)
+
+    profile = await profile_view.public_profile(100, 200)
+
+    assert profile["pinned_character_ids"] == [20, 10]
+    assert [c["id"] for c in profile["pinned_characters"]] == [20, 10]

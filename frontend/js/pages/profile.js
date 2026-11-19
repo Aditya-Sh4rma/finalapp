@@ -1,13 +1,13 @@
-import { api } from '../api.js?v=20261119a';
-import { store } from '../store.js?v=20261119a';
-import { navigate } from '../router.js?v=20261119a';
-import { haptic } from '../tg.js?v=20261119a';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261119a';
-import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261119a';
-import { badgeEl } from '../badges.js?v=20261119a';
-import { buyPremium, openBadgePicker } from '../premium.js?v=20261119a';
+import { api } from '../api.js?v=20261119b';
+import { store } from '../store.js?v=20261119b';
+import { navigate, onCleanup } from '../router.js?v=20261119b';
+import { haptic } from '../tg.js?v=20261119b';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261119b';
+import { el, icon, fmt, toast, artImg, copyText, openSheet } from '../ui.js?v=20261119b';
+import { badgeEl } from '../badges.js?v=20261119b';
+import { buyPremium, openBadgePicker } from '../premium.js?v=20261119b';
 
-const SHOWCASE_LIMIT = 12;
+const COLLECTION_PAGE_SIZE = 12;
 
 function statText(value) {
   const n = Number(value);
@@ -52,7 +52,8 @@ function avatarContent(profile) {
   return img;
 }
 
-function characterCard(card) {
+function characterCard(card, { pinned = false, onTogglePin = null } = {}) {
+  const wrap = el('div', { class: 'pr-card-wrap' });
   const btn = el('button', {
     class: 'pr-card',
     type: 'button',
@@ -63,15 +64,40 @@ function characterCard(card) {
   if (Number.isFinite(owned) && owned > 0) {
     btn.append(el('span', { class: 'pr-count', text: `x${owned}` }));
   }
-  return btn;
+  wrap.append(btn);
+
+  if (onTogglePin) {
+    const pinBtn = el('button', {
+      class: 'pr-pin-btn' + (pinned ? ' is-on' : ''),
+      type: 'button',
+      'data-pin-id': String(card.id),
+      'data-pin-name': card.name || 'character',
+      'aria-label': `${pinned ? 'Unpin' : 'Pin'} ${card.name || 'character'}`,
+      'aria-pressed': String(pinned),
+    }, icon('pin', '', 1.7));
+    pinBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onTogglePin(card);
+    });
+    wrap.append(pinBtn);
+  }
+
+  if (pinned) {
+    wrap.append(el('span', { class: 'pr-pin-tag', text: 'Pinned' }));
+  }
+  return wrap;
 }
 
-function skeletonStrip(count = 4) {
-  const strip = el('div', { class: 'pr-skel-strip', 'aria-hidden': 'true' });
+function skeletonGrid(count = 4) {
+  const grid = el('div', { class: 'pr-grid', 'aria-hidden': 'true' });
   for (let i = 0; i < count; i += 1) {
-    strip.append(el('div', { class: 'pr-skel pr-skel-card' }));
+    grid.append(el('div', {
+      class: 'pr-skel',
+      style: 'height:220px',
+    }));
   }
-  return strip;
+  return grid;
 }
 
 function renderSkeleton(container) {
@@ -84,7 +110,7 @@ function renderSkeleton(container) {
       el('div', { class: 'pr-skel pr-skel-line title' }),
       el('div', { class: 'pr-skel pr-skel-line short' }),
       el('div', { class: 'pr-skel pr-skel-line short' }),
-      skeletonStrip()));
+      skeletonGrid()));
 }
 
 function renderError(container, retry) {
@@ -123,6 +149,14 @@ export async function render(container) {
   let name = displayName(state);
   let bio = (state.bio || '').trim();
   let followingCount = Number(state.followers_count) || 0;
+
+  let pinnedCards = Array.isArray(state.pinned_characters)
+    ? state.pinned_characters.slice()
+    : [];
+  let pinnedIds = new Set(pinnedCards.map((card) => Number(card.id)));
+  let canPin = !!state.can_pin_characters;
+  let maxPinned = Number(state.max_pinned_characters) || 4;
+  let pinBusy = false;
 
   /* ----- banner ----- */
   const banner = el('div', { class: 'pr-banner' });
@@ -267,7 +301,7 @@ export async function render(container) {
           el('div', { class: 'pr-premium-title', text: 'Premium' }),
           el('div', {
             class: 'pr-premium-sub',
-            text: '50 Stars · Star badge and chat perks',
+            text: '50 Stars · Star badge, pins and chat perks',
           }),
         ),
         buyBtn,
@@ -275,6 +309,16 @@ export async function render(container) {
     );
   }
   paintPremium();
+
+  /* ----- pinned characters ----- */
+  const pinnedCount = el('span', { class: 'pr-col-count' });
+  const pinnedHead = el('div', { class: 'pr-col-head pr-pinned-head' },
+    el('h2', { class: 'pr-col-title' },
+      el('span', { text: 'Pinned' }), pinnedCount));
+  const pinnedGrid = el('div', { class: 'pr-grid pr-pinned-grid' });
+  const pinnedHost = el('div', { class: 'pr-pinned-host' }, pinnedGrid);
+  pinnedHead.hidden = true;
+  pinnedHost.hidden = true;
 
   /* ----- collection ----- */
   const colCount = el('span', { class: 'pr-col-count', text: '…' });
@@ -287,8 +331,10 @@ export async function render(container) {
       onclick: () => { haptic(); navigate('/market?tab=harem'); },
     }, 'View all'));
 
+  const grid = el('div', { class: 'pr-grid' });
   const collectionHost = el('div', {});
-  collectionHost.append(skeletonStrip());
+  collectionHost.append(skeletonGrid());
+  const sentinel = el('div', { style: 'height:1px' });
 
   root.append(
     banner,
@@ -298,8 +344,11 @@ export async function render(container) {
     bioEl,
     stats,
     premiumHost,
+    pinnedHead,
+    pinnedHost,
     colHead,
     collectionHost,
+    sentinel,
   );
 
   function setFollowers(profile) {
@@ -308,6 +357,156 @@ export async function render(container) {
     followingCount = count;
     followerValue.textContent = statText(count);
     followerLabel.textContent = count === 1 ? 'Follower' : 'Followers';
+  }
+
+  function syncPinState() {
+    canPin = !!state.can_pin_characters;
+    const cap = Number(state.max_pinned_characters);
+    if (Number.isFinite(cap) && cap > 0) maxPinned = cap;
+    if (Array.isArray(state.pinned_characters)) {
+      pinnedCards = state.pinned_characters.slice();
+    } else if (Array.isArray(state.pinned_character_ids)) {
+      const known = new Map(
+        pinnedCards.map((card) => [Number(card.id), card]));
+      pinnedCards = state.pinned_character_ids
+        .map((id) => known.get(Number(id)))
+        .filter(Boolean);
+    } else {
+      return;
+    }
+    pinnedIds = new Set(pinnedCards.map((card) => Number(card.id)));
+  }
+
+  function renderPinned() {
+    pinnedGrid.innerHTML = '';
+    const visible = canPin ? pinnedCards : [];
+    pinnedHead.hidden = !visible.length;
+    pinnedHost.hidden = !visible.length;
+    if (!visible.length) return;
+    pinnedCount.textContent = `${visible.length}/${maxPinned}`;
+    visible.forEach((card) => {
+      pinnedGrid.append(characterCard(card, {
+        pinned: true,
+        onTogglePin: togglePin,
+      }));
+    });
+  }
+
+  function refreshPinButtons() {
+    root.querySelectorAll('.pr-pin-btn').forEach((btn) => {
+      const id = Number(btn.dataset.pinId);
+      const on = pinnedIds.has(id);
+      const cardName = btn.dataset.pinName || 'character';
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', `${on ? 'Unpin' : 'Pin'} ${cardName}`);
+    });
+  }
+
+  function setPinButtonsBusy(busy) {
+    root.querySelectorAll('.pr-pin-btn').forEach((btn) => {
+      btn.disabled = busy;
+    });
+  }
+
+  function openPinUpsell() {
+    haptic();
+    const buyBtn = el('button', {
+      class: 'pr-sheet-action pr-sheet-premium',
+      type: 'button',
+      text: 'Buy Premium · 50 Stars',
+    });
+    const content = el('div', {},
+      el('h2', {
+        class: 'pr-sheet-title',
+        text: 'Pin your favorite characters',
+      }),
+      el('p', {
+        class: 'pr-sheet-body',
+        text: 'Premium members can pin up to 4 characters at the top of their profile. Admins can do this too.',
+      }),
+      el('div', { class: 'pr-sheet-actions' }, buyBtn));
+    const ov = openSheet(content, { sheetClass: 'pr-sheet' });
+    buyBtn.onclick = async () => {
+      if (buyBtn.disabled) return;
+      haptic();
+      buyBtn.disabled = true;
+      buyBtn.textContent = 'Opening…';
+      ov?.close();
+      const ok = await buyPremium();
+      if (!root.isConnected) return;
+      if (store.me) applyProfile(store.me);
+      if (ok) toast('You can now pin characters');
+    };
+  }
+
+  async function togglePin(card) {
+    if (pinBusy) return;
+    haptic();
+    if (!canPin) {
+      openPinUpsell();
+      return;
+    }
+
+    const id = Number(card.id);
+    const currentlyPinned = pinnedIds.has(id);
+    if (!currentlyPinned && pinnedCards.length >= maxPinned) {
+      toast(`You can pin up to ${maxPinned} characters`);
+      return;
+    }
+
+    const nextCards = currentlyPinned
+      ? pinnedCards.filter((item) => Number(item.id) !== id)
+      : [...pinnedCards, card];
+    const ids = nextCards.map((item) => Number(item.id));
+    pinBusy = true;
+    setPinButtonsBusy(true);
+    try {
+      const res = await api.put('/me/pinned', { character_ids: ids });
+      if (!root.isConnected) return;
+      if (Array.isArray(res.pinned_characters)) {
+        pinnedCards = res.pinned_characters.slice();
+      } else {
+        pinnedCards = nextCards;
+      }
+      pinnedIds = new Set(
+        Array.isArray(res.pinned_character_ids)
+          ? res.pinned_character_ids.map(Number)
+          : ids);
+      if (res.can_pin_characters !== undefined) {
+        canPin = !!res.can_pin_characters;
+      }
+      const cap = Number(res.max_pinned_characters);
+      if (Number.isFinite(cap) && cap > 0) maxPinned = cap;
+      if (store.me) {
+        store.me.pinned_character_ids = [...pinnedIds];
+        store.me.pinned_characters = pinnedCards;
+        store.me.can_pin_characters = canPin;
+      }
+      renderPinned();
+      refreshPinButtons();
+      toast(currentlyPinned
+        ? 'Removed from pinned'
+        : 'Pinned to your profile');
+      haptic();
+    } catch (e) {
+      if (!root.isConnected) return;
+      if (e.status === 403 && e.code === 'PREMIUM_REQUIRED') {
+        canPin = false;
+        renderPinned();
+        refreshPinButtons();
+        openPinUpsell();
+      } else if (e.status === 403 && e.code === 'NOT_OWNED') {
+        toast('You no longer own that character', 'error');
+        haptic('error');
+      } else {
+        toast(e.message || 'Could not update pins', 'error');
+        haptic('error');
+      }
+    } finally {
+      pinBusy = false;
+      if (root.isConnected) setPinButtonsBusy(false);
+    }
   }
 
   function applyProfile(profile) {
@@ -323,39 +522,94 @@ export async function render(container) {
     paintBanner(state);
     repValue.textContent = formatPercent(state.reputation_percent);
     setFollowers(state);
+    syncPinState();
+    renderPinned();
+    refreshPinButtons();
     if (store.me) Object.assign(store.me, profile);
     store.lastRefresh = Date.now();
     store.emit();
   }
 
-  (async () => {
-    try {
-      const res = await api.get(`/harem?limit=${SHOWCASE_LIMIT}&sort=rarity`);
-      if (!root.isConnected) return;
-      const items = (res.items || []).slice(0, SHOWCASE_LIMIT);
-      const total = Number(res.stats?.characters);
-      colCount.textContent = Number.isFinite(total)
-        ? `${statText(total)} ${total === 1 ? 'character' : 'characters'}`
-        : `${statText(items.length)} characters`;
+  /* ----- collection (rarest first, auto-loads on scroll) ----- */
+  let page = 0;
+  let loading = false;
+  let done = false;
+
+  function showEmptyCollection() {
+    grid.innerHTML = '';
+    colCount.textContent = '0 characters';
+    collectionHost.innerHTML = '';
+    collectionHost.append(el('p', {
+      class: 'pr-empty',
+      text: 'No characters yet',
+    }));
+  }
+
+  async function loadPage() {
+    if (loading || done || !root.isConnected) return;
+    loading = true;
+    if (page === 0) {
       collectionHost.innerHTML = '';
-      if (!items.length) {
-        collectionHost.append(el('p', {
-          class: 'pr-empty',
-          text: 'No characters yet',
-        }));
-        return;
+      collectionHost.append(skeletonGrid(2));
+    }
+    try {
+      const res = await api.get('/harem', {
+        page: page + 1,
+        limit: COLLECTION_PAGE_SIZE,
+        sort: 'rarity',
+      });
+      if (!root.isConnected) return;
+      page += 1;
+      if (page === 1) {
+        collectionHost.innerHTML = '';
+        const total = Number(res.stats?.characters);
+        colCount.textContent = Number.isFinite(total)
+          ? `${statText(total)} ${total === 1 ? 'character' : 'characters'}`
+          : '';
+        if (!(res.items || []).length) {
+          showEmptyCollection();
+          done = true;
+          return;
+        }
+        collectionHost.append(grid);
       }
-      const strip = el('div', { class: 'pr-strip' });
-      items.forEach((card) => strip.append(characterCard(card)));
-      collectionHost.append(strip);
+      (res.items || []).forEach((item) => {
+        grid.append(characterCard(item, { onTogglePin: togglePin }));
+      });
+      refreshPinButtons();
+      done = !res.has_more;
     } catch (e) {
       if (!root.isConnected) return;
-      colCount.textContent = '0 characters';
-      collectionHost.innerHTML = '';
-      collectionHost.append(el('p', { class: 'pr-empty', text: 'No characters yet' }));
-      toast(e.message || 'Could not load collection', 'error');
+      if (page === 0) {
+        collectionHost.innerHTML = '';
+        colCount.textContent = 'Collection';
+        collectionHost.append(el('p', {
+          class: 'pr-empty',
+          text: 'Could not load collection',
+        }));
+        toast(e.message || 'Could not load collection', 'error');
+      }
+      done = true;
+    } finally {
+      loading = false;
+      if (!done && root.isConnected) maybeLoadMore();
     }
-  })();
+  }
+
+  let observer = null;
+  function maybeLoadMore() {
+    if (!observer) return;
+    const rect = sentinel.getBoundingClientRect();
+    if (rect.top < window.innerHeight + 320) loadPage();
+  }
+
+  renderPinned();
+  loadPage();
+  observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) loadPage();
+  }, { rootMargin: '320px 0px' });
+  observer.observe(sentinel);
+  onCleanup(() => observer && observer.disconnect());
 
   const cacheAge = Date.now() - (store.lastRefresh || 0);
   if (cacheAge > 15000) {

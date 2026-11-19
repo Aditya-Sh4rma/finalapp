@@ -1,5 +1,6 @@
 from backend.app.db import character_locks, characters, notifications, users
 from backend.app.services.characters import serialize_character
+from backend.app.status import MAX_PINNED_CHARACTERS
 from backend.app.utils import utcnow
 
 
@@ -110,6 +111,63 @@ async def build_harem_cards(
         "has_more": end < total,
         "stats": stats,
     }
+
+
+async def build_pinned_cards(user_id: int, pinned_ids) -> list[dict]:
+    """Cards for the profile's pinned strip, in the saved order.
+
+    Only characters the user still owns are returned, so selling or trading a
+    pinned copy removes it from the profile automatically. The server caps the
+    list even if the stored document was edited outside the API.
+    """
+    ids: list[int] = []
+    for raw in pinned_ids or []:
+        try:
+            cid = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if cid > 0 and cid not in ids:
+            ids.append(cid)
+        if len(ids) >= MAX_PINNED_CHARACTERS:
+            break
+    if not ids:
+        return []
+
+    entries = await get_harem_entries(user_id)
+    owned = {
+        int(e["id"]): e for e in entries
+        if e.get("id") is not None
+    }
+    ids = [cid for cid in ids if cid in owned]
+    if not ids:
+        return []
+
+    details = {}
+    async for ch in characters.find({"id": {"$in": ids}}):
+        details[ch["id"]] = serialize_character(ch)
+
+    locked_rows = character_locks.aggregate([
+        {"$match": {"user_id": user_id, "status": "active",
+                     "character_id": {"$in": ids}}},
+        {"$group": {"_id": "$character_id", "total": {"$sum": "$quantity"}}},
+    ])
+    locked_map = {r["_id"]: r["total"] async for r in locked_rows}
+
+    cards = []
+    for cid in ids:
+        detail = details.get(cid)
+        entry = owned.get(cid)
+        if not detail or not entry:
+            continue
+        quantity = int(entry.get("count", 0) or 0)
+        locked = min(locked_map.get(cid, 0), quantity)
+        cards.append({
+            **detail,
+            "owned": quantity,
+            "locked": locked,
+            "available": max(0, quantity - locked),
+        })
+    return cards
 
 
 async def character_detail_for_user(user_id: int, character_id: int) -> dict | None:

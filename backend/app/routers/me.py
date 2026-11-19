@@ -8,7 +8,11 @@ from backend.app.auth import TgUser, get_current_user
 from backend.app.rate_limit import hit as rate_hit
 from backend.app.routers.common import page_params
 from backend.app.services import coins, media, profile_media, users as users_service
-from backend.app.services.harem import character_detail_for_user
+from backend.app.services.harem import (
+    build_pinned_cards,
+    character_detail_for_user,
+    get_harem_entries,
+)
 from backend.app.utils import ApiError, utcnow
 
 router = APIRouter(tags=["me"])
@@ -110,6 +114,63 @@ async def set_badge(body: BadgeBody, tg: TgUser = Depends(get_current_user)):
     updated = dict(doc or {})
     updated["badge_selected"] = body.badge
     return {"ok": True, "badge": status.effective_badge(tg.id, updated)}
+
+
+class PinnedBody(BaseModel):
+    """Up to four owned character ids, in display order."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    character_ids: list[int] = Field(
+        default_factory=list, max_length=status.MAX_PINNED_CHARACTERS)
+
+    @field_validator("character_ids")
+    @classmethod
+    def _unique_ids(cls, value: list[int]) -> list[int]:
+        if len(set(value)) != len(value):
+            raise ValueError("Duplicate character ids")
+        return value
+
+
+@router.put("/me/pinned")
+async def set_pinned_characters(
+    body: PinnedBody,
+    tg: TgUser = Depends(get_current_user),
+):
+    from backend.app.db import miniapp_users
+
+    rate_hit("pinned_characters", tg.id, 20, 60)
+
+    doc = await miniapp_users.find_one(
+        {"telegram_id": tg.id},
+        {"premium_active": 1, "premium_expires_at": 1,
+         "premium_until": 1, "pinned_character_ids": 1},
+    )
+    if not status.can_pin_characters(tg.id, doc):
+        raise ApiError(403, "PREMIUM_REQUIRED",
+                       "Premium is required to pin profile characters")
+    if any(int(cid) <= 0 for cid in body.character_ids):
+        raise ApiError(400, "INVALID_CHARACTER", "Invalid character id")
+
+    entries = await get_harem_entries(tg.id)
+    owned = {int(e["id"]) for e in entries if e.get("id") is not None}
+    if any(int(cid) not in owned for cid in body.character_ids):
+        raise ApiError(403, "NOT_OWNED",
+                       "You can only pin characters you own")
+
+    ids = [int(cid) for cid in body.character_ids]
+    await miniapp_users.update_one(
+        {"telegram_id": tg.id},
+        {"$set": {"pinned_character_ids": ids}},
+    )
+    cards = await build_pinned_cards(tg.id, ids)
+    return {
+        "ok": True,
+        "pinned_character_ids": [card["id"] for card in cards],
+        "pinned_characters": cards,
+        "can_pin_characters": True,
+        "max_pinned_characters": status.MAX_PINNED_CHARACTERS,
+    }
 
 
 @router.post("/me/profile")

@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from backend.app.config import settings
 
 PREMIUM_PRICE_STARS = 50
+MAX_PINNED_CHARACTERS = 4
 
 # One server-side badge list. To add a badge later, add one entry here and
 # one SVG entry in frontend/js/badges.js.
@@ -89,6 +90,11 @@ def available_badges(uid: int, doc: dict | None) -> list[str]:
         badge_id for badge_id, meta in BADGES.items()
         if meta["requires"] == "premium"
     ]
+
+
+def can_pin_characters(uid: int, doc: dict | None) -> bool:
+    """Pinned profile characters are a Premium feature; admins always get it."""
+    return is_admin(uid) or is_premium(doc)
 
 
 def badge_requires(badge_id: str) -> str | None:

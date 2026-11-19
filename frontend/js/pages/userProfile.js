@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261119a';
-import { navigate, onCleanup } from '../router.js?v=20261119a';
-import { haptic } from '../tg.js?v=20261119a';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261119a';
-import { el, icon, fmt, toast, artImg, openSheet, copyText } from '../ui.js?v=20261119a';
-import { badgeEl } from '../badges.js?v=20261119a';
+import { api } from '../api.js?v=20261119b';
+import { navigate, onCleanup } from '../router.js?v=20261119b';
+import { haptic } from '../tg.js?v=20261119b';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261119b';
+import { el, icon, fmt, toast, artImg, openSheet, copyText } from '../ui.js?v=20261119b';
+import { badgeEl } from '../badges.js?v=20261119b';
 
 const COLLECTION_PAGE_SIZE = 12;
 
@@ -69,6 +69,12 @@ function collectionCard(card) {
     btn.append(el('span', { class: 'pr-count', text: `x${owned}` }));
   }
   return btn;
+}
+
+function pinnedCard(card) {
+  return el('div', { class: 'pr-card-wrap' },
+    collectionCard(card),
+    el('span', { class: 'pr-pin-tag', text: 'Pinned' }));
 }
 
 function confirmSheet({ title, body, action, onConfirm }) {
@@ -222,11 +228,28 @@ export async function render(container, params) {
   }, followerValue, followerLabel);
   const stats = el('div', { class: 'pr-stats' }, repStat, followersStat);
 
+  /* ----- pinned characters (read-only) ----- */
+  const pinnedCards = Array.isArray(state.pinned_characters)
+    ? state.pinned_characters : [];
+
   /* ----- collection header ----- */
   const colCount = el('span', { class: 'pr-col-count', text: '…' });
   const colHead = el('div', { class: 'pr-col-head' },
     el('h2', { class: 'pr-col-title' },
       el('span', { text: 'Collection' }), colCount));
+  const pinnedHead = el('div', { class: 'pr-col-head pr-pinned-head' },
+    el('h2', { class: 'pr-col-title' },
+      el('span', { text: 'Pinned' }),
+      el('span', {
+        class: 'pr-col-count',
+        text: String(pinnedCards.length),
+      })));
+  const pinnedGrid = el('div', { class: 'pr-grid pr-pinned-grid' },
+    pinnedCards.map(pinnedCard));
+  const pinnedHost = el('div', { class: 'pr-pinned-host' }, pinnedGrid);
+  pinnedHead.hidden = !pinnedCards.length;
+  pinnedHost.hidden = !pinnedCards.length;
+
   const grid = el('div', { class: 'pr-grid' });
   const collectionHost = el('div', {}, grid);
   const sentinel = el('div', { style: 'height:1px' });
@@ -238,6 +261,8 @@ export async function render(container, params) {
     idBtn,
     bioEl,
     stats,
+    pinnedHead,
+    pinnedHost,
     colHead,
     collectionHost,
     sentinel,

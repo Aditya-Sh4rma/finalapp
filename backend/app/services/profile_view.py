@@ -10,7 +10,12 @@ from backend.app.config import settings
 from backend.app.db import miniapp_users, users
 from backend.app.premium import effective_style
 from backend.app.services import media, social
-from backend.app.status import effective_badge
+from backend.app.services.harem import build_pinned_cards
+from backend.app.status import (
+    MAX_PINNED_CHARACTERS,
+    can_pin_characters,
+    effective_badge,
+)
 from backend.app.utils import clean_username, iso
 
 
@@ -116,12 +121,26 @@ async def profile_card_map(
     return {card["id"]: card for card in cards}
 
 
+async def pinned_cards(uid: int, doc: dict | None) -> list[dict]:
+    """Pins visible on a profile right now.
+
+    Premium is checked at read time, so an expired membership hides the
+    section immediately. Ownership is checked again here, so characters that
+    were sold or traded disappear without needing a write.
+    """
+    if not can_pin_characters(uid, doc):
+        return []
+    return await build_pinned_cards(
+        uid, (doc or {}).get("pinned_character_ids"))
+
+
 async def decorate_own_profile(out: dict, ma: dict) -> dict:
     uid = int(out["id"])
     card = await profile_card(ma)
-    counts, reputation = await asyncio.gather(
+    counts, reputation, pinned = await asyncio.gather(
         social.social_counts(uid),
         social.reputation_percent(uid),
+        pinned_cards(uid, ma),
     )
     banner_url, banner_custom = resolved_banner(ma)
     out.update({
@@ -137,6 +156,10 @@ async def decorate_own_profile(out: dict, ma: dict) -> dict:
         "reputation_percent": reputation,
         "is_self": True,
         "badge": card["badge"],
+        "pinned_character_ids": [c["id"] for c in pinned],
+        "pinned_characters": pinned,
+        "can_pin_characters": can_pin_characters(uid, ma),
+        "max_pinned_characters": MAX_PINNED_CHARACTERS,
     })
     return out
 
@@ -172,9 +195,10 @@ async def public_profile(target_id: int, viewer_id: int) -> dict | None:
         card["avatar_source"] = "placeholder"
         card["avatar_is_custom"] = False
         card["bio"] = ""
-    counts, rep = await asyncio.gather(
+    counts, rep, pinned = await asyncio.gather(
         social.social_counts(target_id),
         social.rep_status(target_id, viewer_id),
+        pinned_cards(target_id, base),
     )
     if not is_registered:
         counts = {"followers_count": 0, "following_count": 0}
@@ -213,4 +237,8 @@ async def public_profile(target_id: int, viewer_id: int) -> dict | None:
         "character_count": (bot_doc or {}).get("character_count", 0),
         "joined_at": iso(created_at),
         "badge": card["badge"],
+        "pinned_character_ids": [c["id"] for c in pinned],
+        "pinned_characters": pinned,
+        "can_pin_characters": can_pin_characters(target_id, base),
+        "max_pinned_characters": MAX_PINNED_CHARACTERS,
     }

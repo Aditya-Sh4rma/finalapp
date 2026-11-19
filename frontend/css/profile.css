@@ -362,6 +362,58 @@ button.pr-stat:active { opacity: .65; }
   font-size: 13px;
 }
 
+/* Pinned cards reuse the collection card, with a server-validated toggle
+   layered above the artwork. */
+.pr-card-wrap {
+  position: relative;
+  min-width: 0;
+}
+.pr-card-wrap .pr-card { width: 100%; }
+.pr-pin-btn {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 17px;
+  background: rgba(0, 0, 0, .55);
+  color: var(--on-accent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  transition: transform .14s ease, background .14s ease;
+}
+.pr-pin-btn svg { width: 17px; height: 17px; }
+.pr-pin-btn.is-on {
+  background: var(--gold-fill);
+  color: var(--on-gold);
+}
+.pr-pin-btn:active { transform: scale(.94); }
+.pr-pin-btn:disabled { opacity: .55; }
+.pr-pin-tag {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  height: 22px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 11px;
+  background: var(--gold-fill);
+  color: var(--on-gold);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+.pr-pinned-head { margin-top: 26px; }
+.pr-pinned-host { margin-bottom: 4px; }
+
 /* ===== Loading / error ===== */
 .pr-skel {
   position: relative;
@@ -629,6 +681,7 @@ button.pr-stat:active { opacity: .65; }
 }
 .pr-sheet-danger { background: var(--danger-soft); color: var(--danger); }
 .pr-sheet-cancel { background: var(--surface-2); color: var(--text); }
+.pr-sheet-premium { background: var(--gold-fill); color: var(--on-gold); }
 .pr-sheet-action:active { opacity: .8; }
 
 /* Narrow screens: tighten padding and gaps first, then the label size, so the
