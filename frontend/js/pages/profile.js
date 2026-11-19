@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261118d';
-import { store } from '../store.js?v=20261118d';
-import { navigate } from '../router.js?v=20261118d';
-import { haptic } from '../tg.js?v=20261118d';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261118d';
-import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261118d';
+import { api } from '../api.js?v=20261118e';
+import { store } from '../store.js?v=20261118e';
+import { navigate } from '../router.js?v=20261118e';
+import { haptic } from '../tg.js?v=20261118e';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261118e';
+import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261118e';
 
 const SHOWCASE_LIMIT = 12;
 

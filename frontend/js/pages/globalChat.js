@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261118d';
-import { store } from '../store.js?v=20261118d';
-import { onCleanup, navigate } from '../router.js?v=20261118d';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261118d';
-import { haptic } from '../tg.js?v=20261118d';
-import { idText } from '../usernames.js?v=20261118d';
-import { mountCommunityDrawer } from '../community.js?v=20261118d';
+import { api } from '../api.js?v=20261118e';
+import { store } from '../store.js?v=20261118e';
+import { onCleanup, navigate } from '../router.js?v=20261118e';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261118e';
+import { haptic } from '../tg.js?v=20261118e';
+import { idText } from '../usernames.js?v=20261118e';
+import { mountCommunityDrawer } from '../community.js?v=20261118e';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -144,7 +144,7 @@ export async function render(container) {
 
   let recent = readRecent();
   let bottomResizeObserver = null;
-  let highlightTimers = [];
+  let tapTimers = [];
 
   const page = el('div', { class: 'gcx-page' });
   const scrollEl = el('div', {
@@ -201,6 +201,8 @@ export async function render(container) {
     onclick: () => closeReplyBar(),
   }, icon('x', '', 1.8));
   const replyBar = el('div', { class: 'gcx-reply', hidden: true },
+    el('span', { class: 'gcx-reply-icon', 'aria-hidden': 'true' },
+      icon('reply', '', 1.9)),
     el('div', { class: 'gcx-reply-copy' }, replyName, replyText), replyClose);
 
   const composerInput = el('textarea', {
@@ -356,7 +358,7 @@ export async function render(container) {
     const nm = el('span', { class: 'gcx-name-text', text: displayName(m) });
     const box = el('div', {
       class: 'gcx-name',
-      style: `color:${style.premium ? style.name_color : '#8E8E93'}`,
+      style: style.premium ? `color:${style.name_color}` : '',
     }, nm);
     if (style.premium && style.badge_id) {
       box.append(icon('star-filled', 'gcx-star'));
@@ -372,11 +374,17 @@ export async function render(container) {
       type: 'button',
       'aria-label': gone ? 'Original message deleted' : 'Jump to replied message',
     },
-      el('span', { class: 'gcx-quote-name', text: rp.name || displayName(m) || 'Player' }),
-      el('span', {
-        class: 'gcx-quote-text',
-        text: gone ? 'Original message deleted' : (rp.text || (rp.message_type === 'sticker' ? 'Sticker' : '')),
-      }));
+      el('span', { class: 'gcx-quote-icon', 'aria-hidden': 'true' },
+        icon('reply', '', 1.9)),
+      el('span', { class: 'gcx-quote-copy' },
+        el('span', {
+          class: 'gcx-quote-name',
+          text: rp.name || displayName(m) || 'Player',
+        }),
+        el('span', {
+          class: 'gcx-quote-text',
+          text: gone ? 'Original message deleted' : (rp.text || (rp.message_type === 'sticker' ? 'Sticker' : '')),
+        })));
     if (rp.id) {
       quote.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -593,18 +601,18 @@ export async function render(container) {
       return;
     }
     node.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' });
-    highlightTimers.forEach((t) => clearTimeout(t));
-    highlightTimers = [];
-    scrollEl.querySelectorAll('.gcx-highlight')
-      .forEach((n) => n.classList.remove('gcx-highlight'));
-    /* Wait for the smooth scroll to land, then flash the exact message so it
-       is obvious which one the reply points at. */
-    highlightTimers.push(setTimeout(() => {
+    tapTimers.forEach((t) => clearTimeout(t));
+    tapTimers = [];
+    scrollEl.querySelectorAll('.gcx-tapped')
+      .forEach((n) => n.classList.remove('gcx-tapped'));
+    /* Wait for the smooth scroll to land, then give the exact message a short
+       press-and-release motion so it reads as a tap, not a neon flash. */
+    tapTimers.push(setTimeout(() => {
       if (disposed) return;
-      node.classList.add('gcx-highlight');
-      highlightTimers.push(setTimeout(() => {
-        node.classList.remove('gcx-highlight');
-      }, 600));
+      node.classList.add('gcx-tapped');
+      tapTimers.push(setTimeout(() => {
+        node.classList.remove('gcx-tapped');
+      }, 340));
     }, reducedMotion ? 0 : 320));
   }
 
@@ -1518,7 +1526,7 @@ export async function render(container) {
     clearInterval(pollIv);
     clearInterval(presenceIv);
     clearTimeout(blurTimer);
-    highlightTimers.forEach((t) => clearTimeout(t));
+    tapTimers.forEach((t) => clearTimeout(t));
     if (bottomResizeObserver) bottomResizeObserver.disconnect();
     window.removeEventListener('online', updatePresence);
     window.removeEventListener('offline', setOffline);
