@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -33,6 +34,7 @@ _RATE_BUCKET_SWEEP_AT = 4096
 _RATE_EXEMPT_RE = re.compile(
     r"^/api/v1/(?:"
     r"healthz"
+    r"|telegram/webhook"
     r"|users/[^/]+/avatar"
     r"|characters/[^/]+/image"
     r"|chat/stickers/file/.*"
@@ -130,7 +132,66 @@ async def lifespan(app: FastAPI):
     logger.info("shutdown complete")
 
 
-app = FastAPI(title=settings.APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None)
+# Avatar/banner uploads accept up to 8 MB (media.MAX_UPLOAD_BYTES); leave
+# room for multipart framing while still capping unauthenticated bodies.
+MAX_API_BODY_BYTES = 9 * 1024 * 1024
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+
+# The Mini App is same-origin; only its own public origin may use CORS.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[settings.APP_BASE_URL] if settings.APP_BASE_URL else [],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=600,
+)
+
+
+@app.middleware("http")
+async def limit_api_body(request: Request, call_next):
+    if not request.url.path.startswith("/api"):
+        return await call_next(request)
+
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        try:
+            size = int(declared)
+        except ValueError:
+            return JSONResponse(
+                status_code=400,
+                content={"detail": "Invalid Content-Length",
+                         "code": "BAD_REQUEST"},
+            )
+        if size > MAX_API_BODY_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": "Request body too large",
+                         "code": "BODY_TOO_LARGE"},
+            )
+        return await call_next(request)
+
+    if request.method in ("POST", "PUT", "PATCH"):
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_API_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Request body too large",
+                             "code": "BODY_TOO_LARGE"},
+                )
+        # Starlette's Request.body() reads this cache, so downstream route
+        # handlers still see the exact bytes.
+        request._body = body
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -189,6 +250,8 @@ from backend.app.routers import (
     trades,
 )
 from backend.app.routers import social  # noqa: E402
+from backend.app.routers import premium as premium_router  # noqa: E402
+from backend.app.routers import telegram as telegram_router  # noqa: E402
 from backend.app.routers.announcements import router as announcements_router  # noqa: E402
 from backend.app.brickstacker.router import router as brickstacker_router  # noqa: E402
 from backend.app.mines.router import router as mines_router  # noqa: E402
@@ -213,6 +276,8 @@ for router in (
     mines_router,
     streak_router,
     music_router,
+    premium_router.router,
+    telegram_router.router,
 ):
     app.include_router(router, prefix=PREFIX)
 

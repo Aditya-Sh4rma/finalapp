@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from backend.app.db import users
 from backend.app.config import settings
-from backend.app.utils import clean_username
+from backend.app.utils import clean_username, iso
 
 IST_OFFSET = timedelta(hours=5, minutes=30)
 
@@ -70,6 +70,17 @@ async def get_profile(tg_user) -> dict:
         "character_count": await _bot_character_count(tg_user.id),
         "streak_count": await _daily_streak(tg_user.id),
     }
+    from backend.app import status
+
+    uid = int(tg_user.id)
+    out.update({
+        "user_id": uid,
+        "is_admin": status.is_admin(uid),
+        "is_premium": status.is_premium(ma),
+        "premium_expires_at": iso(status.premium_expires_at(ma)),
+        "badge": status.effective_badge(uid, ma),
+        "available_badges": status.available_badges(uid, ma),
+    })
     from backend.app.services.profile_view import decorate_own_profile
     return await decorate_own_profile(out, ma)
 

@@ -13,7 +13,8 @@ def conv_key(a: int, b: int) -> list[int]:
     return sorted([int(a), int(b)])
 
 
-def serialize_conversation(doc: dict, me_id: int) -> dict:
+def serialize_conversation(doc: dict, me_id: int,
+                           peer_badge: str | None = None) -> dict:
     participants = doc.get("participants", [])
     peer_id = participants[0] if participants[1] == me_id else participants[1]
     last = doc.get("last_message") or {}
@@ -27,6 +28,7 @@ def serialize_conversation(doc: dict, me_id: int) -> dict:
         "peer_id": peer_id,
         "peer_name": peer_first or f"Player {peer_id}",
         "peer_username": peer_username,
+        "peer_badge": peer_badge,
         "last_message": {
             "text": last.get("text"),
             "has_card": bool(last.get("card")),
@@ -103,7 +105,11 @@ async def get_or_create_conversation(me_id: int, peer_id: int) -> dict:
         }}},
     )
     doc = await conversations.find_one({"_id": doc["_id"]})
-    return serialize_conversation(doc, me_id)
+    from backend.app.services.profile_view import profile_card_map
+
+    cards = await profile_card_map([peer_id])
+    return serialize_conversation(
+        doc, me_id, (cards.get(peer_id) or {}).get("badge"))
 
 
 async def list_conversations(me_id: int) -> list[dict]:
@@ -112,10 +118,24 @@ async def list_conversations(me_id: int) -> list[dict]:
         .sort("updated_at", -1)
         .limit(50)
     )
-    out = []
-    async for doc in cursor:
-        out.append(serialize_conversation(doc, me_id))
-    return out
+    docs = [doc async for doc in cursor]
+    if not docs:
+        return []
+    peer_ids = [
+        doc["participants"][0] if doc["participants"][1] == me_id
+        else doc["participants"][1]
+        for doc in docs
+    ]
+    from backend.app.services.profile_view import profile_card_map
+
+    cards = await profile_card_map(peer_ids)
+    return [
+        serialize_conversation(
+            doc, me_id,
+            (cards.get(peer_ids[i]) or {}).get("badge"),
+        )
+        for i, doc in enumerate(docs)
+    ]
 
 
 async def _get_conv_if_member(conv_id: str, me_id: int) -> dict:

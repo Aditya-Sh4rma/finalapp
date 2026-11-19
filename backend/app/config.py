@@ -27,6 +27,16 @@ def _list_int(name: str, default: list) -> list:
     return [int(x) for x in raw.split(",") if x.strip().lstrip("-").isdigit()]
 
 
+def _optional_int(name: str) -> int | None:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
 class Settings:
     APP_NAME = "Waifu Mini App"
     API_PREFIX = "/api/v1"
@@ -38,10 +48,19 @@ class Settings:
     MINIAPP_MONGO_DB = os.getenv("MINIAPP_MONGO_DB", "waifu_miniapp")
 
     BOT_TOKEN = os.getenv("BOT_TOKEN", "")
-    AUTH_MAX_AGE_SECONDS = _int("AUTH_MAX_AGE_SECONDS", 86400)
+    AUTH_MAX_AGE_SECONDS = _int("AUTH_MAX_AGE_SECONDS", 3600)
+    # Telegram initData is never accepted older than one hour, even if the
+    # deployment env still carries the old 24-hour value.
+    INITDATA_HARD_MAX_AGE_SECONDS = 3600
 
     DEV_MODE = os.getenv("DEV_MODE", "0") == "1"
     DEV_KEY = os.getenv("DEV_KEY", "")
+
+    # Telegram Stars premium. Price is a server constant; duration None means
+    # lifetime Premium.
+    PREMIUM_DURATION_DAYS = _optional_int("PREMIUM_DURATION_DAYS")
+    WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
+    TELEGRAM_WEBHOOK_URL = os.getenv("TELEGRAM_WEBHOOK_URL", "")
 
     WELCOME_COINS = _int("WELCOME_COINS", 5000)
     SPIN_COST = _int("SPIN_COST", 200)

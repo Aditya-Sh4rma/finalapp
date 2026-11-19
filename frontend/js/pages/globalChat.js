@@ -1,10 +1,12 @@
-import { api } from '../api.js?v=20261118e';
-import { store } from '../store.js?v=20261118e';
-import { onCleanup, navigate } from '../router.js?v=20261118e';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261118e';
-import { haptic } from '../tg.js?v=20261118e';
-import { idText } from '../usernames.js?v=20261118e';
-import { mountCommunityDrawer } from '../community.js?v=20261118e';
+import { api } from '../api.js?v=20261119a';
+import { store } from '../store.js?v=20261119a';
+import { onCleanup, navigate } from '../router.js?v=20261119a';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261119a';
+import { haptic } from '../tg.js?v=20261119a';
+import { idText } from '../usernames.js?v=20261119a';
+import { mountCommunityDrawer } from '../community.js?v=20261119a';
+import { badgeEl } from '../badges.js?v=20261119a';
+import { buyPremium } from '../premium.js?v=20261119a';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -360,9 +362,8 @@ export async function render(container) {
       class: 'gcx-name',
       style: style.premium ? `color:${style.name_color}` : '',
     }, nm);
-    if (style.premium && style.badge_id) {
-      box.append(icon('star-filled', 'gcx-star'));
-    }
+    const badgeNode = badgeEl(m.badge, { size: 16 });
+    if (badgeNode) box.append(badgeNode);
     return box;
   }
 
@@ -1139,15 +1140,18 @@ export async function render(container) {
 
   function openPremiumSheet() {
     const active = !!(premiumInfo && premiumInfo.active);
+    const isAdmin = !!(premiumInfo && premiumInfo.is_admin);
     const palette = (premiumInfo && premiumInfo.palette) || { name_colors: [], bubble_styles: [] };
     const content = el('div', { class: 'gcx-premium' },
       el('div', { class: 'gcx-premium-kicker' }, icon('star-filled', 'gcx-premium-star'), 'Waifu Premium'),
       el('h2', { class: 'gcx-premium-title', text: 'Make your messages stand out' }),
       el('p', {
         class: 'gcx-premium-sub',
-        text: active
-          ? 'Your premium cosmetics are visible to everyone in Global Chat.'
-          : 'Premium is not active on this account. Ask the community admin to activate it.',
+        text: isAdmin
+          ? 'Your blue admin shield is assigned automatically and cannot be changed.'
+          : active
+            ? 'Your premium cosmetics are visible to everyone in Global Chat.'
+            : 'Premium costs 50 Stars and is activated only after the server verifies the payment.',
       }),
       el('ul', { class: 'gcx-premium-list' },
         el('li', { text: 'A star badge next to your name' }),
@@ -1206,6 +1210,26 @@ export async function render(container) {
           text: `Active until ${new Date(premiumInfo.until).toLocaleDateString()}`,
         }));
       }
+    } else if (!isAdmin) {
+      const buyBtn = el('button', {
+        class: 'gcx-premium-buy',
+        type: 'button',
+        text: 'Buy Premium · 50 Stars',
+      });
+      buyBtn.onclick = async () => {
+        if (buyBtn.disabled) return;
+        buyBtn.disabled = true;
+        buyBtn.textContent = 'Opening…';
+        const ok = await buyPremium();
+        if (disposed) return;
+        buyBtn.disabled = false;
+        buyBtn.textContent = 'Buy Premium · 50 Stars';
+        if (ok) {
+          await loadPremiumInfo();
+          ov?.close();
+        }
+      };
+      content.append(buyBtn);
     }
 
     content.append(el('button', {
@@ -1262,6 +1286,7 @@ export async function render(container) {
       reply_preview: reply,
       deleted: false,
       style: myStyle,
+      badge: premiumInfo?.badge || store.me?.badge || null,
       created_at: now,
       _status: 'sending',
       _body: payload.body,

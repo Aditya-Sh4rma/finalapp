@@ -648,3 +648,104 @@ button.pr-stat:active { opacity: .65; }
      the labels alone keep the 44px targets readable. */
   .pr-action svg { display: none; }
 }
+
+/* ===== Premium card ===== */
+.pr-premium-host { margin: 16px 16px 0; }
+.pr-premium {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.pr-premium-star { flex: 0 0 auto; display: inline-flex; }
+.pr-premium-copy { flex: 1; min-width: 0; }
+.pr-premium-title {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.pr-premium-sub {
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.pr-premium-buy,
+.pr-premium-change {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pr-premium-buy { background: var(--gold-fill); color: var(--on-gold); }
+.pr-premium-change { background: var(--surface); color: var(--text); }
+.pr-premium-buy:active,
+.pr-premium-change:active { opacity: .78; }
+.pr-premium-buy:disabled { opacity: .55; }
+
+/* ===== Badge picker ===== */
+.sheet.badge-picker-sheet {
+  background: var(--surface);
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  color: var(--text);
+}
+.badge-picker-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+.badge-picker-sub {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.badge-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.badge-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+}
+.badge-picker-row.is-active {
+  border-color: var(--gold-border);
+  background: var(--gold-soft);
+}
+.badge-picker-row:disabled { opacity: .6; }
+.badge-picker-ic {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--gold);
+}
+.badge-picker-label { flex: 1; min-width: 0; }
+.badge-picker-check {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}

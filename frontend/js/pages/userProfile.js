@@ -1,8 +1,9 @@
-import { api } from '../api.js?v=20261118e';
-import { navigate, onCleanup } from '../router.js?v=20261118e';
-import { haptic } from '../tg.js?v=20261118e';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261118e';
-import { el, icon, fmt, toast, artImg, openSheet, copyText } from '../ui.js?v=20261118e';
+import { api } from '../api.js?v=20261119a';
+import { navigate, onCleanup } from '../router.js?v=20261119a';
+import { haptic } from '../tg.js?v=20261119a';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261119a';
+import { el, icon, fmt, toast, artImg, openSheet, copyText } from '../ui.js?v=20261119a';
+import { badgeEl } from '../badges.js?v=20261119a';
 
 const COLLECTION_PAGE_SIZE = 12;
 
@@ -190,7 +191,10 @@ export async function render(container, params) {
     avatar, registered ? actions : null);
 
   /* ----- identity ----- */
-  const nameEl = el('h1', { class: 'pr-name', text: name });
+  const nameEl = el('h1', { class: 'pr-name' },
+    el('span', { text: name }),
+    badgeEl(state.badge, { size: 28 }),
+  );
   const idBtn = el('button', {
     class: 'pr-id',
     type: 'button',

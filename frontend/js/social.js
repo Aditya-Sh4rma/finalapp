@@ -1,7 +1,8 @@
-import { api } from './api.js?v=20261118e';
-import { navigate } from './router.js?v=20261118e';
-import { el, icon, emptyState, openSheet } from './ui.js?v=20261118e';
-import { idText } from './usernames.js?v=20261118e';
+import { api } from './api.js?v=20261119a';
+import { navigate } from './router.js?v=20261119a';
+import { el, icon, emptyState, openSheet } from './ui.js?v=20261119a';
+import { idText } from './usernames.js?v=20261119a';
+import { badgeEl } from './badges.js?v=20261119a';
 
 export function formatPercent(value) {
   const n = Number(value);
@@ -92,7 +93,11 @@ export async function openRelationshipList(userId, kind) {
         },
           el('span', { class: 'ul-av' }, avatarFor(item)),
           el('span', { class: 'ul-body' },
-            el('b', { text: item.name || `Player ${item.id}` }),
+            el('b', {},
+              el('span', { class: 'ul-name-text',
+                text: item.name || `Player ${item.id}` }),
+              badgeEl(item.badge, { size: 16 }),
+            ),
             handle ? el('small', { text: handle }) : null,
             item.bio ? el('span', { class: 'ul-bio', text: item.bio }) : null,
           ),

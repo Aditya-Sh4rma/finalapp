@@ -1,14 +1,24 @@
 """Fixed premium palettes and effective cosmetic resolution.
 
 The client may only send palette IDs. The server owns every colour and
-resolves the effective style from the stored ``premium_until`` date, so an
-expired subscription never leaks a premium look.
+resolves the effective style and badge from the user document, so an expired
+subscription never leaks a premium look. Premium and admin truth live in
+``backend.app.status``; this module only styles the cosmetics.
 """
-from datetime import datetime, timezone
+from datetime import datetime
 
 from backend.app.config import settings
 from backend.app.db import miniapp_users
-from backend.app.utils import ApiError, iso, utcnow
+from backend.app.status import (
+    BADGES as BADGE_DEFS,
+    DEFAULT_PREMIUM_BADGE,
+    available_badges,
+    effective_badge,
+    is_admin,
+    is_premium as status_is_premium,
+    premium_expires_at,
+)
+from backend.app.utils import ApiError, iso
 
 # Fixed name colours. Every entry is bright enough on #000000 and on the
 # other-user bubble #26262A without relying on glow or gradients.
@@ -36,40 +46,33 @@ BUBBLE_STYLES = [
     {"id": "pearl", "label": "Pearl", "border": "#A1A1AA"},
 ]
 
-BADGES = [
-    {"id": "star", "label": "Star", "icon": "star-filled"},
-]
-
 DEFAULT_NAME_COLOR_ID = "gold"
 DEFAULT_BUBBLE_STYLE_ID = "gold"
-DEFAULT_BADGE_ID = "star"
 
 FREE_NAME_COLOR = "#8E8E93"
 
 _NAME_BY_ID = {item["id"]: item for item in NAME_COLORS}
 _BUBBLE_BY_ID = {item["id"]: item for item in BUBBLE_STYLES}
-_BADGE_BY_ID = {item["id"]: item for item in BADGES}
 
 
-def _as_dt(value) -> datetime | None:
-    if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-    if isinstance(value, str) and value:
-        try:
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-        except ValueError:
-            return None
-    return None
+def _premium_badge_ids() -> list[dict]:
+    return [
+        {
+            "id": badge_id,
+            "label": meta["label"],
+            "icon": "star-filled" if badge_id == "star" else "badge-check",
+        }
+        for badge_id, meta in BADGE_DEFS.items()
+        if meta["requires"] == "premium"
+    ]
 
 
 def premium_until(doc: dict | None) -> datetime | None:
-    return _as_dt((doc or {}).get("premium_until"))
+    return premium_expires_at(doc)
 
 
 def is_premium(doc: dict | None, now: datetime | None = None) -> bool:
-    until = premium_until(doc)
-    return bool(until and until > (now or utcnow()))
+    return status_is_premium(doc, now)
 
 
 def effective_style(doc: dict | None) -> dict:
@@ -93,9 +96,10 @@ def effective_style(doc: dict | None) -> dict:
     bubble_id = doc.get("bubble_style_id")
     if bubble_id not in _BUBBLE_BY_ID:
         bubble_id = DEFAULT_BUBBLE_STYLE_ID
-    badge_id = doc.get("badge_id")
-    if badge_id not in _BADGE_BY_ID:
-        badge_id = DEFAULT_BADGE_ID
+    badge_id = doc.get("badge_selected") or doc.get("badge_id")
+    meta = BADGE_DEFS.get(badge_id)
+    if not meta or meta["requires"] != "premium":
+        badge_id = DEFAULT_PREMIUM_BADGE
 
     return {
         "premium": True,
@@ -118,7 +122,7 @@ def palette_payload() -> dict:
     return {
         "name_colors": NAME_COLORS,
         "bubble_styles": BUBBLE_STYLES,
-        "badges": BADGES,
+        "badges": _premium_badge_ids(),
     }
 
 
@@ -134,20 +138,29 @@ async def info_for_user(user_id: int) -> dict:
     doc = await miniapp_users.find_one(
         {"telegram_id": int(user_id)},
         {
+            "premium_active": 1,
+            "premium_expires_at": 1,
             "premium_until": 1,
             "name_color_id": 1,
             "bubble_style_id": 1,
             "badge_id": 1,
+            "badge_selected": 1,
         },
     ) or {}
     active = is_premium(doc)
     return {
         "active": active,
+        "is_premium": active,
+        "is_admin": is_admin(int(user_id)),
+        "badge": effective_badge(int(user_id), doc),
+        "available_badges": available_badges(int(user_id), doc),
+        "price_stars": 50,
         "until": iso(premium_until(doc)),
+        "premium_expires_at": iso(premium_until(doc)),
         "stored": {
             "name_color_id": doc.get("name_color_id"),
             "bubble_style_id": doc.get("bubble_style_id"),
-            "badge_id": doc.get("badge_id"),
+            "badge_id": doc.get("badge_selected") or doc.get("badge_id"),
         },
         "style": effective_style(doc),
         "palette": palette_payload(),
@@ -168,8 +181,15 @@ async def set_style(user_id: int, *, name_color_id: str | None = None,
                     badge_id: str | None = None) -> dict:
     doc = await miniapp_users.find_one(
         {"telegram_id": int(user_id)},
-        {"premium_until": 1, "name_color_id": 1,
-         "bubble_style_id": 1, "badge_id": 1},
+        {
+            "premium_active": 1,
+            "premium_expires_at": 1,
+            "premium_until": 1,
+            "name_color_id": 1,
+            "bubble_style_id": 1,
+            "badge_id": 1,
+            "badge_selected": 1,
+        },
     )
     if not is_premium(doc):
         raise ApiError(403, "PREMIUM_REQUIRED",
@@ -178,14 +198,36 @@ async def set_style(user_id: int, *, name_color_id: str | None = None,
     updates = {}
     name_id = _validate_id(name_color_id, _NAME_BY_ID, "name colour")
     bubble_id = _validate_id(bubble_style_id, _BUBBLE_BY_ID, "bubble style")
-    badge_id = _validate_id(badge_id, _BADGE_BY_ID, "badge")
     if name_id is not None:
         updates["name_color_id"] = name_id
     if bubble_id is not None:
         updates["bubble_style_id"] = bubble_id
     if badge_id is not None:
-        updates["badge_id"] = badge_id
+        if is_admin(int(user_id)):
+            raise ApiError(403, "ADMIN_BADGE_FIXED",
+                           "Admin badge is assigned automatically")
+        meta = BADGE_DEFS.get(badge_id)
+        if not meta:
+            raise ApiError(400, "INVALID_PREMIUM_STYLE", "Unknown badge id")
+        if meta["requires"] != "premium":
+            raise ApiError(403, "BADGE_NOT_AVAILABLE",
+                           "This badge is not available")
+        updates["badge_selected"] = badge_id
+        updates["badge_id"] = badge_id  # keep legacy reader in sync
     if updates:
         await miniapp_users.update_one(
             {"telegram_id": int(user_id)}, {"$set": updates})
     return await info_for_user(user_id)
+
+
+__all__ = [
+    "NAME_COLORS",
+    "BUBBLE_STYLES",
+    "effective_style",
+    "info_for_user",
+    "is_premium",
+    "palette_payload",
+    "premium_until",
+    "set_style",
+    "text_limit",
+]

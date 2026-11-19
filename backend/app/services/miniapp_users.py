@@ -32,7 +32,14 @@ async def ensure_user(tg_user) -> dict:
                 "welcome_granted": False,
                 "global_chat_last_read": None,
                 "announcements_last_read_id": None,
+                # Legacy premium fields remain for older rows/clients; new
+                # payments write both representations until the old cosmetics
+                # path is retired.
+                "premium_active": False,
+                "premium_since": None,
+                "premium_expires_at": None,
                 "premium_until": None,
+                "badge_selected": None,
                 "name_color_id": None,
                 "bubble_style_id": None,
                 "badge_id": None,

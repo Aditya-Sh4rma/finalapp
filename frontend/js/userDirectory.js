@@ -1,8 +1,9 @@
-import { api } from './api.js?v=20261118e';
-import { navigate } from './router.js?v=20261118e';
-import { haptic } from './tg.js?v=20261118e';
-import { el, icon, openSheet } from './ui.js?v=20261118e';
-import { idText } from './usernames.js?v=20261118e';
+import { api } from './api.js?v=20261119a';
+import { navigate } from './router.js?v=20261119a';
+import { haptic } from './tg.js?v=20261119a';
+import { el, icon, openSheet } from './ui.js?v=20261119a';
+import { idText } from './usernames.js?v=20261119a';
+import { badgeEl } from './badges.js?v=20261119a';
 
 function initialFor(item) {
   return (item.name || item.first_name || '?')
@@ -47,10 +48,12 @@ function resultRow(item, close) {
   },
     playerAvatar(item),
     el('span', { class: 'us-body' },
-      el('b', {
-        text: item.name || item.display_name || item.first_name
-          || `Player ${item.id}`,
-      }),
+      el('b', {},
+        el('span', { class: 'us-name-text',
+          text: item.name || item.display_name || item.first_name
+            || `Player ${item.id}` }),
+        badgeEl(item.badge, { size: 16 }),
+      ),
       el('small', { text: playerMeta(item) }),
       el('span', { class: 'us-sub' },
         count > 0

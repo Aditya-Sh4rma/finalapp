@@ -1,6 +1,7 @@
 import json
 import hmac
 import hashlib
+import logging
 from datetime import datetime, timezone, timedelta
 from urllib.parse import parse_qsl
 
@@ -12,6 +13,8 @@ from backend.app.db import initdata_seen
 from backend.app.utils import utcnow
 
 DEV_AUTH_ERROR = "Dev auth requires ?dev_id= and ?dev_key="
+
+logger = logging.getLogger(__name__)
 
 
 class TgUser:
@@ -68,6 +71,8 @@ async def _remember_initdata(init_data: str, user_id: int,
         seen = await initdata_seen.find_one({"hash": received_hash})
 
     if seen and int(seen.get("user_id") or 0) != user_id:
+        logger.warning("initData replay rejected user=%s reason=hash_owner_mismatch",
+                       user_id)
         raise HTTPException(status_code=401, detail="Invalid initData")
 
 
@@ -93,6 +98,7 @@ async def validate_init_data(init_data: str) -> TgUser:
     calculated = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
 
     if not hmac.compare_digest(calculated, received_hash):
+        logger.warning("initData rejected reason=bad_signature")
         raise HTTPException(status_code=401, detail="Invalid initData signature")
 
     try:
@@ -103,7 +109,10 @@ async def validate_init_data(init_data: str) -> TgUser:
         raise HTTPException(status_code=401, detail="initData missing auth_date")
 
     now_ts = int(datetime.now(timezone.utc).timestamp())
-    if now_ts - auth_date > settings.AUTH_MAX_AGE_SECONDS:
+    max_age = min(int(settings.AUTH_MAX_AGE_SECONDS),
+                  int(settings.INITDATA_HARD_MAX_AGE_SECONDS))
+    if now_ts - auth_date > max_age:
+        logger.warning("initData rejected reason=expired")
         raise HTTPException(status_code=401, detail="initData expired")
 
     try:

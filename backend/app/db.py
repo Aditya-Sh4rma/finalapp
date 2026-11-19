@@ -53,6 +53,8 @@ announcement_settings = LazyCollection("announcement_settings", miniapp=True)
 conversations = LazyCollection("conversations", miniapp=True)
 messages = LazyCollection("messages", miniapp=True)
 miniapp_users = LazyCollection("miniapp_users", miniapp=True)
+premium_orders = LazyCollection("premium_orders", miniapp=True)
+star_payments = LazyCollection("star_payments", miniapp=True)
 follows = LazyCollection("follows", miniapp=True)
 reps = LazyCollection("reps", miniapp=True)
 brickstacker_sessions = LazyCollection("brickstacker_sessions", miniapp=True)
@@ -138,6 +140,20 @@ async def ensure_indexes():
     await messages.create_index([("conversation_id", 1), ("created_at", 1)])
 
     await miniapp_users.create_index([("telegram_id", 1)], unique=True)
+
+    await premium_orders.create_index([("user_id", 1), ("status", 1)])
+    await premium_orders.create_index([("created_at", 1)])
+    await premium_orders.create_index(
+        [("user_id", 1)],
+        unique=True,
+        partialFilterExpression={"status": "pending"},
+        name="uniq_pending_premium_order",
+    )
+    await star_payments.create_index(
+        [("telegram_payment_charge_id", 1)],
+        unique=True,
+        name="uniq_telegram_payment_charge",
+    )
 
     await follows.create_index(
         [("follower_id", 1), ("following_id", 1)],

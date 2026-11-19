@@ -10,6 +10,7 @@ from backend.app.config import settings
 from backend.app.db import miniapp_users, users
 from backend.app.premium import effective_style
 from backend.app.services import media, social
+from backend.app.status import effective_badge
 from backend.app.utils import clean_username, iso
 
 
@@ -68,6 +69,7 @@ async def profile_card(doc: dict) -> dict:
         "avatar_source": avatar_source,
         "avatar_is_custom": bool(doc.get("avatar_key")),
         "premium_style": effective_style(doc),
+        "badge": effective_badge(uid, doc),
     }
 
 
@@ -92,10 +94,13 @@ async def profile_card_map(
                 "miniapp_photo_url": 1,
                 "photo_url": 1,
                 "banner_key": 1,
+                "premium_active": 1,
+                "premium_expires_at": 1,
                 "premium_until": 1,
                 "name_color_id": 1,
                 "bubble_style_id": 1,
                 "badge_id": 1,
+                "badge_selected": 1,
             },
         )
     }
@@ -131,6 +136,7 @@ async def decorate_own_profile(out: dict, ma: dict) -> dict:
         "following_count": counts["following_count"],
         "reputation_percent": reputation,
         "is_self": True,
+        "badge": card["badge"],
     })
     return out
 
@@ -206,4 +212,5 @@ async def public_profile(target_id: int, viewer_id: int) -> dict | None:
         "can_give_rep": rep["can_give_rep"] and is_registered and not is_self,
         "character_count": (bot_doc or {}).get("character_count", 0),
         "joined_at": iso(created_at),
+        "badge": card["badge"],
     }

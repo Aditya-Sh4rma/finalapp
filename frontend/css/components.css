@@ -581,3 +581,39 @@
   max-width: 100%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* ===== Profile badges ===== */
+.wr-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  vertical-align: middle;
+  line-height: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.wr-badge svg { display: block; }
+.wr-badge.is-tappable {
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.wr-badge.is-tappable:active { opacity: .7; }
+.wr-badge.is-tappable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.wr-name {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.wr-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,9 +1,11 @@
-import { api } from '../api.js?v=20261118e';
-import { store } from '../store.js?v=20261118e';
-import { navigate } from '../router.js?v=20261118e';
-import { haptic } from '../tg.js?v=20261118e';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261118e';
-import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261118e';
+import { api } from '../api.js?v=20261119a';
+import { store } from '../store.js?v=20261119a';
+import { navigate } from '../router.js?v=20261119a';
+import { haptic } from '../tg.js?v=20261119a';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261119a';
+import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261119a';
+import { badgeEl } from '../badges.js?v=20261119a';
+import { buyPremium, openBadgePicker } from '../premium.js?v=20261119a';
 
 const SHOWCASE_LIMIT = 12;
 
@@ -160,7 +162,24 @@ export async function render(container) {
   const avatarRow = el('div', { class: 'pr-avatar-row' }, avatar, editBtn);
 
   /* ----- identity ----- */
-  const nameEl = el('h1', { class: 'pr-name', text: name });
+  const nameEl = el('h1', { class: 'pr-name' });
+  function paintName() {
+    nameEl.textContent = '';
+    nameEl.append(el('span', { text: name }));
+    const badgeNode = badgeEl(state.badge, {
+      size: 28,
+      onClick: state.available_badges?.length
+        ? () => {
+            haptic();
+            openBadgePicker(state, (fresh) => {
+              if (fresh) applyProfile(fresh);
+            });
+          }
+        : null,
+    });
+    if (badgeNode) nameEl.append(badgeNode);
+  }
+  paintName();
   const idBtn = el('button', {
     class: 'pr-id',
     type: 'button',
@@ -184,6 +203,79 @@ export async function render(container) {
   }, followerValue, followerLabel);
   const stats = el('div', { class: 'pr-stats' }, repStat, followersStat);
 
+  /* ----- Premium card ----- */
+  const premiumHost = el('div', { class: 'pr-premium-host' });
+
+  function paintPremium() {
+    premiumHost.textContent = '';
+    if (state.is_admin) return;
+
+    if (state.is_premium) {
+      const until = state.premium_expires_at
+        ? new Date(state.premium_expires_at)
+        : null;
+      const untilText = until && !Number.isNaN(until.getTime())
+        ? `Active until ${until.toLocaleDateString()}`
+        : 'Premium is active on this account.';
+      const changeBtn = el('button', {
+        class: 'pr-premium-change',
+        type: 'button',
+        text: 'Change badge',
+        onclick: () => {
+          haptic();
+          openBadgePicker(state, (fresh) => {
+            if (fresh) applyProfile(fresh);
+          });
+        },
+      });
+      changeBtn.hidden = !state.available_badges?.length;
+      premiumHost.append(
+        el('div', { class: 'pr-premium' },
+          el('span', { class: 'pr-premium-star' }, badgeEl('star', { size: 28 })),
+          el('div', { class: 'pr-premium-copy' },
+            el('div', { class: 'pr-premium-title', text: 'Premium active' }),
+            el('div', { class: 'pr-premium-sub', text: untilText }),
+          ),
+          changeBtn,
+        ),
+      );
+      return;
+    }
+
+    const buyBtn = el('button', {
+      class: 'pr-premium-buy',
+      type: 'button',
+      text: 'Buy',
+    });
+    buyBtn.onclick = async () => {
+      if (buyBtn.disabled) return;
+      haptic();
+      buyBtn.disabled = true;
+      buyBtn.textContent = 'Opening…';
+      const ok = await buyPremium();
+      if (root.isConnected) {
+        buyBtn.disabled = false;
+        buyBtn.textContent = 'Buy';
+        if (store.me) applyProfile(store.me);
+      }
+      if (ok && root.isConnected) paintPremium();
+    };
+    premiumHost.append(
+      el('div', { class: 'pr-premium' },
+        el('span', { class: 'pr-premium-star' }, badgeEl('star', { size: 28 })),
+        el('div', { class: 'pr-premium-copy' },
+          el('div', { class: 'pr-premium-title', text: 'Premium' }),
+          el('div', {
+            class: 'pr-premium-sub',
+            text: '50 Stars · Star badge and chat perks',
+          }),
+        ),
+        buyBtn,
+      ),
+    );
+  }
+  paintPremium();
+
   /* ----- collection ----- */
   const colCount = el('span', { class: 'pr-col-count', text: '…' });
   const colHead = el('div', { class: 'pr-col-head' },
@@ -205,6 +297,7 @@ export async function render(container) {
     idBtn,
     bioEl,
     stats,
+    premiumHost,
     colHead,
     collectionHost,
   );
@@ -221,7 +314,8 @@ export async function render(container) {
     state = { ...state, ...profile };
     name = displayName(state);
     bio = (state.bio || '').trim();
-    nameEl.textContent = name;
+    paintName();
+    paintPremium();
     bioEl.textContent = bio;
     bioEl.hidden = !bio;
     avatar.innerHTML = '';

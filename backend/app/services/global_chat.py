@@ -53,7 +53,8 @@ def _check_rate(user_id: int) -> None:
     bucket.append(now)
 
 
-def serialize_message(doc: dict, style: dict | None = None) -> dict:
+def serialize_message(doc: dict, style: dict | None = None,
+                      badge: str | None = None) -> dict:
     return {
         "id": str(doc["_id"]),
         "user_id": doc["user_id"],
@@ -61,6 +62,7 @@ def serialize_message(doc: dict, style: dict | None = None) -> dict:
             doc.get("name"), doc.get("user_id")) or "Player",
         "username": clean_username(doc.get("username"), doc.get("user_id")) or None,
         "photo_url": doc.get("photo_url"),
+        "badge": badge,
         "text": doc.get("text"),
         "message_type": doc.get("message_type", "text"),
         "sticker_id": doc.get("sticker_id"),
@@ -107,8 +109,9 @@ async def send_global(me, msg_type: str | None = None, text: str | None = None, 
 
     udoc = await miniapp_users.find_one(
         {"telegram_id": me.id},
-        {"premium_until": 1, "name_color_id": 1,
-         "bubble_style_id": 1, "badge_id": 1},
+        {"premium_active": 1, "premium_expires_at": 1,
+         "premium_until": 1, "name_color_id": 1,
+         "bubble_style_id": 1, "badge_id": 1, "badge_selected": 1},
     ) or {}
 
     sticker_url = None
@@ -207,7 +210,8 @@ async def send_global(me, msg_type: str | None = None, text: str | None = None, 
     doc["username"] = card["username"] or None
     doc["photo_url"] = card["photo_url"]
     doc["_id"] = res.inserted_id
-    return serialize_message(doc, card.get("premium_style"))
+    return serialize_message(doc, card.get("premium_style"),
+                             card.get("badge"))
 
 
 async def list_global(after_iso: str | None = None,
@@ -257,6 +261,7 @@ async def list_global(after_iso: str | None = None,
                 row["name"] = card["name"]
                 row["photo_url"] = card["photo_url"]
                 row["style"] = card.get("premium_style") or effective_style(None)
+                row["badge"] = card.get("badge")
     return rows
 
 

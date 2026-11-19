@@ -1,8 +1,11 @@
 import math
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from backend.app import status
 from backend.app.auth import TgUser, get_current_user
+from backend.app.rate_limit import hit as rate_hit
 from backend.app.routers.common import page_params
 from backend.app.services import coins, media, profile_media, users as users_service
 from backend.app.services.harem import character_detail_for_user
@@ -61,6 +64,52 @@ async def meta(tg: TgUser = Depends(get_current_user)):
 async def me(tg: TgUser = Depends(get_current_user)):
     profile = await users_service.get_profile(tg)
     return profile
+
+
+class BadgeBody(BaseModel):
+    """Only a plain string from the server badge whitelist is accepted."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    badge: str = Field(min_length=1, max_length=32)
+
+    @field_validator("badge")
+    @classmethod
+    def _known_badge(cls, value: str) -> str:
+        if value not in status.BADGES:
+            raise ValueError("Unknown badge")
+        return value
+
+
+@router.put("/me/badge")
+async def set_badge(body: BadgeBody, tg: TgUser = Depends(get_current_user)):
+    from backend.app.db import miniapp_users
+
+    rate_hit("badge_change", tg.id, 10, 60)
+
+    if status.is_admin(tg.id):
+        raise ApiError(403, "ADMIN_BADGE_FIXED",
+                       "The admin badge is assigned automatically")
+
+    doc = await miniapp_users.find_one(
+        {"telegram_id": tg.id},
+        {"premium_active": 1, "premium_expires_at": 1,
+         "premium_until": 1, "badge_selected": 1, "badge_id": 1},
+    )
+    if not status.is_premium(doc):
+        raise ApiError(403, "PREMIUM_REQUIRED", "Premium is required")
+    if status.badge_requires(body.badge) != "premium":
+        raise ApiError(403, "BADGE_NOT_AVAILABLE",
+                       "This badge is not available")
+
+    await miniapp_users.update_one(
+        {"telegram_id": tg.id},
+        {"$set": {"badge_selected": body.badge,
+                  "badge_id": body.badge}},
+    )
+    updated = dict(doc or {})
+    updated["badge_selected"] = body.badge
+    return {"ok": True, "badge": status.effective_badge(tg.id, updated)}
 
 
 @router.post("/me/profile")

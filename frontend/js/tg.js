@@ -192,3 +192,30 @@ export function bindBackButton(handler) {
     return () => {};
   }
 }
+
+/* Open a Telegram Stars invoice. Resolves 'paid' | 'cancelled' | 'failed' |
+   'pending' | 'unsupported'. The status is only a hint — the caller must
+   verify Premium with the server before showing anything. */
+export function openInvoice(url) {
+  return new Promise((resolve) => {
+    const app = tgApp();
+    if (!app || typeof app.openInvoice !== 'function' || !url) {
+      resolve('unsupported');
+      return;
+    }
+    let settled = false;
+    const done = (status) => {
+      if (settled) return;
+      settled = true;
+      resolve(String(status || 'failed'));
+    };
+    try {
+      const result = app.openInvoice(url, done);
+      if (result && typeof result.then === 'function') {
+        result.then(done).catch(() => done('failed'));
+      }
+    } catch (_) {
+      done('failed');
+    }
+  });
+}

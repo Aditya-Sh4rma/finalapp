@@ -1,8 +1,9 @@
-import { api } from '../api.js?v=20261118e';
-import { store } from '../store.js?v=20261118e';
-import { navigate } from '../router.js?v=20261118e';
-import { el, fmt, emptyState } from '../ui.js?v=20261118e';
-import { haptic } from '../tg.js?v=20261118e';
+import { api } from '../api.js?v=20261119a';
+import { store } from '../store.js?v=20261119a';
+import { navigate } from '../router.js?v=20261119a';
+import { el, fmt, emptyState } from '../ui.js?v=20261119a';
+import { haptic } from '../tg.js?v=20261119a';
+import { badgeEl } from '../badges.js?v=20261119a';
 
 const CATS = [
   ['coins', 'Richest'],
@@ -84,7 +85,10 @@ export async function render(container) {
         },
           lbAvatar(e, 'p-av'),
           el('div', { class: 'medal', text: `#${idx + 1}` }),
-          el('div', { class: 'p-name', text: e.name }),
+          el('div', { class: 'p-name' },
+            el('span', { class: 'p-name-text', text: e.name }),
+            badgeEl(e.badge, { size: 16 }),
+          ),
           el('div', { class: 'p-score', text: fmtScore(e.score) }),
         ),
       );
@@ -101,7 +105,11 @@ export async function render(container) {
         },
           el('span', { class: 'lb-rank', text: '#' + e.rank }),
           lbAvatar(e, 'lb-av'),
-          el('span', { class: 'lb-name', text: e.name + (e.user_id === store.me?.id ? ' (you)' : '') }),
+          el('span', { class: 'lb-name' },
+            el('span', { class: 'lb-name-text',
+              text: e.name + (e.user_id === store.me?.id ? ' (you)' : '') }),
+            badgeEl(e.badge, { size: 16 }),
+          ),
           el('span', { class: 'lb-score', text: fmtScore(e.score) }),
         ),
       );

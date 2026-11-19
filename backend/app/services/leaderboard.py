@@ -67,8 +67,10 @@ async def leaderboard(category: str, me_id: int, limit: int = 50,
             e["display_name"] = card["display_name"]
             e["photo_url"] = card["photo_url"]
             e["avatar_source"] = card["avatar_source"]
+            e["badge"] = card.get("badge")
         else:
             e["photo_url"] = None
+            e["badge"] = None
 
     my_rank = await _my_rank(category, me_id)
     return {

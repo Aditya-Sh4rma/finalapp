@@ -3085,3 +3085,42 @@ body.no-topbar .tabbar {
   .up-char-name { font-size: 20px; }
   .up-char-stat b { font-size: 16px; }
 }
+
+/* ===== Server badges in lists ===== */
+.p-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  max-width: 100%;
+}
+.p-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lb-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.lb-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.us-body b,
+.ul-body b {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.us-name-text,
+.ul-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
