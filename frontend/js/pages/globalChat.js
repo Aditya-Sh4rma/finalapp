@@ -872,8 +872,14 @@ export async function render(container) {
     myStyle = info.style || { ...FREE_STYLE };
     textLimit = Number(info.text_limit) || 200;
     composerInput.setAttribute('maxlength', String(textLimit));
+    /* Existing bubbles were rendered from an older server snapshot; keep
+       the viewer's own badge in sync after a purchase/refund. */
+    messages.forEach((m) => {
+      if (m.user_id === meId) m.badge = info.badge || null;
+    });
     updateComposer();
     if (panelOpen) renderPanel();
+    if (messages.length) renderMessages('preserve');
   }
 
   async function loadPremiumInfo() {
