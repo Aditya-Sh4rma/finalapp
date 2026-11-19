@@ -433,10 +433,9 @@ export async function render(container) {
       buyBtn.disabled = true;
       buyBtn.textContent = 'Opening…';
       ov?.close();
-      const ok = await buyPremium();
+      await buyPremium();
       if (!root.isConnected) return;
       if (store.me) applyProfile(store.me);
-      if (ok) toast('You can now pin characters');
     };
   }
 
