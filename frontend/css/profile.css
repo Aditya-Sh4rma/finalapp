@@ -395,24 +395,6 @@ button.pr-stat:active { opacity: .65; }
 }
 .pr-pin-btn:active { transform: scale(.94); }
 .pr-pin-btn:disabled { opacity: .55; }
-.pr-pin-tag {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  height: 22px;
-  padding: 0 9px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 11px;
-  background: var(--gold-fill);
-  color: var(--on-gold);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  pointer-events: none;
-}
-.pr-pinned-head { margin-top: 26px; }
-.pr-pinned-host { margin-bottom: 4px; }
 
 /* ===== Loading / error ===== */
 .pr-skel {

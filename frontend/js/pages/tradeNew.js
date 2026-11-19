@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261119b';
-import { store } from '../store.js?v=20261119b';
-import { navigate, onCleanup } from '../router.js?v=20261119b';
-import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt, rarityGem } from '../ui.js?v=20261119b';
-import { haptic } from '../tg.js?v=20261119b';
-import { idText } from '../usernames.js?v=20261119b';
+import { api } from '../api.js?v=20261119c';
+import { store } from '../store.js?v=20261119c';
+import { navigate, onCleanup } from '../router.js?v=20261119c';
+import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt, rarityGem } from '../ui.js?v=20261119c';
+import { haptic } from '../tg.js?v=20261119c';
+import { idText } from '../usernames.js?v=20261119c';
 
 export async function render(container, params, query = {}) {
   let picked = null; // selected offered char entries [{character_id, quantity, character}]

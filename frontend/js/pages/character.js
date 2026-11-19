@@ -1,8 +1,8 @@
-import { api } from '../api.js?v=20261119b';
-import { store } from '../store.js?v=20261119b';
-import { navigate, onCleanup } from '../router.js?v=20261119b';
-import { el, icon, fmt, toast, confirmDialog, openSheet, rarityBadge, artImg } from '../ui.js?v=20261119b';
-import { haptic } from '../tg.js?v=20261119b';
+import { api } from '../api.js?v=20261119c';
+import { store } from '../store.js?v=20261119c';
+import { navigate, onCleanup } from '../router.js?v=20261119c';
+import { el, icon, fmt, toast, confirmDialog, openSheet, rarityBadge, artImg } from '../ui.js?v=20261119c';
+import { haptic } from '../tg.js?v=20261119c';
 
 export async function render(container, params) {
   const charId = parseInt(params.id, 10);

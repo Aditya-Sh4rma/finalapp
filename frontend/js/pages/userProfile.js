@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261119b';
-import { navigate, onCleanup } from '../router.js?v=20261119b';
-import { haptic } from '../tg.js?v=20261119b';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261119b';
-import { el, icon, fmt, toast, artImg, openSheet, copyText } from '../ui.js?v=20261119b';
-import { badgeEl } from '../badges.js?v=20261119b';
+import { api } from '../api.js?v=20261119c';
+import { navigate, onCleanup } from '../router.js?v=20261119c';
+import { haptic } from '../tg.js?v=20261119c';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261119c';
+import { el, icon, fmt, toast, artImg, openSheet, copyText } from '../ui.js?v=20261119c';
+import { badgeEl } from '../badges.js?v=20261119c';
 
 const COLLECTION_PAGE_SIZE = 12;
 
@@ -69,12 +69,6 @@ function collectionCard(card) {
     btn.append(el('span', { class: 'pr-count', text: `x${owned}` }));
   }
   return btn;
-}
-
-function pinnedCard(card) {
-  return el('div', { class: 'pr-card-wrap' },
-    collectionCard(card),
-    el('span', { class: 'pr-pin-tag', text: 'Pinned' }));
 }
 
 function confirmSheet({ title, body, action, onConfirm }) {
@@ -228,29 +222,19 @@ export async function render(container, params) {
   }, followerValue, followerLabel);
   const stats = el('div', { class: 'pr-stats' }, repStat, followersStat);
 
-  /* ----- pinned characters (read-only) ----- */
+  /* ----- pinned characters (read-only, sorted to the front) ----- */
   const pinnedCards = Array.isArray(state.pinned_characters)
     ? state.pinned_characters : [];
+  const pinnedIds = new Set(pinnedCards.map((card) => Number(card.id)));
 
   /* ----- collection header ----- */
   const colCount = el('span', { class: 'pr-col-count', text: '…' });
   const colHead = el('div', { class: 'pr-col-head' },
     el('h2', { class: 'pr-col-title' },
       el('span', { text: 'Collection' }), colCount));
-  const pinnedHead = el('div', { class: 'pr-col-head pr-pinned-head' },
-    el('h2', { class: 'pr-col-title' },
-      el('span', { text: 'Pinned' }),
-      el('span', {
-        class: 'pr-col-count',
-        text: String(pinnedCards.length),
-      })));
-  const pinnedGrid = el('div', { class: 'pr-grid pr-pinned-grid' },
-    pinnedCards.map(pinnedCard));
-  const pinnedHost = el('div', { class: 'pr-pinned-host' }, pinnedGrid);
-  pinnedHead.hidden = !pinnedCards.length;
-  pinnedHost.hidden = !pinnedCards.length;
 
   const grid = el('div', { class: 'pr-grid' });
+  const loadedItems = [];
   const collectionHost = el('div', {}, grid);
   const sentinel = el('div', { style: 'height:1px' });
 
@@ -261,8 +245,6 @@ export async function render(container, params) {
     idBtn,
     bioEl,
     stats,
-    pinnedHead,
-    pinnedHost,
     colHead,
     collectionHost,
     sentinel,
@@ -454,6 +436,15 @@ export async function render(container, params) {
   let done = false;
   let totalCount = 0;
 
+  function renderGrid() {
+    grid.innerHTML = '';
+    pinnedCards.forEach((card) => grid.append(collectionCard(card)));
+    loadedItems.forEach((card) => {
+      if (pinnedIds.has(Number(card.id))) return;
+      grid.append(collectionCard(card));
+    });
+  }
+
   function showEmpty() {
     grid.innerHTML = '';
     grid.style.display = 'none';
@@ -482,7 +473,7 @@ export async function render(container, params) {
       if (!root.isConnected) return;
       page += 1;
       if (page === 1) {
-        grid.innerHTML = '';
+        loadedItems.length = 0;
         totalCount = Number(res.total) || 0;
         colCount.textContent = `${statText(totalCount)} `
           + (totalCount === 1 ? 'character' : 'characters');
@@ -492,7 +483,8 @@ export async function render(container, params) {
           return;
         }
       }
-      (res.items || []).forEach((item) => grid.append(collectionCard(item)));
+      (res.items || []).forEach((item) => loadedItems.push(item));
+      renderGrid();
       done = !res.has_more;
     } catch (e) {
       if (page === 0) {

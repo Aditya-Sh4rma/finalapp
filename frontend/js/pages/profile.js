@@ -1,11 +1,11 @@
-import { api } from '../api.js?v=20261119b';
-import { store } from '../store.js?v=20261119b';
-import { navigate, onCleanup } from '../router.js?v=20261119b';
-import { haptic } from '../tg.js?v=20261119b';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261119b';
-import { el, icon, fmt, toast, artImg, copyText, openSheet } from '../ui.js?v=20261119b';
-import { badgeEl } from '../badges.js?v=20261119b';
-import { buyPremium, openBadgePicker } from '../premium.js?v=20261119b';
+import { api } from '../api.js?v=20261119c';
+import { store } from '../store.js?v=20261119c';
+import { navigate, onCleanup } from '../router.js?v=20261119c';
+import { haptic } from '../tg.js?v=20261119c';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261119c';
+import { el, icon, fmt, toast, artImg, copyText, openSheet } from '../ui.js?v=20261119c';
+import { badgeEl } from '../badges.js?v=20261119c';
+import { buyPremium, openBadgePicker } from '../premium.js?v=20261119c';
 
 const COLLECTION_PAGE_SIZE = 12;
 
@@ -83,9 +83,6 @@ function characterCard(card, { pinned = false, onTogglePin = null } = {}) {
     wrap.append(pinBtn);
   }
 
-  if (pinned) {
-    wrap.append(el('span', { class: 'pr-pin-tag', text: 'Pinned' }));
-  }
   return wrap;
 }
 
@@ -310,17 +307,7 @@ export async function render(container) {
   }
   paintPremium();
 
-  /* ----- pinned characters ----- */
-  const pinnedCount = el('span', { class: 'pr-col-count' });
-  const pinnedHead = el('div', { class: 'pr-col-head pr-pinned-head' },
-    el('h2', { class: 'pr-col-title' },
-      el('span', { text: 'Pinned' }), pinnedCount));
-  const pinnedGrid = el('div', { class: 'pr-grid pr-pinned-grid' });
-  const pinnedHost = el('div', { class: 'pr-pinned-host' }, pinnedGrid);
-  pinnedHead.hidden = true;
-  pinnedHost.hidden = true;
-
-  /* ----- collection ----- */
+  /* ----- collection (pinned characters sort to the front) ----- */
   const colCount = el('span', { class: 'pr-col-count', text: '…' });
   const colHead = el('div', { class: 'pr-col-head' },
     el('h2', { class: 'pr-col-title' },
@@ -332,6 +319,7 @@ export async function render(container) {
     }, 'View all'));
 
   const grid = el('div', { class: 'pr-grid' });
+  const loadedItems = [];
   const collectionHost = el('div', {});
   collectionHost.append(skeletonGrid());
   const sentinel = el('div', { style: 'height:1px' });
@@ -344,8 +332,6 @@ export async function render(container) {
     bioEl,
     stats,
     premiumHost,
-    pinnedHead,
-    pinnedHost,
     colHead,
     collectionHost,
     sentinel,
@@ -377,29 +363,24 @@ export async function render(container) {
     pinnedIds = new Set(pinnedCards.map((card) => Number(card.id)));
   }
 
-  function renderPinned() {
-    pinnedGrid.innerHTML = '';
-    const visible = canPin ? pinnedCards : [];
-    pinnedHead.hidden = !visible.length;
-    pinnedHost.hidden = !visible.length;
-    if (!visible.length) return;
-    pinnedCount.textContent = `${visible.length}/${maxPinned}`;
-    visible.forEach((card) => {
-      pinnedGrid.append(characterCard(card, {
+  function renderGrid() {
+    const pins = canPin ? pinnedCards : [];
+    const pinIds = new Set(pins.map((card) => Number(card.id)));
+    const canAddPin = !canPin || pins.length < maxPinned;
+    grid.innerHTML = '';
+
+    pins.forEach((card) => {
+      grid.append(characterCard(card, {
         pinned: true,
         onTogglePin: togglePin,
       }));
     });
-  }
 
-  function refreshPinButtons() {
-    root.querySelectorAll('.pr-pin-btn').forEach((btn) => {
-      const id = Number(btn.dataset.pinId);
-      const on = pinnedIds.has(id);
-      const cardName = btn.dataset.pinName || 'character';
-      btn.classList.toggle('is-on', on);
-      btn.setAttribute('aria-pressed', String(on));
-      btn.setAttribute('aria-label', `${on ? 'Unpin' : 'Pin'} ${cardName}`);
+    loadedItems.forEach((card) => {
+      if (pinIds.has(Number(card.id))) return;
+      grid.append(characterCard(card, {
+        onTogglePin: canAddPin ? togglePin : null,
+      }));
     });
   }
 
@@ -482,8 +463,7 @@ export async function render(container) {
         store.me.pinned_characters = pinnedCards;
         store.me.can_pin_characters = canPin;
       }
-      renderPinned();
-      refreshPinButtons();
+      renderGrid();
       toast(currentlyPinned
         ? 'Removed from pinned'
         : 'Pinned to your profile');
@@ -492,8 +472,7 @@ export async function render(container) {
       if (!root.isConnected) return;
       if (e.status === 403 && e.code === 'PREMIUM_REQUIRED') {
         canPin = false;
-        renderPinned();
-        refreshPinButtons();
+        renderGrid();
         openPinUpsell();
       } else if (e.status === 403 && e.code === 'NOT_OWNED') {
         toast('You no longer own that character', 'error');
@@ -522,8 +501,7 @@ export async function render(container) {
     repValue.textContent = formatPercent(state.reputation_percent);
     setFollowers(state);
     syncPinState();
-    renderPinned();
-    refreshPinButtons();
+    renderGrid();
     if (store.me) Object.assign(store.me, profile);
     store.lastRefresh = Date.now();
     store.emit();
@@ -560,6 +538,7 @@ export async function render(container) {
       if (!root.isConnected) return;
       page += 1;
       if (page === 1) {
+        loadedItems.length = 0;
         collectionHost.innerHTML = '';
         const total = Number(res.stats?.characters);
         colCount.textContent = Number.isFinite(total)
@@ -572,10 +551,8 @@ export async function render(container) {
         }
         collectionHost.append(grid);
       }
-      (res.items || []).forEach((item) => {
-        grid.append(characterCard(item, { onTogglePin: togglePin }));
-      });
-      refreshPinButtons();
+      (res.items || []).forEach((item) => loadedItems.push(item));
+      renderGrid();
       done = !res.has_more;
     } catch (e) {
       if (!root.isConnected) return;
@@ -602,7 +579,6 @@ export async function render(container) {
     if (rect.top < window.innerHeight + 320) loadPage();
   }
 
-  renderPinned();
   loadPage();
   observer = new IntersectionObserver((entries) => {
     if (entries.some((entry) => entry.isIntersecting)) loadPage();
