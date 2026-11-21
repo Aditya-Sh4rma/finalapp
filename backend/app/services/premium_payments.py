@@ -145,39 +145,54 @@ def _premium_expiry(now):
     return now + timedelta(days=int(days)) if days else None
 
 
-async def grant_premium(user_id: int, *, now=None) -> None:
+async def grant_premium(user_id: int, *, now=None,
+                       source: str = "telegram_stars",
+                       granted_by: int | None = None) -> None:
     """One atomic update: premium fields plus the default badge when unset."""
     now = now or utcnow()
     expires = _premium_expiry(now)
-    pipeline = [{
-        "$set": {
-            "premium_active": True,
-            "premium_since": now,
-            "premium_expires_at": expires,
-            # Keep the legacy cosmetic reader in sync until it is retired.
-            "premium_until": expires,
-            "badge_selected": {
-                "$cond": [
-                    {"$in": [{"$ifNull": ["$badge_selected", None]},
-                             [None, ""]]},
-                    status.DEFAULT_PREMIUM_BADGE,
-                    "$badge_selected",
-                ]
-            },
-        }
-    }]
+    fields = {
+        "premium_active": True,
+        "premium_since": now,
+        "premium_expires_at": expires,
+        # Keep the legacy cosmetic reader in sync until it is retired.
+        "premium_until": expires,
+        "premium_source": source,
+        "premium_source_updated_at": now,
+        "premium_revoked_at": None,
+        "premium_revoked_by": None,
+        "premium_revoke_reason": None,
+        "badge_selected": {
+            "$cond": [
+                {"$in": [{"$ifNull": ["$badge_selected", None]},
+                         [None, ""]]},
+                status.DEFAULT_PREMIUM_BADGE,
+                "$badge_selected",
+            ]
+        },
+    }
+    if granted_by is not None:
+        fields["premium_granted_by"] = int(granted_by)
+    pipeline = [{"$set": fields}]
     await miniapp_users.update_one({"telegram_id": int(user_id)}, pipeline)
 
 
-async def revoke_premium(user_id: int) -> None:
+async def revoke_premium(user_id: int, *, now=None,
+                         revoked_by: int | None = None,
+                         reason: str | None = None) -> None:
+    """Drop access immediately while leaving payment history untouched."""
+    now = now or utcnow()
+    fields = {
+        "premium_active": False,
+        "premium_expires_at": None,
+        "premium_until": None,
+        "premium_revoked_at": now,
+        "premium_revoke_reason": (reason or "revoked")[:200],
+    }
+    if revoked_by is not None:
+        fields["premium_revoked_by"] = int(revoked_by)
     await miniapp_users.update_one(
-        {"telegram_id": int(user_id)},
-        {"$set": {
-            "premium_active": False,
-            "premium_expires_at": None,
-            "premium_until": None,
-        }},
-    )
+        {"telegram_id": int(user_id)}, {"$set": fields})
 
 
 async def handle_successful_payment(payment: dict, from_user_id) -> bool:
@@ -259,7 +274,7 @@ async def handle_refunded_payment(payment: dict, user_id=None) -> bool:
             {"_id": charge["order_id"]},
             {"$set": {"status": "refunded", "refunded_at": now}},
         )
-    await revoke_premium(uid)
+    await revoke_premium(uid, reason="Telegram Stars payment refunded")
     logger.warning("premium revoked user=%s reason=refunded", uid)
     return True
 
@@ -299,7 +314,8 @@ async def refund_payment(charge_id: str, admin_id: int) -> dict:
             {"_id": charge["order_id"]},
             {"$set": {"status": "refunded", "refunded_at": now}},
         )
-    await revoke_premium(uid)
+    await revoke_premium(uid, revoked_by=int(admin_id),
+                         reason="Telegram Stars payment refunded")
     logger.warning("premium refunded user=%s admin=%s", uid, int(admin_id))
     return {"ok": True}
 

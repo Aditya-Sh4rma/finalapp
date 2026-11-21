@@ -1,4 +1,4 @@
-import { api } from './api.js?v=20261119c';
+import { api } from './api.js?v=20261120a';
 
 export const store = {
   me: null,

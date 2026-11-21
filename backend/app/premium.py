@@ -15,7 +15,9 @@ from backend.app.status import (
     available_badges,
     effective_badge,
     is_admin,
+    is_admin_doc,
     is_premium as status_is_premium,
+    is_staff_doc as status_is_staff,
     premium_expires_at,
 )
 from backend.app.utils import ApiError, iso
@@ -145,13 +147,26 @@ async def info_for_user(user_id: int) -> dict:
             "bubble_style_id": 1,
             "badge_id": 1,
             "badge_selected": 1,
+            "role": 1,
+            "is_admin": 1,
         },
     ) or {}
     active = is_premium(doc)
+    staff = status_is_staff(int(user_id), doc)
+    if is_admin(int(user_id)):
+        role = "owner"
+    elif doc.get("role") in ("admin", "moderator"):
+        role = doc["role"]
+    elif doc.get("is_admin") is True:
+        role = "admin"
+    else:
+        role = None
     return {
         "active": active,
         "is_premium": active,
-        "is_admin": is_admin(int(user_id)),
+        "is_admin": is_admin_doc(int(user_id), doc),
+        "is_staff": staff,
+        "role": role,
         "badge": effective_badge(int(user_id), doc),
         "available_badges": available_badges(int(user_id), doc),
         "price_stars": 50,
@@ -189,6 +204,8 @@ async def set_style(user_id: int, *, name_color_id: str | None = None,
             "bubble_style_id": 1,
             "badge_id": 1,
             "badge_selected": 1,
+            "role": 1,
+            "is_admin": 1,
         },
     )
     if not is_premium(doc):
@@ -203,7 +220,7 @@ async def set_style(user_id: int, *, name_color_id: str | None = None,
     if bubble_id is not None:
         updates["bubble_style_id"] = bubble_id
     if badge_id is not None:
-        if is_admin(int(user_id)):
+        if is_admin_doc(int(user_id), doc):
             raise ApiError(403, "ADMIN_BADGE_FIXED",
                            "Admin badge is assigned automatically")
         meta = BADGE_DEFS.get(badge_id)

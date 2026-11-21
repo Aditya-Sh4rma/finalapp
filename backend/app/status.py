@@ -38,6 +38,23 @@ def is_admin(uid: int) -> bool:
     return int(uid) in admin_ids()
 
 
+def is_staff_doc(uid: int, doc: dict | None) -> bool:
+    """Staff status resolved from a user document already loaded for the
+    request. The deployment-level Owner check stays the final authority."""
+    if is_admin(uid):
+        return True
+    doc = doc or {}
+    return doc.get("role") in ("admin", "moderator") or bool(
+        doc.get("is_admin") is True)
+
+
+def is_admin_doc(uid: int, doc: dict | None) -> bool:
+    if is_admin(uid):
+        return True
+    doc = doc or {}
+    return doc.get("role") == "admin" or doc.get("is_admin") is True
+
+
 def _as_dt(value) -> datetime | None:
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
@@ -71,7 +88,7 @@ def is_premium(doc: dict | None, now: datetime | None = None) -> bool:
 
 
 def effective_badge(uid: int, doc: dict | None) -> str | None:
-    if is_admin(uid):
+    if is_staff_doc(uid, doc):
         return "shield"
     if not is_premium(doc):
         return None
@@ -83,8 +100,8 @@ def effective_badge(uid: int, doc: dict | None) -> str | None:
 
 
 def available_badges(uid: int, doc: dict | None) -> list[str]:
-    """Badge ids this user may select. Admins cannot change their shield."""
-    if is_admin(uid) or not is_premium(doc):
+    """Badge ids this user may select. Staff cannot change their shield."""
+    if is_staff_doc(uid, doc) or not is_premium(doc):
         return []
     return [
         badge_id for badge_id, meta in BADGES.items()
@@ -93,8 +110,8 @@ def available_badges(uid: int, doc: dict | None) -> list[str]:
 
 
 def can_pin_characters(uid: int, doc: dict | None) -> bool:
-    """Pinned profile characters are a Premium feature; admins always get it."""
-    return is_admin(uid) or is_premium(doc)
+    """Pinned profile characters are a Premium feature; staff always get it."""
+    return is_staff_doc(uid, doc) or is_premium(doc)
 
 
 def badge_requires(badge_id: str) -> str | None:

@@ -1,8 +1,9 @@
-import { api } from '../api.js?v=20261119c';
-import * as theme from '../theme.js?v=20261119c';
-import { navigate } from '../router.js?v=20261119c';
-import { haptic, syncChrome } from '../tg.js?v=20261119c';
-import { el, icon, openSheet } from '../ui.js?v=20261119c';
+import { api } from '../api.js?v=20261120a';
+import { store } from '../store.js?v=20261120a';
+import * as theme from '../theme.js?v=20261120a';
+import { navigate } from '../router.js?v=20261120a';
+import { haptic, syncChrome } from '../tg.js?v=20261120a';
+import { el, icon, openSheet } from '../ui.js?v=20261120a';
 
 const THEME_ORBS = {
   sakura: ['linear-gradient(135deg,#D63359,#8E2342)', 'rgba(214,51,89,.5)'],
@@ -44,6 +45,8 @@ export async function render(container) {
   const meta = await api.get('/meta').catch(() => ({}));
   const supportUrl = meta.support_chat_url;
   const currentTheme = theme.themeById(theme.getTheme());
+  const isStaff = !!store.me?.is_staff;
+  const roleLabel = store.me?.role_label || 'Staff';
 
   container.append(
     subpageBar('Settings', '/profile'),
@@ -54,6 +57,10 @@ export async function render(container) {
         if (supportUrl) window.open(supportUrl, '_blank');
       }),
       setRow('list', 'Game Rules & Info', '', rulesSheet),
+      isStaff ? setRow('key-round', 'Admin Panel', `${roleLabel} tools`, () => {
+        haptic();
+        navigate('/admin');
+      }) : null,
     ),
   );
 

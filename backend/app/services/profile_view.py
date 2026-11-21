@@ -106,6 +106,8 @@ async def profile_card_map(
                 "bubble_style_id": 1,
                 "badge_id": 1,
                 "badge_selected": 1,
+                "role": 1,
+                "is_admin": 1,
             },
         )
     }

@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261119c';
-import { store } from '../store.js?v=20261119c';
-import { onCleanup, navigate } from '../router.js?v=20261119c';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261119c';
-import { haptic } from '../tg.js?v=20261119c';
-import { idText } from '../usernames.js?v=20261119c';
-import { mountCommunityDrawer } from '../community.js?v=20261119c';
-import { badgeEl } from '../badges.js?v=20261119c';
-import { buyPremium } from '../premium.js?v=20261119c';
+import { api } from '../api.js?v=20261120a';
+import { store } from '../store.js?v=20261120a';
+import { onCleanup, navigate } from '../router.js?v=20261120a';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261120a';
+import { haptic } from '../tg.js?v=20261120a';
+import { idText } from '../usernames.js?v=20261120a';
+import { mountCommunityDrawer } from '../community.js?v=20261120a';
+import { badgeEl } from '../badges.js?v=20261120a';
+import { buyPremium } from '../premium.js?v=20261120a';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -1146,15 +1146,15 @@ export async function render(container) {
 
   function openPremiumSheet() {
     const active = !!(premiumInfo && premiumInfo.active);
-    const isAdmin = !!(premiumInfo && premiumInfo.is_admin);
+    const isStaff = !!(premiumInfo && premiumInfo.is_staff);
     const palette = (premiumInfo && premiumInfo.palette) || { name_colors: [], bubble_styles: [] };
     const content = el('div', { class: 'gcx-premium' },
       el('div', { class: 'gcx-premium-kicker' }, icon('star-filled', 'gcx-premium-star'), 'Waifu Premium'),
       el('h2', { class: 'gcx-premium-title', text: 'Make your messages stand out' }),
       el('p', {
         class: 'gcx-premium-sub',
-        text: isAdmin
-          ? 'Your blue admin shield is assigned automatically and cannot be changed.'
+        text: isStaff
+          ? 'Your blue staff shield is assigned automatically and cannot be changed.'
           : active
             ? 'Your premium cosmetics are visible to everyone in Global Chat.'
             : 'Premium costs 50 Stars and is activated only after the server verifies the payment.',
@@ -1216,7 +1216,7 @@ export async function render(container) {
           text: `Active until ${new Date(premiumInfo.until).toLocaleDateString()}`,
         }));
       }
-    } else if (!isAdmin) {
+    } else if (!isStaff) {
       const buyBtn = el('button', {
         class: 'gcx-premium-buy',
         type: 'button',

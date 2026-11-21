@@ -303,15 +303,42 @@ async def report_message(me, message_id: str, reason: str = "") -> dict:
     if not oid:
         raise ApiError(400, "INVALID_MESSAGE_ID", "Invalid message id")
     doc = await global_messages.find_one(
-        {"_id": oid}, {"_id": 1, "user_id": 1})
+        {"_id": oid},
+        {"_id": 1, "user_id": 1, "deleted": 1, "text": 1,
+         "message_type": 1, "sticker_id": 1, "created_at": 1},
+    )
     if not doc:
         raise ApiError(404, "MESSAGE_NOT_FOUND", "Message not found")
+    if doc.get("deleted"):
+        raise ApiError(409, "MESSAGE_DELETED", "That message was already deleted")
+
+    # One live report per reporter per message. Repeated taps or a retried
+    # request must not create duplicate moderation work.
+    existing = await chat_reports.find_one({
+        "message_id": str(oid),
+        "reporter_id": me.id,
+        "status": {"$nin": ["resolved", "dismissed"]},
+    }, {"_id": 1})
+    if existing:
+        return {"ok": True, "already_reported": True}
+
     reason = sanitize(str(reason or ""))[:200]
     await chat_reports.insert_one({
         "message_id": str(oid),
         "reporter_id": me.id,
         "message_user_id": doc.get("user_id"),
         "reason": reason,
+        "status": "pending",
+        # Preserve what was reported even if the sender deletes it while the
+        # report is waiting. Only the admin endpoints expose this snapshot.
+        "message_snapshot": {
+            "user_id": doc.get("user_id"),
+            "text": doc.get("text"),
+            "message_type": doc.get("message_type", "text"),
+            "sticker_id": doc.get("sticker_id"),
+            "created_at": doc.get("created_at"),
+            "deleted": False,
+        },
         "created_at": utcnow(),
     })
     return {"ok": True}

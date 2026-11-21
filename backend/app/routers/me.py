@@ -91,15 +91,15 @@ async def set_badge(body: BadgeBody, tg: TgUser = Depends(get_current_user)):
 
     rate_hit("badge_change", tg.id, 10, 60)
 
-    if status.is_admin(tg.id):
-        raise ApiError(403, "ADMIN_BADGE_FIXED",
-                       "The admin badge is assigned automatically")
-
     doc = await miniapp_users.find_one(
         {"telegram_id": tg.id},
         {"premium_active": 1, "premium_expires_at": 1,
-         "premium_until": 1, "badge_selected": 1, "badge_id": 1},
+         "premium_until": 1, "badge_selected": 1, "badge_id": 1,
+         "role": 1, "is_admin": 1},
     )
+    if status.is_staff_doc(tg.id, doc):
+        raise ApiError(403, "ADMIN_BADGE_FIXED",
+                       "The admin badge is assigned automatically")
     if not status.is_premium(doc):
         raise ApiError(403, "PREMIUM_REQUIRED", "Premium is required")
     if status.badge_requires(body.badge) != "premium":
@@ -144,7 +144,8 @@ async def set_pinned_characters(
     doc = await miniapp_users.find_one(
         {"telegram_id": tg.id},
         {"premium_active": 1, "premium_expires_at": 1,
-         "premium_until": 1, "pinned_character_ids": 1},
+         "premium_until": 1, "pinned_character_ids": 1,
+         "role": 1, "is_admin": 1},
     )
     if not status.can_pin_characters(tg.id, doc):
         raise ApiError(403, "PREMIUM_REQUIRED",

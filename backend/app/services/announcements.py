@@ -46,16 +46,14 @@ def serialize(doc: dict) -> dict:
 
 
 async def is_admin(user_id: int) -> bool:
-    """Admins come from ADMIN_IDS or a per-user Mini App flag.
+    """Publishing is limited to Owner/Admin, never a Moderator.
 
-    The DB flag makes it possible to promote moderators without restarting
-    the service, while ADMIN_IDS is the deployment-level source of truth.
+    Role resolution is centralised in ``rbac`` so the Admin Panel and the
+    announcement publisher cannot drift apart.
     """
-    if user_id in set(settings.ADMIN_IDS):
-        return True
-    doc = await miniapp_users.find_one(
-        {"telegram_id": user_id}, {"is_admin": 1})
-    return bool((doc or {}).get("is_admin"))
+    from backend.app import rbac
+
+    return await rbac.has_any_role(user_id, rbac.OWNER, rbac.ADMIN)
 
 
 async def get_channel() -> dict:

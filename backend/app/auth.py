@@ -152,17 +152,40 @@ def _dev_user(request: Request) -> TgUser:
     return dev_auth_from_values(dev_id, dev_key)
 
 
+async def _reject_banned(user_id: int) -> None:
+    """Stop a suspended account on every authenticated request.
+
+    The ban flag lives in the Mini-App database and is re-read here rather
+    than trusted from a token, so an in-flight session cannot outlive a ban.
+    """
+    try:
+        from backend.app.db import miniapp_users
+
+        doc = await miniapp_users.find_one(
+            {"telegram_id": int(user_id)}, {"banned": 1})
+    except RuntimeError:
+        # MongoDB is not connected (unit tests / misconfigured bootstrap);
+        # authentication itself already failed in that case.
+        return
+    if doc and doc.get("banned"):
+        raise HTTPException(status_code=403, detail="This account is suspended")
+
+
 async def get_current_user(
     request: Request,
     authorization: str = Header(default=""),
 ) -> TgUser:
     auth = authorization.strip()
     if settings.DEV_MODE and not (auth.startswith("tma ") and len(auth) > 4):
-        return _dev_user(request)
+        user = _dev_user(request)
+        await _reject_banned(user.id)
+        return user
 
     if not auth.startswith("tma "):
         raise HTTPException(
             status_code=401,
             detail="Expected Authorization: tma <initData>",
         )
-    return await validate_init_data(auth[4:].strip())
+    user = await validate_init_data(auth[4:].strip())
+    await _reject_banned(user.id)
+    return user

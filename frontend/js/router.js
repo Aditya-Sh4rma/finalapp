@@ -1,4 +1,4 @@
-import { el, icon } from './ui.js?v=20261119c';
+import { el, icon } from './ui.js?v=20261120a';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -61,7 +61,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261119c').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261120a').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
@@ -126,7 +126,7 @@ function setActiveTab(path) {
       || path.startsWith('/music') || path.startsWith('/updates')) key = '/lounge';
   else if (path.startsWith('/spin') || path.startsWith('/brickstacker') || path.startsWith('/mines')) key = '/spin';
   else if (path.startsWith('/market') || path.startsWith('/harem') || path.startsWith('/char') || path.startsWith('/auction') || path.startsWith('/trades')) key = '/market';
-  else if (path.startsWith('/profile') || path.startsWith('/settings') || path.startsWith('/transactions') || path.startsWith('/user/')) key = '/profile';
+  else if (path.startsWith('/profile') || path.startsWith('/settings') || path.startsWith('/transactions') || path.startsWith('/user/') || path.startsWith('/admin')) key = '/profile';
   else if (path === '/') key = '/';
   const tab = document.querySelector(`.tab-item[data-key="${key}"]`);
   if (tab) {
@@ -151,16 +151,17 @@ function setChrome(path) {
   const inProfileEdit = path === '/profile/edit';
   const inPublicProfile = path.startsWith('/user/');
   const inSettings = path.startsWith('/settings');
+  const inAdmin = path.startsWith('/admin');
   const inTransactions = path === '/transactions';
   const inUpdates = path === '/updates';
   const hideTopbar = inMusic || inProfile || inProfileEdit || inPublicProfile
-    || inSettings || inTransactions || inUpdates;
+    || inSettings || inAdmin || inTransactions || inUpdates;
 
   document.body.classList.toggle('immersive-page', inRoom);
   document.body.classList.toggle('profile-shell',
     inProfile || inProfileEdit || inPublicProfile);
   document.body.classList.toggle('no-topbar',
-    inProfile || inProfileEdit || inPublicProfile || inSettings
+    inProfile || inProfileEdit || inPublicProfile || inSettings || inAdmin
     || inTransactions || inUpdates);
 
   const tabbar = document.getElementById('tabbar');

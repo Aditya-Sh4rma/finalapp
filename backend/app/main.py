@@ -250,6 +250,7 @@ from backend.app.routers import (
     trades,
 )
 from backend.app.routers import social  # noqa: E402
+from backend.app.routers import admin as admin_router  # noqa: E402
 from backend.app.routers import premium as premium_router  # noqa: E402
 from backend.app.routers import telegram as telegram_router  # noqa: E402
 from backend.app.routers.announcements import router as announcements_router  # noqa: E402
@@ -276,6 +277,7 @@ for router in (
     mines_router,
     streak_router,
     music_router,
+    admin_router.router,
     premium_router.router,
     telegram_router.router,
 ):

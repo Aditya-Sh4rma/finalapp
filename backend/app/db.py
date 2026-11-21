@@ -48,6 +48,7 @@ notifications = LazyCollection("notifications", miniapp=True)
 coin_transactions = LazyCollection("coin_transactions", miniapp=True)
 global_messages = LazyCollection("global_messages", miniapp=True)
 chat_reports = LazyCollection("chat_reports", miniapp=True)
+admin_actions = LazyCollection("admin_actions", miniapp=True)
 announcements = LazyCollection("announcements", miniapp=True)
 announcement_settings = LazyCollection("announcement_settings", miniapp=True)
 conversations = LazyCollection("conversations", miniapp=True)
@@ -132,6 +133,18 @@ async def ensure_indexes():
     await global_messages.create_index([("reply_to_message_id", 1)])
     await chat_reports.create_index([("created_at", -1)])
     await chat_reports.create_index([("message_id", 1)])
+    await chat_reports.create_index([("status", 1), ("created_at", -1)])
+    await chat_reports.create_index([("message_id", 1), ("status", 1)])
+
+    await admin_actions.create_index([("created_at", -1)])
+    await admin_actions.create_index([("admin_id", 1), ("created_at", -1)])
+    await admin_actions.create_index([("target_id", 1), ("created_at", -1)])
+    await admin_actions.create_index(
+        [("request_id", 1)],
+        unique=True,
+        sparse=True,
+        name="uniq_admin_request_id",
+    )
 
     await announcements.create_index([("created_at", -1)])
 
@@ -140,6 +153,9 @@ async def ensure_indexes():
     await messages.create_index([("conversation_id", 1), ("created_at", 1)])
 
     await miniapp_users.create_index([("telegram_id", 1)], unique=True)
+    await miniapp_users.create_index([("role", 1)])
+    await miniapp_users.create_index([("banned", 1), ("banned_at", -1)])
+    await miniapp_users.create_index([("premium_active", 1), ("premium_expires_at", 1)])
 
     await premium_orders.create_index([("user_id", 1), ("status", 1)])
     await premium_orders.create_index([("created_at", 1)])

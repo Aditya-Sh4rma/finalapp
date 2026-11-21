@@ -5,7 +5,7 @@ server, never from anything the client sends.
 """
 from fastapi import Depends, HTTPException
 
-from backend.app import status
+from backend.app import rbac, status
 from backend.app.auth import TgUser, get_current_user
 from backend.app.db import miniapp_users
 
@@ -21,6 +21,7 @@ async def require_premium(tg: TgUser = Depends(get_current_user)) -> TgUser:
 
 
 async def require_admin(tg: TgUser = Depends(get_current_user)) -> TgUser:
-    if not status.is_admin(tg.id):
+    role = await rbac.resolve_role(tg.id)
+    if not rbac.has_permission(role, "admins:view"):
         raise HTTPException(status_code=403, detail="Admin only")
     return tg

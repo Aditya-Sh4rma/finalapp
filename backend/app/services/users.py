@@ -70,12 +70,16 @@ async def get_profile(tg_user) -> dict:
         "character_count": await _bot_character_count(tg_user.id),
         "streak_count": await _daily_streak(tg_user.id),
     }
-    from backend.app import status
+    from backend.app import rbac, status
 
     uid = int(tg_user.id)
+    role = await rbac.resolve_role(uid)
     out.update({
         "user_id": uid,
-        "is_admin": status.is_admin(uid),
+        "role": role,
+        "role_label": rbac.role_label(role),
+        "is_admin": role in (rbac.OWNER, rbac.ADMIN),
+        "is_staff": role is not None,
         "is_premium": status.is_premium(ma),
         "premium_expires_at": iso(status.premium_expires_at(ma)),
         "badge": status.effective_badge(uid, ma),
