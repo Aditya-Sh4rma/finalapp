@@ -57,7 +57,10 @@ class _AccessLogRedactor(logging.Filter):
         return True
 
 
-logging.getLogger("uvicorn.access").addFilter(_AccessLogRedactor())
+# Uvicorn logs ordinary HTTP requests via ``uvicorn.access`` but WebSocket
+# handshakes via ``uvicorn.error``; both must be scrubbed.
+for _uvicorn_logger in ("uvicorn.access", "uvicorn.error"):
+    logging.getLogger(_uvicorn_logger).addFilter(_AccessLogRedactor())
 
 # ---------------------------------------------------------------------------
 # In-process IP rate limiting (no external dependency).

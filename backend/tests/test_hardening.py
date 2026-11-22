@@ -45,7 +45,7 @@ async def test_sticker_proxy_rejects_traversal_before_network():
 def test_access_log_redacts_music_auth_queries():
     import logging
 
-    record = logging.LogRecord(
+    http_record = logging.LogRecord(
         "uvicorn.access", logging.INFO, __file__, 1,
         '%s - "%s %s HTTP/%s" %d',
         ("127.0.0.1", "GET",
@@ -54,6 +54,19 @@ def test_access_log_redacts_music_auth_queries():
         None,
     )
     for flt in logging.getLogger("uvicorn.access").filters:
-        flt.filter(record)
-    assert "secret-initdata" not in str(record.args)
-    assert "<redacted>" in str(record.args)
+        flt.filter(http_record)
+    assert "secret-initdata" not in str(http_record.args)
+    assert "<redacted>" in str(http_record.args)
+
+    # Uvicorn reports WebSocket handshakes through uvicorn.error.
+    ws_record = logging.LogRecord(
+        "uvicorn.error", logging.INFO, __file__, 1,
+        '%s - "WebSocket %s" [accepted]',
+        ("127.0.0.1:1234",
+         "/api/v1/music/ws?room=mr1&token=secret-initdata"),
+        None,
+    )
+    for flt in logging.getLogger("uvicorn.error").filters:
+        flt.filter(ws_record)
+    assert "secret-initdata" not in str(ws_record.args)
+    assert "<redacted>" in str(ws_record.args)
