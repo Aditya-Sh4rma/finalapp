@@ -610,6 +610,8 @@ async def grant_premium(actor: rbac.AdminActor, target_id: int, days: int,
     if int(days) not in PREMIUM_MANUAL_DAYS:
         raise ApiError(400, "INVALID_DURATION", "Choose 30 or 90 days")
     mini, _bot = await _target_docs(target_id)
+    _ensure_target_not_self(actor, target_id)
+    await _ensure_staff_target(actor, target_id)
 
     async def _apply():
         lock = _lock(_premium_locks, target_id)
@@ -675,6 +677,8 @@ async def revoke_premium(actor: rbac.AdminActor, target_id: int,
                          reason: str, request_id: str | None) -> dict:
     reason = _reason(reason)
     mini, _bot = await _target_docs(target_id)
+    _ensure_target_not_self(actor, target_id)
+    await _ensure_staff_target(actor, target_id)
 
     async def _apply():
         lock = _lock(_premium_locks, target_id)
@@ -894,7 +898,12 @@ async def delete_reported_message(actor: rbac.AdminActor, report_id: str,
     report = await chat_reports.find_one({"_id": report_oid})
     if not report:
         raise ApiError(404, "REPORT_NOT_FOUND", "Report not found")
-    target_id = report.get("message_user_id")
+    snapshot = report.get("message_snapshot") or {}
+    target_id = report.get("message_user_id") or snapshot.get("user_id")
+    if target_id is not None:
+        target_id = int(target_id)
+        _ensure_target_not_self(actor, target_id)
+        await _ensure_staff_target(actor, target_id)
     mid = report.get("message_id")
 
     async def _apply():

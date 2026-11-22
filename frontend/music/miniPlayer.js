@@ -1,10 +1,10 @@
-import { api, devAuth } from '../js/api.js?v=20261120a';
-import { el } from '../js/ui.js?v=20261120a';
-import { navigate } from '../js/router.js?v=20261120a';
-import { mediaSource } from '../js/mediaShield.js?v=20261120a';
-import { haptic, isTelegram, initData } from '../js/tg.js?v=20261120a';
+import { api, devAuth, authHeaders } from '../js/api.js?v=20261122a';
+import { el } from '../js/ui.js?v=20261122a';
+import { navigate } from '../js/router.js?v=20261122a';
+import { mediaSource } from '../js/mediaShield.js?v=20261122a';
+import { haptic, isTelegram, wsAuthProtocols } from '../js/tg.js?v=20261122a';
 import { playSong, stopAudio, pauseLocal, resumeLocal, isPlaying,
-         getCurrentPosition, syncServerTime, onAudioEnded } from './audio.js?v=20261120a';
+         getCurrentPosition, syncServerTime, onAudioEnded } from './audio.js?v=20261122a';
 
 const SIZE = 60;
 const FLING_SPEED = 1.2;
@@ -359,14 +359,20 @@ function togglePause() {
 
 function wsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  let auth;
-  if (isTelegram()) auth = 'token=' + encodeURIComponent(initData());
-  else {
+  let url = proto + '//' + location.host + '/api/v1/music/ws?room=' + session.roomId;
+  if (!isTelegram()) {
     const dev = devAuth();
-    auth = 'dev_id=' + encodeURIComponent(dev?.id || '')
+    url += '&dev_id=' + encodeURIComponent(dev?.id || '')
       + '&dev_key=' + encodeURIComponent(dev?.key || '');
   }
-  return proto + '//' + location.host + '/api/v1/music/ws?room=' + session.roomId + '&' + auth;
+  return url;
+}
+
+function wsInstance() {
+  const protocols = wsAuthProtocols();
+  return protocols
+    ? new WebSocket(wsUrl(), protocols)
+    : new WebSocket(wsUrl());
 }
 
 function closeWs() {
@@ -381,7 +387,7 @@ function closeWs() {
 function connect() {
   if (!session) return;
   closeWs();
-  try { ws = new WebSocket(wsUrl()); }
+  try { ws = wsInstance(); }
   catch (_) { startPolling(); scheduleReconnect(); return; }
   lastWsMsg = Date.now();
   ws.onopen = () => {
@@ -604,13 +610,13 @@ function ensureBeacon() {
   window.addEventListener('pagehide', () => {
     if (!beaconRoomId) return;
     try {
-      let url = `/api/v1/music/rooms/${beaconRoomId}/leave-beacon?soft=1&`;
-      if (isTelegram()) url += 'token=' + encodeURIComponent(initData());
-      else {
-        const dev = new URLSearchParams(location.search).get('dev_id') || '';
-        url += 'dev_id=' + encodeURIComponent(dev);
-      }
-      navigator.sendBeacon(url);
+      // sendBeacon cannot set Authorization headers. A keepalive fetch can,
+      // so initData never has to be placed in the URL.
+      fetch(`/api/v1/music/rooms/${beaconRoomId}/leave-beacon?soft=1`, {
+        method: 'POST',
+        headers: authHeaders(),
+        keepalive: true,
+      }).catch(() => {});
     } catch (_) {}
   });
 }

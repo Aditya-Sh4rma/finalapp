@@ -1,5 +1,5 @@
-import { initData, isTelegram } from './tg.js?v=20261120a';
-import { currentNavSignal } from './router.js?v=20261120a';
+import { initData, isTelegram } from './tg.js?v=20261122a';
+import { currentNavSignal } from './router.js?v=20261122a';
 
 const BASE = '/api/v1';
 
@@ -21,7 +21,7 @@ export function devAuth() {
   try { return JSON.parse(sessionStorage.getItem('wr_dev') || 'null'); } catch (_) { return null; }
 }
 
-function authHeaders(extra = {}) {
+export function authHeaders(extra = {}) {
   const headers = { ...extra };
   if (isTelegram()) {
     headers['Authorization'] = `tma ${initData()}`;

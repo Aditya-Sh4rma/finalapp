@@ -1,3 +1,5 @@
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 
@@ -182,7 +184,9 @@ async def list_sticker_packs(tg: TgUser = Depends(get_current_user)):
     from backend.app.services.stickers import fetch_sticker_set, STICKER_PACKS
 
     udoc = await miniapp_users.find_one(
-        {"telegram_id": tg.id}, {"premium_until": 1}) or {}
+        {"telegram_id": tg.id},
+        {"premium_active": 1, "premium_expires_at": 1, "premium_until": 1},
+    ) or {}
     premium_active = is_premium(udoc)
 
     packs_out = []
@@ -208,6 +212,21 @@ async def list_sticker_packs(tg: TgUser = Depends(get_current_user)):
             })
     return {"packs": packs_out}
 
+_LEGACY_MEDIA_PATH = re.compile(
+    r"^(?:photos|stickers|videos|animations|documents)/"
+    r"[A-Za-z0-9][A-Za-z0-9._-]*\.(?:webp|png|jpe?g|gif|webm|mp4|tgs)$",
+    re.IGNORECASE,
+)
+
+
+def _valid_media_path(path: str) -> bool:
+    """Only Telegram's own relative media paths may be concatenated into the
+    Bot API file URL. Without this, ``..`` segments would normalise the URL
+    to another Bot API method and let anonymous callers use the bot token as
+    a confused deputy."""
+    return bool(_LEGACY_MEDIA_PATH.fullmatch(path or ""))
+
+
 @router.get("/stickers/file/{resource:path}")
 async def serve_sticker_file(resource: str):
     """Proxy Telegram sticker media without exposing the bot token.
@@ -221,16 +240,20 @@ async def serve_sticker_file(resource: str):
         the metadata cache can never break media), or
       - a legacy stored file path (old messages).
     """
-    if not resource or resource.startswith("/") or ".." in resource:
+    if not resource or ".." in resource or "\\" in resource \
+            or "\x00" in resource:
         raise HTTPException(status_code=404, detail="Sticker file not found")
 
     from backend.app.services.stickers import resolve_file_path
 
     if "/" in resource:
-        file_path = resource                       # legacy path from old messages
+        # Legacy path from old messages. Validate before it reaches the URL.
+        if not _valid_media_path(resource):
+            raise HTTPException(status_code=404, detail="Sticker file not found")
+        file_path = resource
     else:
         file_path = await resolve_file_path(resource)
-        if not file_path:
+        if not file_path or not _valid_media_path(file_path):
             raise HTTPException(status_code=404, detail="Sticker file not found")
 
     import os as _os
@@ -246,11 +269,12 @@ async def serve_sticker_file(resource: str):
         async with _hx.AsyncClient(timeout=20) as cli:
             r = await cli.get(url)
             if r.status_code == 200 and len(r.content) > 50:
-                mt = ("image/webp" if file_path.endswith(".webp") else
-                      "image/png" if file_path.endswith(".png") else
-                      "image/jpeg" if file_path.endswith((".jpg", ".jpeg")) else
-                      "video/webm" if file_path.endswith(".webm") else
-                      "video/mp4" if file_path.endswith(".mp4") else
+                suffix = file_path.lower()
+                mt = ("image/webp" if suffix.endswith(".webp") else
+                      "image/png" if suffix.endswith(".png") else
+                      "image/jpeg" if suffix.endswith((".jpg", ".jpeg")) else
+                      "video/webm" if suffix.endswith(".webm") else
+                      "video/mp4" if suffix.endswith(".mp4") else
                       "application/octet-stream")
                 return Response(content=r.content, media_type=mt,
                                 headers={"Cache-Control": "public, max-age=86400"})

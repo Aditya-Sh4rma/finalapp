@@ -14,6 +14,18 @@ _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _rate_buckets: dict[int, deque[float]] = {}
 _bg_tasks: set[asyncio.Task] = set()
 
+# Fixed-size lock striping per event loop. Report creation is a check-then-
+# insert; the lock closes the duplicate-report race without a schema change
+# (the deployment runs one Uvicorn worker). Keys hash to one of 64 locks.
+_report_lock_stripes: dict[int, list[asyncio.Lock]] = {}
+
+
+def _report_lock(message_id: str, reporter_id: int) -> asyncio.Lock:
+    loop_id = id(asyncio.get_running_loop())
+    locks = _report_lock_stripes.setdefault(
+        loop_id, [asyncio.Lock() for _ in range(64)])
+    return locks[hash((str(message_id), int(reporter_id))) % len(locks)]
+
 
 def _spawn(coro) -> None:
     """Run side effects (like bot DMs) without blocking the API response."""
@@ -312,35 +324,37 @@ async def report_message(me, message_id: str, reason: str = "") -> dict:
     if doc.get("deleted"):
         raise ApiError(409, "MESSAGE_DELETED", "That message was already deleted")
 
-    # One live report per reporter per message. Repeated taps or a retried
-    # request must not create duplicate moderation work.
-    existing = await chat_reports.find_one({
-        "message_id": str(oid),
-        "reporter_id": me.id,
-        "status": {"$nin": ["resolved", "dismissed"]},
-    }, {"_id": 1})
-    if existing:
-        return {"ok": True, "already_reported": True}
+    # One live report per reporter per message. Repeated taps, retries or
+    # parallel connections must not create duplicate moderation work.
+    async with _report_lock(str(oid), me.id):
+        existing = await chat_reports.find_one({
+            "message_id": str(oid),
+            "reporter_id": me.id,
+            "status": {"$nin": ["resolved", "dismissed"]},
+        }, {"_id": 1})
+        if existing:
+            return {"ok": True, "already_reported": True}
 
-    reason = sanitize(str(reason or ""))[:200]
-    await chat_reports.insert_one({
-        "message_id": str(oid),
-        "reporter_id": me.id,
-        "message_user_id": doc.get("user_id"),
-        "reason": reason,
-        "status": "pending",
-        # Preserve what was reported even if the sender deletes it while the
-        # report is waiting. Only the admin endpoints expose this snapshot.
-        "message_snapshot": {
-            "user_id": doc.get("user_id"),
-            "text": doc.get("text"),
-            "message_type": doc.get("message_type", "text"),
-            "sticker_id": doc.get("sticker_id"),
-            "created_at": doc.get("created_at"),
-            "deleted": False,
-        },
-        "created_at": utcnow(),
-    })
+        reason = sanitize(str(reason or ""))[:200]
+        await chat_reports.insert_one({
+            "message_id": str(oid),
+            "reporter_id": me.id,
+            "message_user_id": doc.get("user_id"),
+            "reason": reason,
+            "status": "pending",
+            # Preserve what was reported even if the sender deletes it while
+            # the report is waiting. Only the admin endpoints expose this
+            # snapshot.
+            "message_snapshot": {
+                "user_id": doc.get("user_id"),
+                "text": doc.get("text"),
+                "message_type": doc.get("message_type", "text"),
+                "sticker_id": doc.get("sticker_id"),
+                "created_at": doc.get("created_at"),
+                "deleted": False,
+            },
+            "created_at": utcnow(),
+        })
     return {"ok": True}
 
 

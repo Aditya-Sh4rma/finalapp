@@ -22,6 +22,43 @@ logger = logging.getLogger(__name__)
 # Telegram API calls embed the bot token in their URL; never log them.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
+
+class _AccessLogRedactor(logging.Filter):
+    """Strip credential-bearing query strings from Uvicorn access logs.
+
+    WebSocket and pagehide beacons used to carry initData in the URL. Even
+    after the transport fix, old clients/proxies may still send it, so never
+    persist those values to disk.
+    """
+
+    _MARKERS = ("/music/ws?", "/leave-beacon?")
+    _KEYS = ("token=", "dev_key=", "hash=", "signature=")
+
+    @classmethod
+    def _redact(cls, value: str) -> str:
+        if not isinstance(value, str) or "?" not in value:
+            return value
+        if not any(marker in value for marker in cls._MARKERS):
+            query = value.split("?", 1)[1]
+            if not any(key in query for key in cls._KEYS):
+                return value
+        return value.split("?", 1)[0] + "?<redacted>"
+
+    def filter(self, record):
+        args = record.args
+        if isinstance(args, tuple):
+            record.args = tuple(
+                self._redact(a) if isinstance(a, str) else a for a in args)
+        elif isinstance(args, dict):
+            record.args = {
+                k: self._redact(v) if isinstance(v, str) else v
+                for k, v in args.items()
+            }
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_AccessLogRedactor())
+
 # ---------------------------------------------------------------------------
 # In-process IP rate limiting (no external dependency).
 # ---------------------------------------------------------------------------
@@ -292,6 +329,21 @@ async def no_cache_app_shell(request: Request, call_next):
         ct = resp.headers.get("content-type", "")
         if any(x in ct for x in ("text/html", "javascript", "text/css")):
             resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    # Telegram Web embeds Mini Apps in an iframe on web.telegram.org; a plain
+    # X-Frame-Options: DENY would break that client. frame-ancestors limits
+    # framing without disabling the Telegram webview.
+    resp.headers.setdefault(
+        "Content-Security-Policy",
+        "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org",
+    )
     return resp
 
 

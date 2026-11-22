@@ -111,6 +111,12 @@ async def validate_init_data(init_data: str) -> TgUser:
     now_ts = int(datetime.now(timezone.utc).timestamp())
     max_age = min(int(settings.AUTH_MAX_AGE_SECONDS),
                   int(settings.INITDATA_HARD_MAX_AGE_SECONDS))
+    # A future auth_date would make ``now_ts - auth_date`` negative and keep
+    # a stolen payload valid indefinitely. Allow only a small clock skew.
+    if auth_date > now_ts + 60:
+        logger.warning("initData rejected reason=future_auth_date")
+        raise HTTPException(status_code=401,
+                            detail="initData auth_date is in the future")
     if now_ts - auth_date > max_age:
         logger.warning("initData rejected reason=expired")
         raise HTTPException(status_code=401, detail="initData expired")

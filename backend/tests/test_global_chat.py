@@ -1,3 +1,4 @@
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -353,6 +354,63 @@ async def test_report_stores_row(store):
     assert store["reports"].rows[0]["message_user_id"] == 99
     assert store["reports"].rows[0]["reporter_id"] == 42
     assert store["reports"].rows[0]["reason"] == "spam"
+
+
+class SlowFakeCollection(FakeCollection):
+    """Force every concurrent reporter to pass the check before inserting."""
+
+    async def find_one(self, flt, projection=None):
+        await asyncio.sleep(0.01)
+        return await super().find_one(flt, projection)
+
+    async def insert_one(self, doc):
+        await asyncio.sleep(0.01)
+        return await super().insert_one(doc)
+
+
+@pytest.mark.asyncio
+async def test_concurrent_reports_are_deduplicated(store, monkeypatch):
+    oid = ObjectId()
+    store["messages"].rows.append({
+        "_id": oid, "user_id": 99, "name": "Bob", "text": "bad",
+        "message_type": "text", "created_at": utcnow(),
+    })
+    reports = SlowFakeCollection()
+    monkeypatch.setattr(gc, "chat_reports", reports)
+
+    await asyncio.gather(*[
+        gc.report_message(tg(42), str(oid), "spam") for _ in range(5)
+    ])
+
+    assert len(reports.rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_sticker_pack_premium_uses_new_expiry_field(monkeypatch):
+    import backend.app.db as db
+    import backend.app.routers.chat as chat_router
+    import backend.app.services.stickers as stickers
+
+    class ProjectedUsers:
+        async def find_one(self, flt, projection=None):
+            doc = {
+                "telegram_id": 42,
+                "premium_expires_at": utcnow() + timedelta(days=5),
+            }
+            if projection:
+                return {k: doc[k] for k in projection if k in doc}
+            return doc
+
+    async def fake_set(_name):
+        return {"count": 1, "stickers": []}
+
+    monkeypatch.setattr(db, "miniapp_users", ProjectedUsers())
+    monkeypatch.setattr(stickers, "STICKER_PACKS",
+                        [{"set_name": "premium-pack", "premium": True}])
+    monkeypatch.setattr(stickers, "fetch_sticker_set", fake_set)
+
+    out = await chat_router.list_sticker_packs(tg(42))
+    assert out["packs"][0]["locked"] is False
 
 
 @pytest.mark.asyncio

@@ -80,6 +80,17 @@ async def test_expired_initdata_is_rejected():
 
 
 @pytest.mark.asyncio
+async def test_future_auth_date_is_rejected():
+    # A correctly signed payload with a clock far in the future could
+    # otherwise stay valid indefinitely (now - auth_date is negative).
+    with pytest.raises(HTTPException) as exc:
+        await auth.validate_init_data(
+            signed({"id": 42}, auth_date=int(time.time()) + 3600))
+    assert exc.value.status_code == 401
+    assert "future" in exc.value.detail.lower()
+
+
+@pytest.mark.asyncio
 async def test_tampered_initdata_is_rejected():
     data = signed({"id": 42})
     tampered = data.replace("%22id%22%3A42", "%22id%22%3A43")

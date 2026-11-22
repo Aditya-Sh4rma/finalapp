@@ -1,8 +1,8 @@
-import { api } from './api.js?v=20261120a';
-import { store } from './store.js?v=20261120a';
-import { openInvoice, haptic } from './tg.js?v=20261120a';
-import { el, openSheet, toast } from './ui.js?v=20261120a';
-import { badgeEl, badgeLabel } from './badges.js?v=20261120a';
+import { api } from './api.js?v=20261122a';
+import { store } from './store.js?v=20261122a';
+import { openInvoice, haptic } from './tg.js?v=20261122a';
+import { el, openSheet, toast } from './ui.js?v=20261122a';
+import { badgeEl, badgeLabel } from './badges.js?v=20261122a';
 
 export const PREMIUM_PRICE_STARS = 50;
 

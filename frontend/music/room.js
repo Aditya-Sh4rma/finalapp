@@ -1,14 +1,14 @@
-import { api, devAuth } from '../js/api.js?v=20261120a';
-import { store } from '../js/store.js?v=20261120a';
-import { el, toast } from '../js/ui.js?v=20261120a';
-import { navigate, onCleanup } from '../js/router.js?v=20261120a';
-import { haptic, isTelegram, initData, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261120a';
+import { api, devAuth } from '../js/api.js?v=20261122a';
+import { store } from '../js/store.js?v=20261122a';
+import { el, toast } from '../js/ui.js?v=20261122a';
+import { navigate, onCleanup } from '../js/router.js?v=20261122a';
+import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261122a';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
          onAudioEnded, syncServerTime, pauseLocal, nowMs, isPlaying,
-         isUnlocked } from './audio.js?v=20261120a';
-import { miniPlayer } from './miniPlayer.js?v=20261120a';
-import { openInviteSheet } from '../js/musicRooms.js?v=20261120a';
+         isUnlocked } from './audio.js?v=20261122a';
+import { miniPlayer } from './miniPlayer.js?v=20261122a';
+import { openInviteSheet } from '../js/musicRooms.js?v=20261122a';
 
 let viewGen = 0;
 
@@ -34,7 +34,7 @@ const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
 const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
 const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
 
-const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261120a';
+const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261122a';
 
 function botAvatar(cls = '') {
   return el('img', {
@@ -1018,20 +1018,26 @@ export async function render(container, params) {
 
   function wsUrl() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    let auth;
-    if (isTelegram()) auth = 'token=' + encodeURIComponent(initData());
-    else {
+    let url = proto + '//' + location.host + '/api/v1/music/ws?room=' + roomId;
+    if (!isTelegram()) {
       const dev = devAuth();
-      auth = 'dev_id=' + encodeURIComponent(dev?.id || '')
+      url += '&dev_id=' + encodeURIComponent(dev?.id || '')
         + '&dev_key=' + encodeURIComponent(dev?.key || '');
     }
-    return proto + '//' + location.host + '/api/v1/music/ws?room=' + roomId + '&' + auth;
+    return url;
+  }
+
+  function wsInstance() {
+    const protocols = wsAuthProtocols();
+    return protocols
+      ? new WebSocket(wsUrl(), protocols)
+      : new WebSocket(wsUrl());
   }
 
   function connectWs() {
     if (ws) { try { ws.close(); } catch (_) {} }
     try {
-      ws = new WebSocket(wsUrl());
+      ws = wsInstance();
     } catch (e) {
       startPolling();
       scheduleReconnect();

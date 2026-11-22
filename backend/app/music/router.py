@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import binascii
 import logging
 import os
 import time
@@ -8,7 +10,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from backend.app.auth import (
-    TgUser, get_current_user, validate_init_data, dev_auth_from_values,
+    TgUser, _reject_banned, get_current_user, validate_init_data,
+    dev_auth_from_values,
 )
 from backend.app.config import settings
 from backend.app.music import player, rooms
@@ -20,14 +23,64 @@ router = APIRouter(prefix="/music", tags=["music"])
 PONG_TIMEOUT = 90.0
 
 
+def _ws_protocols(ws: WebSocket) -> list[str]:
+    raw = ws.headers.get("sec-websocket-protocol") or ""
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def _ws_subprotocol(ws: WebSocket) -> str | None:
+    return "tma" if "tma" in _ws_protocols(ws) else None
+
+
+def _decode_auth_protocol(value: str) -> str:
+    padded = value + "=" * (-len(value) % 4)
+    return base64.urlsafe_b64decode(padded.encode()).decode("utf-8")
+
+
 async def ws_auth(ws: WebSocket) -> TgUser:
-    token = ws.query_params.get("token") or ""
-    if token:
-        return await validate_init_data(token)
+    """Authenticate a WebSocket without putting initData in the URL.
+
+    Browsers cannot set an Authorization header on ``new WebSocket()``, so the
+    signed initData is sent as a base64url subprotocol and the server selects
+    only the non-secret ``tma`` protocol in the handshake response. Query-string
+    initData is deliberately no longer accepted: Uvicorn/proxy access logs and
+    browser history would otherwise retain a replayable credential.
+    """
+    for protocol in _ws_protocols(ws):
+        if not protocol.startswith("auth."):
+            continue
+        try:
+            token = _decode_auth_protocol(protocol[5:])
+        except (ValueError, UnicodeDecodeError, binascii.Error):
+            raise ApiError(401, "UNAUTHORIZED",
+                           "Invalid WebSocket credentials")
+        user = await validate_init_data(token)
+        await _reject_banned(user.id)
+        return user
     if settings.DEV_MODE:
-        return dev_auth_from_values(
+        user = dev_auth_from_values(
             ws.query_params.get("dev_id"), ws.query_params.get("dev_key"))
+        await _reject_banned(user.id)
+        return user
     raise ApiError(401, "UNAUTHORIZED", "Missing WebSocket credentials")
+
+
+async def _ws_ban_check(uid: int, ws: WebSocket) -> bool:
+    """Re-read the ban flag while a socket is open. Returns False on ban."""
+    try:
+        await _reject_banned(uid)
+        return True
+    except HTTPException:
+        try:
+            await ws.close(code=4403, reason="account suspended")
+        except Exception:
+            pass
+        return False
+    except Exception:
+        # A transient database error must not silently grant a banned account
+        # a permanent open socket. Log it; the next recheck retries.
+        logger.warning("music ws ban recheck failed user=%s", uid, exc_info=True)
+        return True
 
 
 @router.get("/rooms/stats")
@@ -173,23 +226,14 @@ class ChatBody(BaseModel):
 
 
 @router.post("/rooms/{rid}/leave-beacon")
-async def leave_beacon(rid: str, token: str = "", dev_id: str = "",
-                       dev_key: str = "", soft: str = ""):
-    try:
-        if token:
-            user = await validate_init_data(token)
-        elif settings.DEV_MODE:
-            user = dev_auth_from_values(dev_id, dev_key)
-        else:
-            return {"ok": False}
-    except Exception:
-        return {"ok": False}
+async def leave_beacon(rid: str, soft: str = "",
+                       tg: TgUser = Depends(get_current_user)):
     room = rooms.ROOMS.get(rid)
-    if room and user.id in room["members"]:
+    if room and tg.id in room["members"]:
         if soft == "1":
-            await rooms.soft_leave(room, user.id)
+            await rooms.soft_leave(room, tg.id)
         else:
-            await rooms.leave(room, user.id)
+            await rooms.leave(room, tg.id)
     return {"ok": True}
 
 
@@ -231,7 +275,7 @@ async def send_command(rid: str, body: CommandBody,
 
 @router.websocket("/ws")
 async def music_ws(ws: WebSocket):
-    await ws.accept()
+    await ws.accept(subprotocol=_ws_subprotocol(ws))
     try:
         user = await ws_auth(ws)
         room, q = await rooms.register_ws(
@@ -271,6 +315,9 @@ async def music_ws(ws: WebSocket):
         while True:
             raw = await ws.receive_text()
             alive["last_msg"] = time.monotonic()
+            # Re-check on every inbound message, not only at handshake time.
+            if not await _ws_ban_check(uid, ws):
+                return
             if raw == "ping":
                 rooms.touch_seen(rid, uid)
                 try:
@@ -281,6 +328,10 @@ async def music_ws(ws: WebSocket):
     async def watchdog():
         while True:
             await asyncio.sleep(30)
+            # A banned listener must not keep receiving room updates through an
+            # already-open socket, even if it never sends a message.
+            if not await _ws_ban_check(uid, ws):
+                return
             if time.monotonic() - alive["last_msg"] > PONG_TIMEOUT:
                 try:
                     await ws.close(code=4408, reason="ping timeout")

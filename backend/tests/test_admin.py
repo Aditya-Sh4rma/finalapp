@@ -288,12 +288,14 @@ def store(monkeypatch):
     monkeypatch.setattr(admin.premium_payments, "revoke_premium", fake_revoke)
 
     main.app.dependency_overrides.clear()
+    main._RATE_BUCKETS.clear()
     yield {
         "mini": mini, "users": bot_users, "actions": actions,
         "reports": reports, "messages": messages, "stars": stars,
         "locks": locks, "auctions": auctions, "trades": trades,
     }
     main.app.dependency_overrides.clear()
+    main._RATE_BUCKETS.clear()
     from backend.app.rate_limit import reset
     reset()
 
@@ -620,6 +622,65 @@ def test_lifetime_premium_cannot_be_shortened(store):
     assert doc["premium_active"] is True
 
 
+def test_admin_cannot_touch_staff_or_self_with_premium(store):
+    moderator_doc = store["mini"].docs[next(
+        k for k, v in store["mini"].docs.items()
+        if v.get("telegram_id") == MODERATOR)]
+    moderator_doc.update({
+        "premium_active": True,
+        "premium_source": "manual",
+        "premium_expires_at": utcnow() + timedelta(days=10),
+        "premium_until": utcnow() + timedelta(days=10),
+    })
+    as_user(ADMIN)
+
+    # An Admin may not grant Premium to the Owner, another Admin or a
+    # Moderator, and may not grant it to itself.
+    for target in (OWNER, MODERATOR, ADMIN):
+        resp = client().post("/api/v1/admin/premium/grant", json={
+            "telegram_id": target, "days": 30,
+            "request_id": f"staff-grant-{target}"})
+        assert resp.status_code == 403, (target, resp.text)
+
+    # The same rule applies to revoking an active subscription.
+    for target in (MODERATOR, ADMIN):
+        resp = client().post("/api/v1/admin/premium/revoke", json={
+            "telegram_id": target, "reason": "test",
+            "request_id": f"staff-revoke-{target}"})
+        assert resp.status_code == 403, (target, resp.text)
+
+    assert moderator_doc["premium_active"] is True
+    assert not any(d.get("action", "").startswith("premium_")
+                   for d in store["actions"].docs.values())
+
+
+def test_owner_may_touch_non_owner_staff_premium(store):
+    as_user(OWNER)
+    resp = client().post("/api/v1/admin/premium/grant", json={
+        "telegram_id": MODERATOR, "days": 30,
+        "request_id": "owner-grant-staff-1"})
+    assert resp.status_code == 200, resp.text
+    moderator_doc = store["mini"].docs[next(
+        k for k, v in store["mini"].docs.items()
+        if v.get("telegram_id") == MODERATOR)]
+    assert moderator_doc["premium_active"] is True
+
+    resp = client().post("/api/v1/admin/premium/revoke", json={
+        "telegram_id": MODERATOR, "reason": "test",
+        "request_id": "owner-revoke-staff-1"})
+    assert resp.status_code == 200, resp.text
+    assert moderator_doc["premium_active"] is False
+
+
+def test_owner_cannot_grant_or_revoke_own_premium(store):
+    as_user(OWNER)
+    resp = client().post("/api/v1/admin/premium/grant", json={
+        "telegram_id": OWNER, "days": 30,
+        "request_id": "self-premium-grant-1"})
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "SELF_TARGET"
+
+
 def test_premium_revoke_preserves_payment_history(store):
     doc = store["mini"].docs[next(
         k for k, v in store["mini"].docs.items()
@@ -716,6 +777,34 @@ def test_moderator_cannot_ban_reported_owner(store):
     assert store["reports"].docs[rid]["status"] == "pending"
 
 
+def test_moderator_cannot_delete_reported_staff_message(store):
+    for sender in (ADMIN, MODERATOR, SECOND_OWNER):
+        mid = ObjectId()
+        _message(store, oid=mid, sender=sender)
+        rid = _report(store, message_id=mid, sender=sender)
+        as_user(MODERATOR)
+        resp = client().post(
+            f"/api/v1/admin/reports/{rid}/delete-message", json={
+                "reason": "test",
+                "request_id": f"delete-staff-{sender}"})
+        assert resp.status_code == 403, (sender, resp.text)
+        assert store["messages"].docs[mid]["deleted"] is False
+        assert store["reports"].docs[rid]["status"] == "pending"
+
+
+def test_moderator_cannot_delete_own_reported_message(store):
+    mid = ObjectId()
+    _message(store, oid=mid, sender=MODERATOR)
+    rid = _report(store, message_id=mid, sender=MODERATOR)
+    as_user(MODERATOR)
+    resp = client().post(
+        f"/api/v1/admin/reports/{rid}/delete-message", json={
+            "reason": "test", "request_id": "delete-self-000001"})
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "SELF_TARGET"
+    assert store["messages"].docs[mid]["deleted"] is False
+
+
 def test_report_list_exposes_snapshot_after_message_deletion(store):
     mid = ObjectId()
     _message(store, oid=mid, text="original text")
@@ -750,6 +839,94 @@ def test_request_id_cannot_be_reused_for_a_different_target(store):
     assert other.get("banned") is not True
     assert sum(1 for d in store["actions"].docs.values()
                if d.get("request_id") == "shared-request-001") == 1
+
+
+# ---------------------------------------------------------------------------
+# Full role x endpoint matrix
+# ---------------------------------------------------------------------------
+ADMIN_ENDPOINTS = [
+    ("GET", "/api/v1/admin/access", None, {rbac.MODERATOR, rbac.ADMIN, rbac.OWNER}),
+    ("GET", "/api/v1/admin/dashboard", None, {rbac.MODERATOR, rbac.ADMIN, rbac.OWNER}),
+    ("GET", "/api/v1/admin/users/search?telegram_id=999999", None, {rbac.ADMIN, rbac.OWNER}),
+    ("GET", "/api/v1/admin/users/999999", None, {rbac.ADMIN, rbac.OWNER}),
+    ("GET", "/api/v1/admin/users/999999/harem", None, {rbac.ADMIN, rbac.OWNER}),
+    ("POST", "/api/v1/admin/users/999999/ban", {}, {rbac.ADMIN, rbac.OWNER}),
+    ("POST", "/api/v1/admin/users/999999/unban", {}, {rbac.ADMIN, rbac.OWNER}),
+    ("POST", "/api/v1/admin/users/999999/harem/delete",
+     {"confirm": True, "expected_characters": 0}, {rbac.ADMIN, rbac.OWNER}),
+    ("GET", "/api/v1/admin/premium", None, {rbac.ADMIN, rbac.OWNER}),
+    ("POST", "/api/v1/admin/premium/grant",
+     {"telegram_id": 999999, "days": 30}, {rbac.ADMIN, rbac.OWNER}),
+    ("POST", "/api/v1/admin/premium/revoke",
+     {"telegram_id": 999999}, {rbac.ADMIN, rbac.OWNER}),
+    ("GET", "/api/v1/admin/reports", None, {rbac.MODERATOR, rbac.ADMIN, rbac.OWNER}),
+    ("GET", f"/api/v1/admin/reports/{ObjectId()}", None,
+     {rbac.MODERATOR, rbac.ADMIN, rbac.OWNER}),
+    ("POST", f"/api/v1/admin/reports/{ObjectId()}/delete-message", {},
+     {rbac.MODERATOR, rbac.ADMIN, rbac.OWNER}),
+    ("POST", f"/api/v1/admin/reports/{ObjectId()}/ban-sender", {},
+     {rbac.MODERATOR, rbac.ADMIN, rbac.OWNER}),
+    ("POST", f"/api/v1/admin/reports/{ObjectId()}/dismiss", {},
+     {rbac.MODERATOR, rbac.ADMIN, rbac.OWNER}),
+    ("GET", "/api/v1/admin/admins", None, {rbac.ADMIN, rbac.OWNER}),
+    ("POST", "/api/v1/admin/admins/promote",
+     {"telegram_id": OTHER, "role": "moderator"}, {rbac.OWNER}),
+    ("POST", f"/api/v1/admin/admins/{MODERATOR}/remove", {}, {rbac.OWNER}),
+    ("GET", "/api/v1/admin/logs", None, {rbac.ADMIN, rbac.OWNER}),
+]
+
+
+def _request(method, path, body):
+    kwargs = {}
+    if body is not None:
+        kwargs["json"] = body
+    return client().request(method, path, **kwargs)
+
+
+@pytest.mark.parametrize("role,uid", [
+    (rbac.MODERATOR, MODERATOR),
+    (rbac.ADMIN, ADMIN),
+    (rbac.OWNER, OWNER),
+])
+def test_admin_endpoint_role_matrix(store, role, uid):
+    as_user(uid)
+    for method, path, body, allowed in ADMIN_ENDPOINTS:
+        resp = _request(method, path, body)
+        if role in allowed:
+            assert resp.status_code not in (401, 403), (
+                role, method, path, resp.status_code, resp.text)
+        else:
+            assert resp.status_code == 403, (
+                role, method, path, resp.status_code, resp.text)
+
+
+def test_admin_endpoint_matrix_normal_and_unauthenticated(store):
+    for method, path, body, _allowed in ADMIN_ENDPOINTS:
+        main.app.dependency_overrides.clear()
+        resp = _request(method, path, body)
+        assert resp.status_code == 401, (method, path, resp.status_code)
+        as_user(USER)
+        resp = _request(method, path, body)
+        assert resp.status_code == 403, (method, path, resp.status_code)
+
+
+def test_banned_user_cannot_reach_any_admin_endpoint(store, monkeypatch):
+    from fastapi import HTTPException
+
+    async def fake_validate(_init_data):
+        return TgUser({"id": USER, "first_name": "Banned"}, verified=True)
+
+    async def reject(_uid):
+        raise HTTPException(status_code=403, detail="This account is suspended")
+
+    monkeypatch.setattr(auth, "validate_init_data", fake_validate)
+    monkeypatch.setattr(auth, "_reject_banned", reject)
+    main.app.dependency_overrides.clear()
+    for method, path, body, _allowed in ADMIN_ENDPOINTS:
+        resp = client().request(
+            method, path, json=body,
+            headers={"Authorization": "tma fake-but-validated"})
+        assert resp.status_code == 403, (method, path, resp.status_code)
 
 
 # ---------------------------------------------------------------------------

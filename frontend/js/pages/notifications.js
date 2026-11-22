@@ -1,8 +1,8 @@
-import { api } from '../api.js?v=20261120a';
-import { el, icon, emptyState, timeAgo, toast } from '../ui.js?v=20261120a';
-import { navigate } from '../router.js?v=20261120a';
-import { store } from '../store.js?v=20261120a';
-import { haptic } from '../tg.js?v=20261120a';
+import { api } from '../api.js?v=20261122a';
+import { el, icon, emptyState, timeAgo, toast } from '../ui.js?v=20261122a';
+import { navigate } from '../router.js?v=20261122a';
+import { store } from '../store.js?v=20261122a';
+import { haptic } from '../tg.js?v=20261122a';
 
 /* mid-tone palette: legible on dark AND light themes */
 const TYPE_META = {

@@ -15,6 +15,21 @@ export function isTelegram() {
   return !!initData();
 }
 
+/* Browsers cannot set an Authorization header on new WebSocket(). Send the
+   signed initData as a base64url subprotocol instead so it never appears in
+   the URL, access logs or browser history. The server selects only "tma" in
+   the handshake response, so the credential is not echoed back. */
+export function wsAuthProtocols() {
+  const data = initData();
+  if (!data) return null;
+  const bytes = new TextEncoder().encode(data);
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  const token = btoa(binary)
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return ['tma', 'auth.' + token];
+}
+
 /* Deep-link payload from https://t.me/<bot>/<app>?startapp=VALUE.
    Telegram exposes it as initDataUnsafe.start_param and also appends
    tgWebAppStartParam to the launch URL. Browser/dev launches may pass
