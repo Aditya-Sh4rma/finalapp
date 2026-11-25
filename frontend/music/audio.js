@@ -205,6 +205,10 @@ function silenceNext() {
   try { nextAudio.pause(); } catch (_) {}
 }
 
+export function hasCurrentSource(videoId, mode = 'audio') {
+  return !!(currentAudio && sameSrc(currentAudio, streamUrl(videoId, mode)));
+}
+
 export function playSong(current) {
   if (!currentAudio || !current) return;
   const mode = current.mode || 'audio';
@@ -219,12 +223,18 @@ export function playSong(current) {
   if (elapsed > (current.duration || Infinity)) return;
 
   const url = streamUrl(current.video_id, mode);
-  if (!sameSrc(currentAudio, url)) {
+  const same = sameSrc(currentAudio, url);
+  if (!same) {
     currentAudio.src = url;
   }
   lastSeekAt = 0;
 
-  try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
+  /* Re-entering the room from the floating player must not seek a stream
+     that is already playing correctly. */
+  if (!same || currentAudio.paused
+      || Math.abs(currentAudio.currentTime - elapsed) > 1.5) {
+    try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
+  }
 
   if (_onPlaying) {
     try { currentAudio.removeEventListener('playing', _onPlaying); } catch (_) {}
