@@ -1,10 +1,11 @@
-import { api } from '../api.js?v=20261122a';
-import { store } from '../store.js?v=20261122a';
-import { navigate, onCleanup } from '../router.js?v=20261122a';
+import { api } from '../api.js?v=20261125a';
+import { store } from '../store.js?v=20261125a';
+import { navigate, onCleanup } from '../router.js?v=20261125a';
 import {
   el, icon, fmt, toast, emptyState, coinDot, artImg, rarityGem,
-} from '../ui.js?v=20261122a';
-import { haptic } from '../tg.js?v=20261122a';
+} from '../ui.js?v=20261125a';
+import { haptic } from '../tg.js?v=20261125a';
+import { badgeEl } from '../badges.js?v=20261125a';
 
 const TABS = [
   ['browse', 'Browse'],
@@ -208,10 +209,11 @@ export async function render(container, params, query = {}) {
           el('span', { class: 'au-name', text: ch.name || '#' + a.character_id }),
           time,
         ),
-        el('div', {
-          class: 'au-row-sub',
-          text: `${ch.anime || 'Unknown series'} · ${mine ? 'You' : (a.seller_name || 'Seller')}`,
-        }),
+        el('div', { class: 'au-row-sub' },
+          el('span', {
+            text: `${ch.anime || 'Unknown series'} · ${mine ? 'You' : (a.seller_name || 'Seller')}`,
+          }),
+          mine ? null : badgeEl(a.seller_badge, { size: 14 })),
         el('div', { class: 'au-tags' },
           el('span', {
             class: 'au-rarity-pill',

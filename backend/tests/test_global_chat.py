@@ -166,8 +166,8 @@ def test_effective_style_free_premium_and_expiry():
     }
     styled = premium.effective_style(doc)
     assert styled["premium"] is True
-    assert styled["name_color"] == "#5EEAD4"
-    assert styled["bubble_border"] == "#8B5CF6"
+    assert styled["name_color"] == "#5BE0A8"
+    assert styled["bubble_border"] == "#C19BFF"
     assert styled["badge_id"] == "star"
 
     expired = dict(doc, premium_until=utcnow() - timedelta(seconds=1))
@@ -427,13 +427,16 @@ async def test_premium_info_and_style_updates(monkeypatch):
     info = await premium.info_for_user(42)
     assert info["active"] is True
     assert info["text_limit"] == 500
-    assert info["limits"] == {"free": 200, "premium": 500}
+    assert info["limits"] == {
+        "free": {"chat": 200, "bio": 150, "pins": 3},
+        "premium": {"chat": 500, "bio": 300, "pins": 9},
+    }
 
     updated = await premium.set_style(
         42, name_color_id="mint", bubble_style_id="violet")
     assert updated["stored"]["name_color_id"] == "mint"
-    assert updated["style"]["name_color"] == "#5EEAD4"
-    assert updated["style"]["bubble_border"] == "#8B5CF6"
+    assert updated["style"]["name_color"] == "#5BE0A8"
+    assert updated["style"]["bubble_border"] == "#C19BFF"
 
     with pytest.raises(ApiError) as err:
         await premium.set_style(42, name_color_id="#ffffff")

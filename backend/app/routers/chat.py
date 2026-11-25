@@ -74,6 +74,7 @@ class PremiumStyleBody(BaseModel):
 
     name_color_id: str | None = None
     bubble_style_id: str | None = None
+    profile_theme_id: str | None = None
     badge_id: str | None = None
 
 
@@ -138,6 +139,7 @@ async def premium_style(body: PremiumStyleBody,
         tg.id,
         name_color_id=body.name_color_id,
         bubble_style_id=body.bubble_style_id,
+        profile_theme_id=body.profile_theme_id,
         badge_id=body.badge_id,
     )
 

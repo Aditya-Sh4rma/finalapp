@@ -1,12 +1,18 @@
-import { api } from '../api.js?v=20261122a';
-import { store } from '../store.js?v=20261122a';
-import { navigate, onCleanup } from '../router.js?v=20261122a';
-import { haptic } from '../tg.js?v=20261122a';
-import { el, icon, toast, openSheet } from '../ui.js?v=20261122a';
+import { api } from '../api.js?v=20261125a';
+import { store } from '../store.js?v=20261125a';
+import { navigate, onCleanup } from '../router.js?v=20261125a';
+import { haptic } from '../tg.js?v=20261125a';
+import { el, icon, toast, openSheet } from '../ui.js?v=20261125a';
+import { badgeEl, badgeLabel } from '../badges.js?v=20261125a';
+import { openBadgePicker } from '../premium.js?v=20261125a';
 
 const NAME_MAX = 32;
-const BIO_MAX = 150;
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+function titleCase(value) {
+  if (!value) return '';
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
 
 function initial(name) {
   return (name || '?').trim().charAt(0).toUpperCase() || '?';
@@ -49,17 +55,16 @@ function renderError(container) {
 
 export async function render(container) {
   let me = store.me;
+  if (!me) renderSkeleton(container);
+  /* Premium can be granted while the app is open. Always reconcile before
+     deciding whether the Customize rows are locked. */
+  try {
+    const fresh = await store.refreshMe();
+    if (fresh) me = fresh;
+  } catch (_) { /* keep the cached profile */ }
   if (!me) {
-    renderSkeleton(container);
-    try {
-      me = await store.refreshMe();
-    } catch (_) {
-      me = null;
-    }
-    if (!me) {
-      renderError(container);
-      return;
-    }
+    renderError(container);
+    return;
   }
 
   container.innerHTML = '';
@@ -71,6 +76,9 @@ export async function render(container) {
     || profile.first_name || `Player ${profile.id}`;
   const initialName = (state.display_name || state.name
     || state.first_name || '').slice(0, NAME_MAX);
+  /* /me carries the server's effective limit, so Premium bios get 300
+     characters without a second local constant. */
+  const BIO_MAX = Math.max(150, Number(state.bio_limit) || 150);
   const initialBio = (state.bio || '').slice(0, BIO_MAX);
 
   let bannerUrl = state.banner_url || '';
@@ -203,20 +211,292 @@ export async function render(container) {
       bioCounter),
     bioInput);
 
-  root.append(nameField, bioField);
+  /* ----- premium style: badge, name color, bubble, profile theme ----- */
+  const cachedStyle = state.premium_style || {};
+  const cachedUnlocked = !!(
+    cachedStyle.premium || cachedStyle.staff
+    || state.is_premium || state.is_staff
+  );
+  let premiumInfo = null;
+  if (cachedUnlocked) {
+    try { premiumInfo = await api.get('/chat/premium'); } catch (_) {}
+  }
+  if (premiumInfo?.style) state.premium_style = premiumInfo.style;
+  const styleInfo = state.premium_style || {};
+  const isStaff = !!(premiumInfo?.is_staff || state.is_staff);
+  const styleUnlocked = premiumInfo
+    ? !!(premiumInfo.is_premium || premiumInfo.is_staff)
+    : cachedUnlocked;
+  const palette = premiumInfo?.palette || {};
+  const colors = Array.isArray(palette.name_colors) ? palette.name_colors : [];
+  const bubbles = Array.isArray(palette.bubble_styles) ? palette.bubble_styles : [];
+  const themes = Array.isArray(palette.profile_themes) && palette.profile_themes.length
+    ? palette.profile_themes
+    : [{ id: 'default', label: 'Default', description: 'Your normal profile' }];
+  const availableBadges = premiumInfo?.available_badges
+    || state.available_badges || [];
+  const colorById = new Map(colors.map((item) => [item.id, item]));
+  const bubbleById = new Map(bubbles.map((item) => [item.id, item]));
+  const themeById = new Map(themes.map((item) => [item.id, item]));
+  const appIsLight = () => ['ivory', 'soda'].includes(
+    document.documentElement.dataset.theme);
+
+  let initialNameColor = styleInfo.name_color_id || null;
+  let initialBubble = styleInfo.bubble_style_id || null;
+  let initialTheme = styleInfo.profile_theme_id || 'default';
+  let draftNameColor = initialNameColor;
+  let draftBubble = initialBubble;
+  let draftTheme = initialTheme;
+  let styleSaving = false;
+  let saving = false;
+
+  function colorLabel(id) {
+    return colorById.get(id)?.label || (id ? titleCase(id) : 'Default');
+  }
+
+  function bubbleLabel(id) {
+    return bubbleById.get(id)?.label || (id ? titleCase(id) : 'Default');
+  }
+
+  function themeLabel(id) {
+    if (!id || id === 'default') return themeById.get('default')?.label || 'Default';
+    return themeById.get(id)?.label || titleCase(id);
+  }
+
+  function themeTile(node, id) {
+    if (id && id !== 'default') {
+      node.dataset.ptTheme = id;
+      node.classList.remove('is-default');
+    } else {
+      delete node.dataset.ptTheme;
+      node.classList.add('is-default');
+    }
+  }
+
+  const badgeValue = el('span', {
+    class: 'st-row-value',
+    text: isStaff
+      ? 'Admin shield'
+      : styleUnlocked
+        ? (badgeLabel(state.badge) || 'None')
+        : 'Premium',
+  });
+  const nameValue = el('span', { class: 'st-row-value' });
+  const bubbleValue = el('span', { class: 'st-row-value' });
+  const themeValue = el('span', { class: 'st-row-value' });
+  const nameDot = el('span', { class: 'pr-custom-dot', 'aria-hidden': 'true' });
+  const bubbleDot = el('span', { class: 'pr-custom-ring', 'aria-hidden': 'true' });
+  const themeSwatch = el('span', { class: 'pr-custom-theme', 'aria-hidden': 'true' });
+  const badgeSlot = el('span', { class: 'pr-custom-leading' });
+  badgeSlot.append(state.badge
+    ? badgeEl(state.badge, { size: 18 })
+    : el('span', { class: 'pr-custom-dot is-empty', 'aria-hidden': 'true' }));
+
+  function styleDirty() {
+    return draftNameColor !== initialNameColor
+      || draftBubble !== initialBubble
+      || draftTheme !== initialTheme;
+  }
+
+  function paintStyleValues() {
+    const light = appIsLight();
+    const nameMeta = colorById.get(draftNameColor);
+    const bubbleMeta = bubbleById.get(draftBubble);
+    nameValue.textContent = styleUnlocked ? colorLabel(draftNameColor) : 'Premium';
+    bubbleValue.textContent = styleUnlocked ? bubbleLabel(draftBubble) : 'Premium';
+    themeValue.textContent = styleUnlocked ? themeLabel(draftTheme) : 'Premium';
+    nameDot.style.background = nameMeta
+      ? (light ? (nameMeta.color_light || nameMeta.color) : nameMeta.color)
+      : 'var(--text-muted)';
+    bubbleDot.style.borderColor = bubbleMeta
+      ? (light ? (bubbleMeta.border_light || bubbleMeta.border) : bubbleMeta.border)
+      : 'var(--border-strong)';
+    themeTile(themeSwatch, draftTheme);
+    if (styleSave) styleSave.disabled = styleSaving || saving || !styleDirty();
+    syncSave();
+  }
+
+  function customRow(label, valueNode, onOpen, leading = null) {
+    return el('button', {
+      class: 'st-row pr-custom-row',
+      type: 'button',
+      onclick: () => {
+        haptic('light');
+        if (!styleUnlocked) {
+          navigate('/premium');
+          return;
+        }
+        onOpen?.();
+      },
+    },
+      el('span', { class: 'st-row-main' },
+        el('span', { class: 'st-row-label', text: label })),
+      leading,
+      !styleUnlocked
+        ? el('span', { class: 'pr-custom-lock' }, icon('lock', '', 1.7))
+        : null,
+      valueNode,
+      onOpen
+        ? el('span', { class: 'st-row-chev' }, icon('chevron', '', 1.9))
+        : null,
+    );
+  }
+
+  function openColorSheet(kind) {
+    const items = kind === 'name' ? colors : bubbles;
+    if (!items.length) {
+      toast('Color options are unavailable right now', 'error');
+      return;
+    }
+    const selected = kind === 'name' ? draftNameColor : draftBubble;
+    const list = el('div', { class: 'pr-choice-list' });
+    items.forEach((item) => {
+      const dot = el('span', {
+        class: kind === 'name' ? 'pr-choice-dot' : 'pr-choice-ring',
+        'aria-hidden': 'true',
+      });
+      if (kind === 'name') {
+        dot.style.background = appIsLight()
+          ? (item.color_light || item.color) : item.color;
+      } else {
+        dot.style.borderColor = appIsLight()
+          ? (item.border_light || item.border) : item.border;
+      }
+      const row = el('button', {
+        class: `pr-choice-row${item.id === selected ? ' is-selected' : ''}`,
+        type: 'button',
+        'aria-pressed': String(item.id === selected),
+      },
+        dot,
+        el('span', { class: 'pr-choice-label', text: item.label }),
+        item.id === selected
+          ? el('span', { class: 'pr-choice-check', text: 'Selected' })
+          : null,
+      );
+      row.onclick = () => {
+        haptic('light');
+        if (kind === 'name') draftNameColor = item.id;
+        else draftBubble = item.id;
+        paintStyleValues();
+        ov?.close();
+      };
+      list.append(row);
+    });
+    const ov = openSheet(el('div', { class: 'pr-choice-sheet' },
+      el('h2', { class: 'pr-sheet-title', text: kind === 'name' ? 'Name color' : 'Bubble style' }),
+      el('p', { class: 'pr-sheet-body', text: 'Saved with your Premium style.' }),
+      list,
+    ), { sheetClass: 'pr-choice-wrap' });
+  }
+
+  function openThemeSheet() {
+    const grid = el('div', { class: 'pt-choice-grid' });
+    themes.forEach((item) => {
+      const preview = el('span', { class: 'pt-swatch', 'aria-hidden': 'true' });
+      themeTile(preview, item.id);
+      const row = el('button', {
+        class: `pt-choice${item.id === draftTheme ? ' is-selected' : ''}`,
+        type: 'button',
+        'aria-pressed': String(item.id === draftTheme),
+      },
+        preview,
+        el('span', { class: 'pt-choice-copy' },
+          el('span', { class: 'pt-choice-label', text: item.label }),
+          el('span', { class: 'pt-choice-sub', text: item.description || '' }),
+        ),
+      );
+      row.onclick = () => {
+        haptic('light');
+        draftTheme = item.id;
+        paintStyleValues();
+        ov?.close();
+      };
+      grid.append(row);
+    });
+    const ov = openSheet(el('div', { class: 'pr-choice-sheet' },
+      el('h2', { class: 'pr-sheet-title', text: 'Profile theme' }),
+      el('p', {
+        class: 'pr-sheet-body',
+        text: 'A full profile backdrop. Your banner, photo, name and bio stay the same.',
+      }),
+      grid,
+    ), { sheetClass: 'pr-theme-sheet' });
+  }
+
+  const customize = el('div', { class: 'pr-field pr-custom-field' },
+    el('div', { class: 'pr-field-head' },
+      el('span', { class: 'pr-field-label', text: 'Customize' }),
+      styleUnlocked
+        ? null
+        : el('span', { class: 'pr-custom-badge', text: 'Premium' })),
+    el('div', { class: 'st-list pr-custom-list' },
+      customRow('Badge', badgeValue, isStaff ? null : () => {
+        if (!availableBadges.length) {
+          navigate('/premium');
+          return;
+        }
+        openBadgePicker({ ...state, available_badges: availableBadges }, (fresh) => {
+          if (!fresh) return;
+          Object.assign(state, fresh);
+          if (fresh.premium_style) state.premium_style = fresh.premium_style;
+          badgeValue.textContent = badgeLabel(state.badge) || 'None';
+          badgeSlot.replaceChildren(
+            badgeEl(state.badge, { size: 18 })
+            || el('span', { class: 'pr-custom-dot is-empty' }));
+          paintStyleValues();
+        });
+      }, styleUnlocked ? badgeSlot : null),
+      customRow('Name color', nameValue, () => openColorSheet('name'),
+        styleUnlocked ? nameDot : null),
+      customRow('Bubble style', bubbleValue, () => openColorSheet('bubble'),
+        styleUnlocked ? bubbleDot : null),
+      customRow('Profile theme', themeValue, openThemeSheet,
+        styleUnlocked ? themeSwatch : null),
+    ),
+  );
+
+  const styleNote = el('p', {
+    class: 'pr-style-note',
+    text: styleUnlocked
+      ? 'Name color, bubble and profile theme save together.'
+      : 'Premium unlocks name color, bubble style and profile themes.',
+  });
+  let styleSave = null;
+  if (styleUnlocked) {
+    styleSave = el('button', {
+      class: 'pr-style-save',
+      type: 'button',
+      disabled: '',
+      text: 'Save style',
+    });
+    styleSave.addEventListener('click', () => saveStyle());
+    customize.append(styleSave);
+  } else {
+    customize.append(el('button', {
+      class: 'pr-style-unlock',
+      type: 'button',
+      text: 'Unlock with Premium',
+      onclick: () => { haptic(); navigate('/premium'); },
+    }));
+  }
+  customize.append(styleNote);
+
+  root.append(nameField, bioField, customize);
   paintAvatar();
 
   /* ----- save state ----- */
-  let saving = false;
-
-  function dirty() {
+  function profileDirty() {
     return nameInput.value.trim() !== initialName.trim()
       || bioInput.value.trim() !== initialBio.trim();
   }
 
+  function dirty() {
+    return profileDirty() || styleDirty();
+  }
+
   function syncSave() {
     const name = nameInput.value.trim();
-    saveBtn.disabled = saving || !name || !dirty();
+    saveBtn.disabled = saving || styleSaving || !name || !dirty();
     if (!saving) {
       saveBtn.innerHTML = '';
       saveBtn.append(saveLabel);
@@ -244,7 +524,7 @@ export async function render(container) {
     }
   });
   syncCounters();
-  syncSave();
+  paintStyleValues();
 
   /* Keyboard: keep the focused field visible when the viewport shrinks. */
   const keepVisible = () => {
@@ -258,9 +538,51 @@ export async function render(container) {
     onCleanup(() => window.visualViewport.removeEventListener('resize', keepVisible));
   }
 
+  async function pushStyle() {
+    const fresh = await api.post('/chat/premium/style', {
+      name_color_id: draftNameColor,
+      bubble_style_id: draftBubble,
+      profile_theme_id: draftTheme,
+    }, { timeout: 15000 });
+    if (fresh?.style) {
+      state.premium_style = fresh.style;
+      if (store.me) store.me.premium_style = fresh.style;
+      initialNameColor = fresh.style.name_color_id || draftNameColor;
+      initialBubble = fresh.style.bubble_style_id || draftBubble;
+      initialTheme = fresh.style.profile_theme_id || 'default';
+    } else {
+      initialNameColor = draftNameColor;
+      initialBubble = draftBubble;
+      initialTheme = draftTheme;
+    }
+    draftNameColor = initialNameColor;
+    draftBubble = initialBubble;
+    draftTheme = initialTheme;
+    paintStyleValues();
+    return fresh;
+  }
+
+  async function saveStyle() {
+    if (!styleUnlocked || styleSaving || saving || !styleDirty()) return;
+    styleSaving = true;
+    paintStyleValues();
+    haptic('medium');
+    try {
+      await pushStyle();
+      haptic('success');
+      toast('Style saved');
+    } catch (e) {
+      toast(e.message || 'Could not save your style', 'error');
+      haptic('error');
+    } finally {
+      styleSaving = false;
+      paintStyleValues();
+    }
+  }
+
   /* ----- save ----- */
   async function save() {
-    if (saving || saveBtn.disabled) return;
+    if (saving || styleSaving || saveBtn.disabled) return;
     const name = nameInput.value.trim().replace(/\s+/g, ' ');
     const bio = bioInput.value.trim();
     if (!name) {
@@ -269,30 +591,35 @@ export async function render(container) {
       return;
     }
     if (!dirty()) return;
+    const hadProfileChanges = profileDirty();
 
     saving = true;
     saveBtn.disabled = true;
     saveBtn.innerHTML = '';
     saveBtn.append(el('span', { class: 'pr-spinner', 'aria-hidden': 'true' }));
     saveBtn.setAttribute('aria-busy', 'true');
+    paintStyleValues();
     haptic('medium');
     try {
-      const updated = await api.post('/me/profile', {
-        display_name: name,
-        bio,
-      }, { timeout: 20000 });
-      if (store.me) Object.assign(store.me, updated || {});
-      store.lastRefresh = Date.now();
-      store.emit();
+      if (styleDirty()) await pushStyle();
+      if (hadProfileChanges) {
+        const updated = await api.post('/me/profile', {
+          display_name: name,
+          bio,
+        }, { timeout: 20000 });
+        if (store.me) Object.assign(store.me, updated || {});
+        store.lastRefresh = Date.now();
+        store.emit();
+      }
       haptic('success');
       navigate('/profile');
-      toast('Profile updated');
+      toast(hadProfileChanges ? 'Profile updated' : 'Style saved');
     } catch (e) {
       toast(e.message || 'Could not update profile', 'error');
       haptic('error');
       saving = false;
       saveBtn.removeAttribute('aria-busy');
-      syncSave();
+      paintStyleValues();
     }
   }
   saveBtn.addEventListener('click', save);

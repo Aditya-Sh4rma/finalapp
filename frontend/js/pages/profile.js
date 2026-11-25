@@ -1,11 +1,12 @@
-import { api } from '../api.js?v=20261122a';
-import { store } from '../store.js?v=20261122a';
-import { navigate, onCleanup } from '../router.js?v=20261122a';
-import { haptic } from '../tg.js?v=20261122a';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261122a';
-import { el, icon, fmt, toast, artImg, copyText, openSheet } from '../ui.js?v=20261122a';
-import { badgeEl } from '../badges.js?v=20261122a';
-import { buyPremium, openBadgePicker } from '../premium.js?v=20261122a';
+import { api } from '../api.js?v=20261125a';
+import { store } from '../store.js?v=20261125a';
+import { navigate, onCleanup } from '../router.js?v=20261125a';
+import { haptic } from '../tg.js?v=20261125a';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261125a';
+import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261125a';
+import { badgeEl } from '../badges.js?v=20261125a';
+import { openBadgePicker } from '../premium.js?v=20261125a';
+import { applyProfileTheme } from '../profileTheme.js?v=20261125a';
 
 const COLLECTION_PAGE_SIZE = 12;
 
@@ -53,7 +54,10 @@ function avatarContent(profile) {
 }
 
 function characterCard(card, { pinned = false, onTogglePin = null } = {}) {
-  const wrap = el('div', { class: 'pr-card-wrap' });
+  const wrap = el('div', {
+    class: 'pr-card-wrap',
+    'data-card-id': String(card.id),
+  });
   const btn = el('button', {
     class: 'pr-card',
     type: 'button',
@@ -143,6 +147,7 @@ export async function render(container) {
   container.append(root);
 
   let state = { ...me };
+  applyProfileTheme(root, state.premium_style);
   let name = displayName(state);
   let bio = (state.bio || '').trim();
   let followingCount = Number(state.followers_count) || 0;
@@ -164,9 +169,12 @@ export async function render(container) {
     onclick: () => { haptic(); navigate('/settings'); },
   }, icon('settings', '', 1.8));
 
+  let paintedBannerUrl = null;
   function paintBanner(profile) {
+    const url = profile.banner_url || '';
+    if (url === paintedBannerUrl && banner.childElementCount) return;
+    paintedBannerUrl = url;
     banner.innerHTML = '';
-    const url = profile.banner_url;
     if (url) {
       const img = el('img', {
         src: url,
@@ -196,9 +204,17 @@ export async function render(container) {
   const nameEl = el('h1', { class: 'pr-name' });
   function paintName() {
     nameEl.textContent = '';
-    nameEl.append(el('span', { text: name }));
+    const style = state.premium_style;
+    const nameNode = el('span', { text: name });
+    if ((style?.premium || style?.staff) && style.name_color) {
+      const light = ['ivory', 'soda'].includes(document.documentElement.dataset.theme);
+      nameNode.style.color = light
+        ? (style.name_color_light || style.name_color)
+        : style.name_color;
+    }
+    nameEl.append(nameNode);
     const badgeNode = badgeEl(state.badge, {
-      size: 28,
+      size: 20,
       onClick: state.available_badges?.length
         ? () => {
             haptic();
@@ -234,76 +250,22 @@ export async function render(container) {
   }, followerValue, followerLabel);
   const stats = el('div', { class: 'pr-stats' }, repStat, followersStat);
 
-  /* ----- Premium card ----- */
-  const premiumHost = el('div', { class: 'pr-premium-host' });
+  /* ----- Get Premium row (own profile only, hidden while active) ----- */
+  const premiumHost = el('div', { class: 'pr-getpremium-host' });
 
   function paintPremium() {
     premiumHost.textContent = '';
-    if (state.is_staff) return;
-
-    if (state.is_premium) {
-      const until = state.premium_expires_at
-        ? new Date(state.premium_expires_at)
-        : null;
-      const untilText = until && !Number.isNaN(until.getTime())
-        ? `Active until ${until.toLocaleDateString()}`
-        : 'Premium is active on this account.';
-      const changeBtn = el('button', {
-        class: 'pr-premium-change',
-        type: 'button',
-        text: 'Change badge',
-        onclick: () => {
-          haptic();
-          openBadgePicker(state, (fresh) => {
-            if (fresh) applyProfile(fresh);
-          });
-        },
-      });
-      changeBtn.hidden = !state.available_badges?.length;
-      premiumHost.append(
-        el('div', { class: 'pr-premium' },
-          el('span', { class: 'pr-premium-star' }, badgeEl('star', { size: 28 })),
-          el('div', { class: 'pr-premium-copy' },
-            el('div', { class: 'pr-premium-title', text: 'Premium active' }),
-            el('div', { class: 'pr-premium-sub', text: untilText }),
-          ),
-          changeBtn,
-        ),
-      );
-      return;
-    }
-
-    const buyBtn = el('button', {
-      class: 'pr-premium-buy',
+    if (state.is_premium || state.is_staff) return;
+    premiumHost.append(el('button', {
+      class: 'pr-getpremium',
       type: 'button',
-      text: 'Buy',
-    });
-    buyBtn.onclick = async () => {
-      if (buyBtn.disabled) return;
-      haptic();
-      buyBtn.disabled = true;
-      buyBtn.textContent = 'Opening…';
-      const ok = await buyPremium();
-      if (root.isConnected) {
-        buyBtn.disabled = false;
-        buyBtn.textContent = 'Buy';
-        if (store.me) applyProfile(store.me);
-      }
-      if (ok && root.isConnected) paintPremium();
-    };
-    premiumHost.append(
-      el('div', { class: 'pr-premium' },
-        el('span', { class: 'pr-premium-star' }, badgeEl('star', { size: 28 })),
-        el('div', { class: 'pr-premium-copy' },
-          el('div', { class: 'pr-premium-title', text: 'Premium' }),
-          el('div', {
-            class: 'pr-premium-sub',
-            text: '50 Stars · Star badge, pins and chat perks',
-          }),
-        ),
-        buyBtn,
-      ),
-    );
+      'aria-label': 'Get Premium',
+      onclick: () => { haptic(); navigate('/premium'); },
+    },
+      el('span', { class: 'pr-getpremium-star' }, badgeEl('star', { size: 20 })),
+      el('span', { class: 'pr-getpremium-label', text: 'Get Premium' }),
+      el('span', { class: 'pr-getpremium-chev' }, icon('chevron', '', 1.9)),
+    ));
   }
   paintPremium();
 
@@ -363,24 +325,63 @@ export async function render(container) {
     pinnedIds = new Set(pinnedCards.map((card) => Number(card.id)));
   }
 
+  const cardNodes = new Map();
+
+  function updatePinButton(node, pinned, canAddPin) {
+    const btn = node.querySelector('.pr-pin-btn');
+    if (!btn) return;
+    btn.classList.toggle('is-on', pinned);
+    btn.hidden = !pinned && !canAddPin;
+    btn.setAttribute('aria-pressed', String(pinned));
+    const label = btn.dataset.pinName || 'character';
+    btn.setAttribute('aria-label', `${pinned ? 'Unpin' : 'Pin'} ${label}`);
+  }
+
+  function cardNode(card, pinned, canAddPin) {
+    const id = Number(card.id);
+    let node = cardNodes.get(id);
+    /* Premium state can arrive after the first paint. Recreate only when a
+       pin button should now exist; normal pagination always reuses nodes. */
+    if (node && canPin && !node.querySelector('.pr-pin-btn')) {
+      cardNodes.delete(id);
+      node = null;
+    }
+    if (!node) {
+      node = characterCard(card, {
+        pinned,
+        onTogglePin: canPin ? togglePin : null,
+      });
+      cardNodes.set(id, node);
+    }
+    updatePinButton(node, pinned, canAddPin);
+    return node;
+  }
+
   function renderGrid() {
     const pins = canPin ? pinnedCards : [];
     const pinIds = new Set(pins.map((card) => Number(card.id)));
     const canAddPin = !canPin || pins.length < maxPinned;
-    grid.innerHTML = '';
+    const frag = document.createDocumentFragment();
 
-    pins.forEach((card) => {
-      grid.append(characterCard(card, {
-        pinned: true,
-        onTogglePin: togglePin,
-      }));
-    });
-
+    pins.forEach((card) => frag.append(cardNode(card, true, canAddPin)));
     loadedItems.forEach((card) => {
       if (pinIds.has(Number(card.id))) return;
-      grid.append(characterCard(card, {
-        onTogglePin: canAddPin ? togglePin : null,
-      }));
+      frag.append(cardNode(card, false, canAddPin));
+    });
+
+    /* Moving cached nodes keeps decoded images alive; clearing the grid was
+       collapsing the page height and causing the black flash on scroll. */
+    grid.replaceChildren(frag);
+  }
+
+  function appendItems(items) {
+    const pins = canPin ? pinnedCards : [];
+    const pinIds = new Set(pins.map((card) => Number(card.id)));
+    const canAddPin = !canPin || pins.length < maxPinned;
+    items.forEach((card) => {
+      if (pinIds.has(Number(card.id))) return;
+      const node = cardNode(card, false, canAddPin);
+      if (!node.isConnected) grid.append(node);
     });
   }
 
@@ -392,32 +393,7 @@ export async function render(container) {
 
   function openPinUpsell() {
     haptic();
-    const buyBtn = el('button', {
-      class: 'pr-sheet-action pr-sheet-premium',
-      type: 'button',
-      text: 'Buy Premium · 50 Stars',
-    });
-    const content = el('div', {},
-      el('h2', {
-        class: 'pr-sheet-title',
-        text: 'Pin your favorite characters',
-      }),
-      el('p', {
-        class: 'pr-sheet-body',
-        text: 'Premium members can pin up to 4 characters at the top of their profile. Admins can do this too.',
-      }),
-      el('div', { class: 'pr-sheet-actions' }, buyBtn));
-    const ov = openSheet(content, { sheetClass: 'pr-sheet' });
-    buyBtn.onclick = async () => {
-      if (buyBtn.disabled) return;
-      haptic();
-      buyBtn.disabled = true;
-      buyBtn.textContent = 'Opening…';
-      ov?.close();
-      await buyPremium();
-      if (!root.isConnected) return;
-      if (store.me) applyProfile(store.me);
-    };
+    navigate('/premium');
   }
 
   async function togglePin(card) {
@@ -489,6 +465,7 @@ export async function render(container) {
 
   function applyProfile(profile) {
     state = { ...state, ...profile };
+    applyProfileTheme(root, state.premium_style);
     name = displayName(state);
     bio = (state.bio || '').trim();
     paintName();
@@ -500,8 +477,18 @@ export async function render(container) {
     paintBanner(state);
     repValue.textContent = formatPercent(state.reputation_percent);
     setFollowers(state);
+    const beforePins = [...pinnedIds].sort((a, b) => a - b).join(',');
+    const beforeCanPin = canPin;
+    const beforeMaxPinned = maxPinned;
     syncPinState();
-    renderGrid();
+    const afterPins = [...pinnedIds].sort((a, b) => a - b).join(',');
+    /* A background /me refresh must not touch the collection DOM unless the
+       pin set actually changed; rebuilding it mid-scroll was a second source
+       of the black flash. */
+    if (beforePins !== afterPins || beforeCanPin !== canPin
+        || beforeMaxPinned !== maxPinned) {
+      renderGrid();
+    }
     if (store.me) Object.assign(store.me, profile);
     store.lastRefresh = Date.now();
     store.emit();
@@ -551,8 +538,10 @@ export async function render(container) {
         }
         collectionHost.append(grid);
       }
-      (res.items || []).forEach((item) => loadedItems.push(item));
-      renderGrid();
+      const items = res.items || [];
+      items.forEach((item) => loadedItems.push(item));
+      if (page === 1) renderGrid();
+      else appendItems(items);
       done = !res.has_more;
     } catch (e) {
       if (!root.isConnected) return;
@@ -586,10 +575,9 @@ export async function render(container) {
   observer.observe(sentinel);
   onCleanup(() => observer && observer.disconnect());
 
-  const cacheAge = Date.now() - (store.lastRefresh || 0);
-  if (cacheAge > 15000) {
-    store.refreshMe().then((fresh) => {
-      if (fresh && root.isConnected) applyProfile(fresh);
-    }).catch(() => {});
-  }
+  /* Always reconcile once in the background. An admin grant can happen while
+     the app is open; a stale ``is_premium`` used to leave the buy row visible. */
+  store.refreshMe().then((fresh) => {
+    if (fresh && root.isConnected) applyProfile(fresh);
+  }).catch(() => {});
 }

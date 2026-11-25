@@ -46,7 +46,7 @@ def _app_link(start_param: str) -> str:
     which the frontend routes to the right screen.
     """
     base = (settings.APP_BASE_URL
-            or "https://catchemwaifuall.duckdns.org").rstrip("/")
+            or "https://waifuminiapp.qd.je").rstrip("/")
     if "?" not in base:
         base += "/"
     sep = "&" if "?" in base else "?"

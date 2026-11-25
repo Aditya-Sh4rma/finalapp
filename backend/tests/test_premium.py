@@ -16,6 +16,7 @@ from pymongo.errors import DuplicateKeyError
 
 import backend.app.auth as auth
 import backend.app.db as db
+import backend.app.premium as premium
 import backend.app.main as main
 import backend.app.routers.me as me_router
 import backend.app.services.harem as harem
@@ -100,6 +101,11 @@ class FakeMiniUsers:
                         doc[key] = value
         else:
             doc.update(update.get("$set") or {})
+            add_to_set = update.get("$addToSet") or {}
+            for key, value in add_to_set.items():
+                current = doc.setdefault(key, [])
+                if value not in current:
+                    current.append(value)
         return None
 
     async def update_many(self, flt, update):
@@ -385,12 +391,16 @@ def test_client_supplied_premium_fields_change_nothing(monkeypatch):
 # ---------------------------------------------------------------------------
 # 8-10: Telegram Stars payments
 # ---------------------------------------------------------------------------
-def _payment_store(monkeypatch, *, order_user=100, amount=50,
-                   currency="XTR", status_value="pending"):
+def _payment_store(monkeypatch, *, order_user=100, amount=199,
+                   currency="XTR", status_value="pending",
+                   plan_id="premium_3m", duration_days=90):
     orders = FakeOrders([{
         "_id": "order-1",
         "user_id": order_user,
-        "amount": 50,
+        "plan_id": plan_id,
+        "plan_name": "3 Months",
+        "duration_days": duration_days,
+        "amount": 199,
         "currency": "XTR",
         "status": status_value,
     }])
@@ -407,7 +417,7 @@ def _payment_store(monkeypatch, *, order_user=100, amount=50,
 def _successful_payment(**overrides):
     data = {
         "currency": "XTR",
-        "total_amount": 50,
+        "total_amount": 199,
         "invoice_payload": "order-1",
         "telegram_payment_charge_id": "charge-1",
     }
@@ -417,10 +427,11 @@ def _successful_payment(**overrides):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("payload,amount,currency,from_user", [
-    ("order-1", 49, "XTR", 100),
-    ("order-1", 50, "USD", 100),
-    ("unknown-order", 50, "XTR", 100),
-    ("order-1", 50, "XTR", 200),
+    ("order-1", 198, "XTR", 100),
+    ("order-1", 79, "XTR", 100),
+    ("order-1", 199, "USD", 100),
+    ("unknown-order", 199, "XTR", 100),
+    ("order-1", 199, "XTR", 200),
 ])
 async def test_invalid_successful_payment_grants_nothing(
         monkeypatch, payload, amount, currency, from_user):
@@ -437,7 +448,14 @@ async def test_invalid_successful_payment_grants_nothing(
 
 
 @pytest.mark.asyncio
-async def test_invoice_is_50_xtr_and_payload_matches_new_order(monkeypatch):
+@pytest.mark.parametrize("plan_id,price,days,label", [
+    (None, 199, 90, "3 months"),
+    ("premium_1m", 79, 30, "1 month"),
+    ("premium_3m", 199, 90, "3 months"),
+    ("premium_12m", 599, 365, "1 year"),
+])
+async def test_invoice_uses_server_plan_and_snapshot(
+        monkeypatch, plan_id, price, days, label):
     orders, payments_store, mini = _payment_store(monkeypatch)
     calls = []
 
@@ -447,19 +465,22 @@ async def test_invoice_is_50_xtr_and_payload_matches_new_order(monkeypatch):
 
     monkeypatch.setattr(payments, "_bot_api", fake_bot_api)
 
-    link = await payments.create_invoice(100)
+    link = await payments.create_invoice(100, plan_id)
 
     assert link == "https://t.me/$premium"
     assert len(calls) == 1
     method, payload = calls[0]
     assert method == "createInvoiceLink"
     assert payload["currency"] == "XTR"
-    assert payload["prices"] == [{"label": "Premium", "amount": 50}]
+    assert payload["prices"] == [{"label": label, "amount": price}]
 
     pending = [d for d in orders.docs.values() if d["status"] == "pending"]
     assert len(pending) == 1
     order = pending[0]
-    assert order["amount"] == 50
+    assert order["plan_id"] == (plan_id or "premium_3m")
+    assert order["plan_name"] == label
+    assert order["duration_days"] == days
+    assert order["amount"] == price
     assert order["currency"] == "XTR"
     assert order["user_id"] == 100
     assert payload["payload"] == order["_id"]
@@ -468,10 +489,49 @@ async def test_invoice_is_50_xtr_and_payload_matches_new_order(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_invoice_rejected_when_premium_already_active(monkeypatch):
+async def test_invoice_rejects_an_unknown_plan_without_calling_telegram(
+        monkeypatch):
+    orders, payments_store, mini = _payment_store(monkeypatch)
+    calls = []
+    monkeypatch.setattr(
+        payments, "_bot_api",
+        lambda *a, **k: calls.append(a) or {})
+
+    with pytest.raises(ApiError) as exc:
+        await payments.create_invoice(100, "premium_forever")
+
+    assert exc.value.status_code == 400
+    assert exc.value.code == "INVALID_PLAN"
+    assert calls == []
+    assert [d["status"] for d in orders.docs.values()] == ["pending"]
+
+
+@pytest.mark.asyncio
+async def test_active_subscription_can_be_extended(monkeypatch):
     orders, payments_store, mini = _payment_store(monkeypatch)
     mini.docs[100]["premium_active"] = True
     mini.docs[100]["premium_expires_at"] = utcnow() + timedelta(days=5)
+    requests = []
+
+    async def fake_bot_api(method, payload):
+        requests.append((method, payload))
+        return {"invoice_link": "https://t.me/$premium"}
+
+    monkeypatch.setattr(payments, "_bot_api", fake_bot_api)
+
+    link = await payments.create_invoice(100, "premium_1m")
+
+    assert link == "https://t.me/$premium"
+    assert len(requests) == 1
+    pending = [d for d in orders.docs.values() if d["status"] == "pending"]
+    assert pending[0]["plan_id"] == "premium_1m"
+
+
+@pytest.mark.asyncio
+async def test_lifetime_premium_cannot_buy_another_period(monkeypatch):
+    orders, payments_store, mini = _payment_store(monkeypatch)
+    mini.docs[100]["premium_active"] = True
+    mini.docs[100]["premium_expires_at"] = None
     calls = []
     monkeypatch.setattr(
         payments, "_bot_api",
@@ -481,6 +541,7 @@ async def test_invoice_rejected_when_premium_already_active(monkeypatch):
         await payments.create_invoice(100)
 
     assert exc.value.status_code == 409
+    assert exc.value.code == "LIFETIME_PREMIUM"
     assert calls == []
     assert [d["status"] for d in orders.docs.values()] == ["pending"]
 
@@ -497,10 +558,12 @@ async def test_duplicate_successful_payment_grants_once(monkeypatch):
     assert first is True
     assert second is False
     assert len(payments_store.rows) == 1
-    assert mini.pipeline_updates == 1
     assert mini.docs[100]["premium_active"] is True
     assert mini.docs[100]["badge_selected"] == "star"
+    assert mini.docs[100]["premium_applied_orders"] == ["order-1"]
     assert orders.docs["order-1"]["status"] == "paid"
+    expiry = mini.docs[100]["premium_expires_at"]
+    assert expiry > utcnow() + timedelta(days=89)
 
 
 @pytest.mark.asyncio
@@ -560,7 +623,7 @@ async def test_precheckout_wrong_amount_or_user_is_answered_false(monkeypatch):
     }})
     await payments.handle_update({"pre_checkout_query": {
         "id": "q2", "invoice_payload": "order-1",
-        "from": {"id": 200}, "total_amount": 50, "currency": "XTR",
+        "from": {"id": 200}, "total_amount": 199, "currency": "XTR",
     }})
 
     assert [(q, ok) for q, ok, _ in answers] == [("q1", False), ("q2", False)]
@@ -574,7 +637,7 @@ async def test_admin_refund_is_idempotent(monkeypatch):
         "telegram_payment_charge_id": "charge-1",
         "order_id": "order-1",
         "user_id": 100,
-        "amount": 50,
+        "amount": 199,
         "currency": "XTR",
         "refunded_at": utcnow(),
     })
@@ -605,7 +668,7 @@ async def test_refund_revokes_premium(monkeypatch):
         "telegram_payment_charge_id": "charge-1",
         "order_id": "order-1",
         "user_id": 100,
-        "amount": 50,
+        "amount": 199,
         "currency": "XTR",
     })
     payments_store.charges.add("charge-1")
@@ -771,41 +834,31 @@ def _pin_store(monkeypatch, uid=100, *, premium=True, expires_days=30,
     return mini
 
 
-def test_non_premium_user_cannot_pin(monkeypatch):
+def test_free_user_can_pin_up_to_three_characters(monkeypatch):
     mini = _pin_store(monkeypatch, premium=False)
     as_user(100)
 
-    resp = client().put("/api/v1/me/pinned", json={"character_ids": [10]})
-
-    assert resp.status_code == 403
-    assert resp.json()["code"] == "PREMIUM_REQUIRED"
-    assert mini.updates == 0
-
-
-def test_premium_user_can_pin_owned_characters_in_order(monkeypatch):
-    mini = _pin_store(monkeypatch)
-    as_user(100)
-
     resp = client().put(
-        "/api/v1/me/pinned", json={"character_ids": [20, 10]})
+        "/api/v1/me/pinned", json={"character_ids": [20, 10, 30]})
 
     assert resp.status_code == 200
     body = resp.json()
-    assert body["pinned_character_ids"] == [20, 10]
-    assert [c["id"] for c in body["pinned_characters"]] == [20, 10]
-    assert body["max_pinned_characters"] == 4
-    assert mini.docs[100]["pinned_character_ids"] == [20, 10]
+    assert body["pinned_character_ids"] == [20, 10, 30]
+    assert body["max_pinned_characters"] == 3
+    assert mini.docs[100]["pinned_character_ids"] == [20, 10, 30]
 
 
-def test_admin_can_pin_without_premium(monkeypatch):
-    mini = _pin_store(monkeypatch, uid=ADMIN_ID, premium=False)
-    as_user(ADMIN_ID)
+def test_free_user_cannot_pin_a_fourth_character(monkeypatch):
+    mini = _pin_store(monkeypatch, premium=False)
+    as_user(100)
 
-    resp = client().put("/api/v1/me/pinned", json={"character_ids": [10]})
+    resp = client().put(
+        "/api/v1/me/pinned",
+        json={"character_ids": [10, 20, 30, 40]})
 
-    assert resp.status_code == 200
-    assert resp.json()["pinned_character_ids"] == [10]
-    assert mini.docs[ADMIN_ID]["pinned_character_ids"] == [10]
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "PIN_LIMIT"
+    assert mini.updates == 0
 
 
 def test_cannot_pin_a_character_the_user_does_not_own(monkeypatch):
@@ -821,7 +874,7 @@ def test_cannot_pin_a_character_the_user_does_not_own(monkeypatch):
 
 @pytest.mark.parametrize("body", [
     {"character_ids": [10, 10]},
-    {"character_ids": [10, 20, 30, 40, 50]},
+    {"character_ids": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]},
     {"character_ids": "10"},
     {"character_ids": [10.5]},
     {"character_ids": [10], "is_premium": True},
@@ -848,13 +901,14 @@ def test_non_positive_character_id_is_rejected(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_expired_premium_hides_saved_pins(monkeypatch):
-    mini = _pin_store(monkeypatch, expires_days=-1, pinned=[10, 20])
+async def test_expired_premium_keeps_free_pin_limit(monkeypatch):
+    mini = _pin_store(monkeypatch, expires_days=-1,
+                      pinned=[10, 20, 30, 40])
     bot_user = mini.docs[100]
 
     cards = await profile_view.pinned_cards(100, bot_user)
 
-    assert cards == []
+    assert [card["id"] for card in cards] == [10, 20, 30]
 
 
 @pytest.mark.asyncio
@@ -888,12 +942,13 @@ async def test_own_profile_payload_exposes_pins_and_capability(monkeypatch):
     assert out["pinned_character_ids"] == [20, 10]
     assert [c["id"] for c in out["pinned_characters"]] == [20, 10]
     assert out["can_pin_characters"] is True
-    assert out["max_pinned_characters"] == 4
+    assert out["max_pinned_characters"] == 9
 
 
 @pytest.mark.asyncio
-async def test_public_profile_hides_pins_after_premium_expires(monkeypatch):
-    mini = _pin_store(monkeypatch, expires_days=-1, pinned=[10])
+async def test_public_profile_limits_pins_after_premium_expires(monkeypatch):
+    mini = _pin_store(monkeypatch, expires_days=-1,
+                      pinned=[10, 20, 30, 40])
 
     async def fake_counts(_uid):
         return {"followers_count": 0, "following_count": 0}
@@ -911,8 +966,8 @@ async def test_public_profile_hides_pins_after_premium_expires(monkeypatch):
 
     profile = await profile_view.public_profile(100, 200)
 
-    assert profile["pinned_characters"] == []
-    assert profile["pinned_character_ids"] == []
+    assert profile["pinned_character_ids"] == [10, 20, 30]
+    assert [c["id"] for c in profile["pinned_characters"]] == [10, 20, 30]
 
 
 @pytest.mark.asyncio
@@ -937,3 +992,176 @@ async def test_public_profile_shows_live_pins_for_premium_member(monkeypatch):
 
     assert profile["pinned_character_ids"] == [20, 10]
     assert [c["id"] for c in profile["pinned_characters"]] == [20, 10]
+
+
+# ---------------------------------------------------------------------------
+# Server-owned plans and Premium limits
+# ---------------------------------------------------------------------------
+def test_plans_endpoint_exposes_server_catalogue_and_limits():
+    as_user(100)
+
+    resp = client().get("/api/v1/premium/plans")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["currency"] == "XTR"
+    assert body["default_plan_id"] == "premium_3m"
+    assert [(p["id"], p["price_stars"], p["duration_days"])
+            for p in body["plans"]] == [
+        ("premium_1m", 79, 30),
+        ("premium_3m", 199, 90),
+        ("premium_12m", 599, 365),
+    ]
+    assert body["limits"]["free"] == {"chat": 200, "bio": 150, "pins": 3}
+    assert body["limits"]["premium"] == {"chat": 500, "bio": 300, "pins": 9}
+
+
+def test_plans_endpoint_requires_authentication():
+    resp = client().get("/api/v1/premium/plans")
+    assert resp.status_code == 401
+
+
+def test_premium_limits_follow_config():
+    assert status.bio_limit({}) == 150
+    assert status.bio_limit({"premium_active": True}) == 300
+    assert status.pinned_limit(100, {}) == 3
+    assert status.pinned_limit(
+        100, {"premium_active": True}) == 9
+
+
+@pytest.mark.asyncio
+async def test_purchase_extends_from_future_expiry(monkeypatch):
+    orders, payments_store, mini = _payment_store(monkeypatch)
+    current = utcnow() + timedelta(days=10)
+    mini.docs[100]["premium_active"] = True
+    mini.docs[100]["premium_expires_at"] = current
+    mini.docs[100]["premium_until"] = current
+
+    ok = await payments.handle_successful_payment(
+        _successful_payment(), 100)
+
+    assert ok is True
+    expiry = mini.docs[100]["premium_expires_at"]
+    assert expiry > current + timedelta(days=89)
+    assert expiry < current + timedelta(days=91)
+
+
+@pytest.mark.asyncio
+async def test_order_snapshot_price_wins_over_client_claims(monkeypatch):
+    orders, payments_store, mini = _payment_store(monkeypatch)
+
+    ok = await payments.handle_successful_payment(
+        _successful_payment(total_amount=79), 100)
+
+    assert ok is False
+    assert payments_store.rows == []
+    assert mini.updates == 0
+    assert orders.docs["order-1"]["status"] == "pending"
+
+
+# ---------------------------------------------------------------------------
+# 20+: premium profile themes and staff cosmetics
+# ---------------------------------------------------------------------------
+def _patch_style_db(monkeypatch, mini):
+    _patch_db(monkeypatch, mini)
+    monkeypatch.setattr(premium, "miniapp_users", mini)
+
+
+def _style_doc(uid=100, **extra):
+    doc = premium_doc(uid)
+    doc.update(extra)
+    return doc
+
+
+def test_premium_style_saves_name_bubble_and_profile_theme(monkeypatch):
+    mini = FakeMiniUsers([_style_doc(100)])
+    _patch_style_db(monkeypatch, mini)
+    as_user(100)
+
+    resp = client().post("/api/v1/chat/premium/style", json={
+        "name_color_id": "rose",
+        "bubble_style_id": "sky",
+        "profile_theme_id": "sakura",
+    })
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["style"]["name_color_id"] == "rose"
+    assert body["style"]["bubble_style_id"] == "sky"
+    assert body["style"]["profile_theme_id"] == "sakura"
+    assert body["style"]["profile_theme"]["label"] == "Sakura"
+    assert any(t["id"] == "sakura" for t in body["palette"]["profile_themes"])
+    assert mini.docs[100]["profile_theme_id"] == "sakura"
+
+
+def test_profile_theme_default_clears_the_backdrop(monkeypatch):
+    mini = FakeMiniUsers([_style_doc(100, profile_theme_id="midnight")])
+    _patch_style_db(monkeypatch, mini)
+    as_user(100)
+
+    resp = client().post("/api/v1/chat/premium/style", json={
+        "profile_theme_id": "default",
+    })
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["style"]["profile_theme_id"] is None
+    assert mini.docs[100]["profile_theme_id"] is None
+
+
+def test_unknown_profile_theme_writes_nothing(monkeypatch):
+    mini = FakeMiniUsers([_style_doc(100, profile_theme_id="sakura")])
+    _patch_style_db(monkeypatch, mini)
+    as_user(100)
+
+    resp = client().post("/api/v1/chat/premium/style", json={
+        "profile_theme_id": "neon-hack",
+    })
+    assert resp.status_code == 400
+    assert mini.docs[100]["profile_theme_id"] == "sakura"
+    assert mini.updates == 0
+
+
+def test_staff_can_save_cosmetics_without_premium(monkeypatch):
+    mini = FakeMiniUsers([{
+        "telegram_id": ADMIN_ID,
+        "premium_active": False,
+        "premium_expires_at": None,
+    }])
+    _patch_style_db(monkeypatch, mini)
+    as_user(ADMIN_ID)
+
+    resp = client().post("/api/v1/chat/premium/style", json={
+        "name_color_id": "mint",
+        "bubble_style_id": "mint",
+        "profile_theme_id": "matcha",
+    })
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["is_staff"] is True
+    assert mini.docs[ADMIN_ID]["name_color_id"] == "mint"
+    assert mini.docs[ADMIN_ID]["profile_theme_id"] == "matcha"
+
+
+def test_expired_premium_does_not_expose_a_profile_theme():
+    from backend.app.premium import effective_style
+
+    doc = premium_doc(100, expires_days=-1)
+    doc["profile_theme_id"] = "sunset"
+    style = effective_style(doc)
+    assert style["premium"] is False
+    assert style["profile_theme_id"] is None
+    assert style["profile_theme"] is None
+
+
+@pytest.mark.asyncio
+async def test_profile_card_includes_the_saved_profile_theme(monkeypatch):
+    now = utcnow()
+    mini = FakeMiniUsers([{
+        "telegram_id": 100, "first_name": "Theme",
+        "premium_active": True,
+        "premium_expires_at": now + timedelta(days=10),
+        "profile_theme_id": "blush",
+    }])
+    monkeypatch.setattr(profile_view, "miniapp_users", mini)
+    monkeypatch.setattr(profile_view.settings, "BOT_TOKEN", "")
+
+    card = await profile_view.profile_card(mini.docs[100])
+    assert card["premium_style"]["profile_theme_id"] == "blush"
+    assert card["premium_style"]["profile_theme"]["label"] == "Blush"

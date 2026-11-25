@@ -12,9 +12,9 @@ from backend.app.premium import effective_style
 from backend.app.services import media, social
 from backend.app.services.harem import build_pinned_cards
 from backend.app.status import (
-    MAX_PINNED_CHARACTERS,
     can_pin_characters,
     effective_badge,
+    pinned_limit,
 )
 from backend.app.utils import clean_username, iso
 
@@ -104,6 +104,7 @@ async def profile_card_map(
                 "premium_until": 1,
                 "name_color_id": 1,
                 "bubble_style_id": 1,
+                "profile_theme_id": 1,
                 "badge_id": 1,
                 "badge_selected": 1,
                 "role": 1,
@@ -133,7 +134,8 @@ async def pinned_cards(uid: int, doc: dict | None) -> list[dict]:
     if not can_pin_characters(uid, doc):
         return []
     return await build_pinned_cards(
-        uid, (doc or {}).get("pinned_character_ids"))
+        uid, (doc or {}).get("pinned_character_ids"),
+        limit=pinned_limit(uid, doc))
 
 
 async def decorate_own_profile(out: dict, ma: dict) -> dict:
@@ -161,7 +163,7 @@ async def decorate_own_profile(out: dict, ma: dict) -> dict:
         "pinned_character_ids": [c["id"] for c in pinned],
         "pinned_characters": pinned,
         "can_pin_characters": can_pin_characters(uid, ma),
-        "max_pinned_characters": MAX_PINNED_CHARACTERS,
+        "max_pinned_characters": pinned_limit(uid, ma),
     })
     return out
 
@@ -239,8 +241,9 @@ async def public_profile(target_id: int, viewer_id: int) -> dict | None:
         "character_count": (bot_doc or {}).get("character_count", 0),
         "joined_at": iso(created_at),
         "badge": card["badge"],
+        "premium_style": card.get("premium_style"),
         "pinned_character_ids": [c["id"] for c in pinned],
         "pinned_characters": pinned,
         "can_pin_characters": can_pin_characters(target_id, base),
-        "max_pinned_characters": MAX_PINNED_CHARACTERS,
+        "max_pinned_characters": pinned_limit(target_id, base),
     }

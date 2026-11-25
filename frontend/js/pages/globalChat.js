@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261122a';
-import { store } from '../store.js?v=20261122a';
-import { onCleanup, navigate } from '../router.js?v=20261122a';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261122a';
-import { haptic } from '../tg.js?v=20261122a';
-import { idText } from '../usernames.js?v=20261122a';
-import { mountCommunityDrawer } from '../community.js?v=20261122a';
-import { badgeEl } from '../badges.js?v=20261122a';
-import { buyPremium } from '../premium.js?v=20261122a';
+import { api } from '../api.js?v=20261125a';
+import { store } from '../store.js?v=20261125a';
+import { onCleanup, navigate } from '../router.js?v=20261125a';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261125a';
+import { haptic } from '../tg.js?v=20261125a';
+import { idText } from '../usernames.js?v=20261125a';
+import { mountCommunityDrawer } from '../community.js?v=20261125a';
+import { badgeEl } from '../badges.js?v=20261125a';
+import { openBadgeSheet } from '../premium.js?v=20261125a';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -357,12 +357,23 @@ export async function render(container) {
 
   function nameBlock(m) {
     const style = styleFor(m);
-    const nm = el('span', { class: 'gcx-name-text', text: displayName(m) });
-    const box = el('div', {
-      class: 'gcx-name',
-      style: style.premium ? `color:${style.name_color}` : '',
-    }, nm);
-    const badgeNode = badgeEl(m.badge, { size: 16 });
+    const light = ['ivory', 'soda'].includes(
+      document.documentElement.dataset.theme);
+    const ink = (style.premium || style.staff)
+      ? (light ? (style.name_color_light || style.name_color) : style.name_color)
+      : null;
+    const nm = el('span', {
+      class: 'gcx-name-text',
+      text: displayName(m),
+      style: ink ? `color:${ink}` : '',
+    });
+    const box = el('div', { class: 'gcx-name' }, nm);
+    const badgeNode = badgeEl(m.badge, {
+      size: 16,
+      onClick: m.badge === 'star' && m.user_id !== meId
+        ? () => { haptic('light'); openBadgeSheet({ badge: m.badge, name: displayName(m) }); }
+        : null,
+    });
     if (badgeNode) box.append(badgeNode);
     return box;
   }
@@ -470,8 +481,13 @@ export async function render(container) {
          instead of floating above it as a second bubble. */
       if (m.reply_preview) bubble.append(quoteNode(m));
       bubble.append(el('span', { class: 'gcx-text', text: m.text || '' }));
-      if (style.premium && style.bubble_border)
-        bubble.style.borderColor = style.bubble_border;
+      if ((style.premium || style.staff) && style.bubble_border) {
+        const light = ['ivory', 'soda'].includes(
+          document.documentElement.dataset.theme);
+        bubble.style.borderColor = light
+          ? (style.bubble_border_light || style.bubble_border)
+          : style.bubble_border;
+      }
       line.append(bubble);
     }
     node.append(line);
@@ -972,7 +988,7 @@ export async function render(container) {
   }
 
   function packLocked(pk) {
-    return !!(pk && pk.premium && !(premiumInfo && premiumInfo.active));
+    return !!(pk && pk.premium && !(premiumInfo && (premiumInfo.active || premiumInfo.is_staff)));
   }
 
   function stickerGrid(items, { locked = false, pack = null } = {}) {
@@ -1028,7 +1044,7 @@ export async function render(container) {
     }
     const grid = el('div', { class: 'gcx-grid' });
     items.forEach((s) => {
-      const locked = s.premium && !(premiumInfo && premiumInfo.active);
+      const locked = s.premium && !(premiumInfo && (premiumInfo.active || premiumInfo.is_staff));
       const cell = el('button', {
         class: `gcx-sticker-cell${locked ? ' is-locked' : ''}`,
         type: 'button',
@@ -1061,7 +1077,7 @@ export async function render(container) {
       panelScroll.append(sectionHead('Recent'));
       const grid = el('div', { class: 'gcx-grid' });
       recents.forEach((s) => {
-        const locked = s.premium && !(premiumInfo && premiumInfo.active);
+        const locked = s.premium && !(premiumInfo && (premiumInfo.active || premiumInfo.is_staff));
         const cell = el('button', {
           class: `gcx-sticker-cell${locked ? ' is-locked' : ''}`,
           type: 'button',
@@ -1145,126 +1161,9 @@ export async function render(container) {
   }
 
   function openPremiumSheet() {
-    const active = !!(premiumInfo && premiumInfo.active);
-    const isStaff = !!(premiumInfo && premiumInfo.is_staff);
-    const palette = (premiumInfo && premiumInfo.palette) || { name_colors: [], bubble_styles: [] };
-    const content = el('div', { class: 'gcx-premium' },
-      el('div', { class: 'gcx-premium-kicker' }, icon('star-filled', 'gcx-premium-star'), 'Waifu Premium'),
-      el('h2', { class: 'gcx-premium-title', text: 'Make your messages stand out' }),
-      el('p', {
-        class: 'gcx-premium-sub',
-        text: isStaff
-          ? 'Your blue staff shield is assigned automatically and cannot be changed.'
-          : active
-            ? 'Your premium cosmetics are visible to everyone in Global Chat.'
-            : 'Premium costs 50 Stars and is activated only after the server verifies the payment.',
-      }),
-      el('ul', { class: 'gcx-premium-list' },
-        el('li', { text: 'A star badge next to your name' }),
-        el('li', { text: 'A fixed-palette name colour' }),
-        el('li', { text: 'A coloured border on your bubbles' }),
-        el('li', { text: '500 characters per message' }),
-        el('li', { text: 'Premium sticker packs' })),
-    );
-
-    if (active) {
-      const nameRow = el('div', { class: 'gcx-premium-swatches' });
-      (palette.name_colors || []).forEach((c) => {
-        const btn = el('button', {
-          class: `gcx-swatch${premiumInfo.style?.name_color_id === c.id ? ' is-active' : ''}`,
-          type: 'button',
-          'aria-label': `Name colour ${c.label}`,
-          'data-name-color': c.id,
-          onclick: async () => {
-            const ok = await savePremiumStyle({ name_color_id: c.id });
-            if (ok) {
-              nameRow.querySelectorAll('[data-name-color]').forEach((b) => {
-                b.classList.toggle('is-active', b.dataset.nameColor === c.id);
-              });
-            }
-          },
-        }, el('span', { class: 'gcx-swatch-dot', style: `background:${c.color}` }));
-        nameRow.append(btn);
-      });
-
-      const bubbleRow = el('div', { class: 'gcx-premium-swatches' });
-      (palette.bubble_styles || []).forEach((b) => {
-        const btn = el('button', {
-          class: `gcx-swatch gcx-swatch-bubble${premiumInfo.style?.bubble_style_id === b.id ? ' is-active' : ''}`,
-          type: 'button',
-          'aria-label': `Bubble border ${b.label}`,
-          'data-bubble-style': b.id,
-          onclick: async () => {
-            const ok = await savePremiumStyle({ bubble_style_id: b.id });
-            if (ok) {
-              bubbleRow.querySelectorAll('[data-bubble-style]').forEach((x) => {
-                x.classList.toggle('is-active', x.dataset.bubbleStyle === b.id);
-              });
-            }
-          },
-        }, el('span', { class: 'gcx-swatch-border', style: `border-color:${b.border}` }));
-        bubbleRow.append(btn);
-      });
-
-      content.append(
-        el('div', { class: 'gcx-premium-label', text: 'Name colour' }), nameRow,
-        el('div', { class: 'gcx-premium-label', text: 'Bubble border' }), bubbleRow,
-      );
-      if (premiumInfo.until) {
-        content.append(el('p', {
-          class: 'gcx-premium-until',
-          text: `Active until ${new Date(premiumInfo.until).toLocaleDateString()}`,
-        }));
-      }
-    } else if (!isStaff) {
-      const buyBtn = el('button', {
-        class: 'gcx-premium-buy',
-        type: 'button',
-        text: 'Buy Premium · 50 Stars',
-      });
-      buyBtn.onclick = async () => {
-        if (buyBtn.disabled) return;
-        buyBtn.disabled = true;
-        buyBtn.textContent = 'Opening…';
-        const ok = await buyPremium();
-        if (disposed) return;
-        buyBtn.disabled = false;
-        buyBtn.textContent = 'Buy Premium · 50 Stars';
-        if (ok) {
-          await loadPremiumInfo();
-          ov?.close();
-        }
-      };
-      content.append(buyBtn);
-    }
-
-    content.append(el('button', {
-      class: 'gcx-premium-close',
-      type: 'button',
-      text: 'Close',
-      onclick: () => ov.close(),
-    }));
-    const ov = openSheet(content, { sheetClass: 'gcx-premium-sheet' });
-  }
-
-  async function savePremiumStyle(patch) {
-    try {
-      const info = await api.post('/chat/premium/style', patch);
-      if (disposed) return false;
-      applyPremiumInfo(info);
-      messages.forEach((m) => { if (m.user_id === meId) m.style = info.style; });
-      renderMessages('preserve');
-      toast('Style updated');
-      return true;
-    } catch (e) {
-      if (e.status === 403 || e.code === 'PREMIUM_REQUIRED') {
-        await loadPremiumInfo();
-        toast('Premium is not active on this account', 'error');
-      } else {
-        toast(e.message || 'Could not update style', 'error');
-      }
-      return false;
-    }
+    /* Every Premium entry point in the app opens the same page, so the
+       locked sticker panel and the profile row never disagree. */
+    navigate('/premium');
   }
 
   function optimisticMessage(kind, payload) {

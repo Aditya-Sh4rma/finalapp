@@ -42,6 +42,7 @@ async def ensure_user(tg_user) -> dict:
                 "badge_selected": None,
                 "name_color_id": None,
                 "bubble_style_id": None,
+                "profile_theme_id": None,
                 "badge_id": None,
                 "pinned_character_ids": [],
                 "created_at": utcnow(),

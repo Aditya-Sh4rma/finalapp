@@ -74,6 +74,9 @@ async def get_profile(tg_user) -> dict:
 
     uid = int(tg_user.id)
     role = await rbac.resolve_role(uid)
+    from backend.app.config import settings
+    from backend.app.premium import effective_style
+
     out.update({
         "user_id": uid,
         "role": role,
@@ -82,8 +85,37 @@ async def get_profile(tg_user) -> dict:
         "is_staff": role is not None,
         "is_premium": status.is_premium(ma),
         "premium_expires_at": iso(status.premium_expires_at(ma)),
+        "premium_style": effective_style(ma),
         "badge": status.effective_badge(uid, ma),
         "available_badges": status.available_badges(uid, ma),
+        "bio_limit": status.bio_limit(ma),
+        "chat_text_limit": (
+            max(1, int(settings.CHAT_TEXT_LIMIT_PREMIUM))
+            if status.is_premium(ma)
+            else max(1, int(settings.CHAT_TEXT_LIMIT_FREE))
+        ),
+        "max_pinned_characters": status.pinned_limit(uid, ma),
+        "premium_limits": {
+            "chat": {
+                "free": max(1, int(settings.CHAT_TEXT_LIMIT_FREE)),
+                "premium": max(1, int(settings.CHAT_TEXT_LIMIT_PREMIUM)),
+            },
+            "bio": {
+                "free": max(1, int(settings.PROFILES_BIO_LIMIT_FREE)),
+                "premium": max(1, int(settings.PROFILES_BIO_LIMIT_PREMIUM)),
+            },
+            "pins": {
+                "free": max(0, int(settings.PINNED_CHARACTERS_FREE)),
+                "premium": max(0, int(settings.PINNED_CHARACTERS_PREMIUM)),
+            },
+        },
+        "notification_prefs": {
+            "auctions": True,
+            "trades": True,
+            "messages": True,
+            "music": True,
+            **((ma.get("notification_prefs") or {})),
+        },
     })
     from backend.app.services.profile_view import decorate_own_profile
     return await decorate_own_profile(out, ma)

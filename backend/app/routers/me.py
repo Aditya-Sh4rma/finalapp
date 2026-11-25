@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.app import status
 from backend.app.auth import TgUser, get_current_user
+from backend.app.config import settings
 from backend.app.rate_limit import hit as rate_hit
 from backend.app.routers.common import page_params
 from backend.app.services import coins, media, profile_media, users as users_service
@@ -18,7 +19,6 @@ from backend.app.utils import ApiError, utcnow
 router = APIRouter(tags=["me"])
 
 PROFILE_NAME_MAX = 32
-PROFILE_BIO_MAX = 150
 
 
 @router.post("/me/theme")
@@ -33,6 +33,53 @@ async def set_theme(body: dict, tg: TgUser = Depends(get_current_user)):
         upsert=True,
     )
     return {"ok": True, "theme": val}
+
+
+DEFAULT_NOTIFICATION_PREFS = {
+    "auctions": True,
+    "trades": True,
+    "messages": True,
+    "music": True,
+}
+
+
+class NotificationPrefsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    auctions: bool = True
+    trades: bool = True
+    messages: bool = True
+    music: bool = True
+
+
+@router.get("/me/notification-prefs")
+async def get_notification_prefs(tg: TgUser = Depends(get_current_user)):
+    from backend.app.db import miniapp_users
+
+    doc = await miniapp_users.find_one(
+        {"telegram_id": tg.id}, {"notification_prefs": 1}) or {}
+    stored = doc.get("notification_prefs") or {}
+    prefs = {
+        key: bool(stored.get(key, default))
+        for key, default in DEFAULT_NOTIFICATION_PREFS.items()
+    }
+    return {"prefs": prefs}
+
+
+@router.put("/me/notification-prefs")
+async def set_notification_prefs(
+    body: NotificationPrefsBody,
+    tg: TgUser = Depends(get_current_user),
+):
+    from backend.app.db import miniapp_users
+
+    prefs = body.model_dump()
+    await miniapp_users.update_one(
+        {"telegram_id": tg.id},
+        {"$set": {"notification_prefs": prefs}},
+        upsert=True,
+    )
+    return {"ok": True, "prefs": prefs}
 
 
 @router.get("/public-config")
@@ -59,6 +106,10 @@ async def meta(tg: TgUser = Depends(get_current_user)):
         "chat_text_limit_premium": s.CHAT_TEXT_LIMIT_PREMIUM,
         "chat_rate_per_second": s.CHAT_RATE_PER_SECOND,
         "chat_rate_per_10_seconds": s.CHAT_RATE_PER_10_SECONDS,
+        "bio_limit_free": s.PROFILES_BIO_LIMIT_FREE,
+        "bio_limit_premium": s.PROFILES_BIO_LIMIT_PREMIUM,
+        "pin_limit_free": s.PINNED_CHARACTERS_FREE,
+        "pin_limit_premium": s.PINNED_CHARACTERS_PREMIUM,
         "support_chat_url": s.SUPPORT_CHAT_URL,
         "img_ver": str(int(_time.time())) if not hasattr(s, "_BOOT") else s._BOOT,
     }
@@ -117,7 +168,7 @@ async def set_badge(body: BadgeBody, tg: TgUser = Depends(get_current_user)):
 
 
 class PinnedBody(BaseModel):
-    """Up to four owned character ids, in display order."""
+    """Owned character ids in display order; the cap depends on the plan."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -147,9 +198,10 @@ async def set_pinned_characters(
          "premium_until": 1, "pinned_character_ids": 1,
          "role": 1, "is_admin": 1},
     )
-    if not status.can_pin_characters(tg.id, doc):
-        raise ApiError(403, "PREMIUM_REQUIRED",
-                       "Premium is required to pin profile characters")
+    pin_limit = status.pinned_limit(tg.id, doc)
+    if len(body.character_ids) > pin_limit:
+        raise ApiError(403, "PIN_LIMIT",
+                       f"You can pin up to {pin_limit} characters")
     if any(int(cid) <= 0 for cid in body.character_ids):
         raise ApiError(400, "INVALID_CHARACTER", "Invalid character id")
 
@@ -164,13 +216,13 @@ async def set_pinned_characters(
         {"telegram_id": tg.id},
         {"$set": {"pinned_character_ids": ids}},
     )
-    cards = await build_pinned_cards(tg.id, ids)
+    cards = await build_pinned_cards(tg.id, ids, limit=pin_limit)
     return {
         "ok": True,
         "pinned_character_ids": [card["id"] for card in cards],
         "pinned_characters": cards,
         "can_pin_characters": True,
-        "max_pinned_characters": status.MAX_PINNED_CHARACTERS,
+        "max_pinned_characters": pin_limit,
     }
 
 
@@ -190,8 +242,15 @@ async def update_profile(body: dict, tg: TgUser = Depends(get_current_user)):
         raise ApiError(400, "INVALID_NAME", "Display name cannot be empty")
     if len(name) > PROFILE_NAME_MAX:
         raise ApiError(400, "INVALID_NAME", f"Display name must be {PROFILE_NAME_MAX} characters or fewer")
-    if len(bio) > PROFILE_BIO_MAX:
-        raise ApiError(400, "INVALID_BIO", f"Bio must be {PROFILE_BIO_MAX} characters or fewer")
+
+    doc = await miniapp_users.find_one(
+        {"telegram_id": tg.id},
+        {"premium_active": 1, "premium_expires_at": 1, "premium_until": 1},
+    )
+    bio_limit = status.bio_limit(doc)
+    if len(bio) > bio_limit:
+        raise ApiError(400, "INVALID_BIO",
+                       f"Bio must be {bio_limit} characters or fewer")
 
     await users_service.ensure_user(tg)
     await miniapp_users.update_one(

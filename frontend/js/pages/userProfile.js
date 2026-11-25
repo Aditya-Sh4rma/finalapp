@@ -1,9 +1,11 @@
-import { api } from '../api.js?v=20261122a';
-import { navigate, onCleanup } from '../router.js?v=20261122a';
-import { haptic } from '../tg.js?v=20261122a';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261122a';
-import { el, icon, fmt, toast, artImg, openSheet, copyText } from '../ui.js?v=20261122a';
-import { badgeEl } from '../badges.js?v=20261122a';
+import { api } from '../api.js?v=20261125a';
+import { navigate, onCleanup } from '../router.js?v=20261125a';
+import { haptic } from '../tg.js?v=20261125a';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261125a';
+import { el, icon, fmt, toast, artImg, openSheet, copyText } from '../ui.js?v=20261125a';
+import { badgeEl } from '../badges.js?v=20261125a';
+import { openBadgeSheet } from '../premium.js?v=20261125a';
+import { applyProfileTheme } from '../profileTheme.js?v=20261125a';
 
 const COLLECTION_PAGE_SIZE = 12;
 
@@ -61,6 +63,7 @@ function collectionCard(card) {
   const btn = el('button', {
     class: 'pr-card',
     type: 'button',
+    'data-card-id': String(card.id),
     'aria-label': `View ${card.name || 'character'}`,
     onclick: () => { haptic(); navigate(`/char/${card.id}`); },
   }, artImg(card, 'pr-card-img'));
@@ -154,6 +157,7 @@ export async function render(container, params) {
   container.append(root);
 
   const state = { ...profile };
+  applyProfileTheme(root, state.premium_style);
   const name = state.name || state.display_name || state.first_name
     || `Player ${state.id}`;
   const registered = state.is_registered !== false;
@@ -191,9 +195,23 @@ export async function render(container, params) {
     avatar, registered ? actions : null);
 
   /* ----- identity ----- */
+  const nameSpan = el('span', { text: name });
+  const style = state.premium_style;
+  if ((style?.premium || style?.staff) && style.name_color) {
+    const light = ['ivory', 'soda'].includes(
+      document.documentElement.dataset.theme);
+    nameSpan.style.color = light
+      ? (style.name_color_light || style.name_color)
+      : style.name_color;
+  }
   const nameEl = el('h1', { class: 'pr-name' },
-    el('span', { text: name }),
-    badgeEl(state.badge, { size: 28 }),
+    nameSpan,
+    badgeEl(state.badge, {
+      size: 20,
+      onClick: state.badge === 'star'
+        ? () => { haptic(); openBadgeSheet({ badge: state.badge, name }); }
+        : null,
+    }),
   );
   const idBtn = el('button', {
     class: 'pr-id',
@@ -436,12 +454,35 @@ export async function render(container, params) {
   let done = false;
   let totalCount = 0;
 
+  const cardNodes = new Map();
+
+  function gridCard(card) {
+    const id = Number(card.id);
+    let node = cardNodes.get(id);
+    if (!node) {
+      node = collectionCard(card);
+      cardNodes.set(id, node);
+    }
+    return node;
+  }
+
   function renderGrid() {
-    grid.innerHTML = '';
-    pinnedCards.forEach((card) => grid.append(collectionCard(card)));
+    const frag = document.createDocumentFragment();
+    pinnedCards.forEach((card) => frag.append(gridCard(card)));
     loadedItems.forEach((card) => {
       if (pinnedIds.has(Number(card.id))) return;
-      grid.append(collectionCard(card));
+      frag.append(gridCard(card));
+    });
+    /* Reuse nodes so scrolling to the next page never destroys decoded
+       images or collapses the document height for a frame. */
+    grid.replaceChildren(frag);
+  }
+
+  function appendItems(items) {
+    items.forEach((card) => {
+      if (pinnedIds.has(Number(card.id))) return;
+      const node = gridCard(card);
+      if (!node.isConnected) grid.append(node);
     });
   }
 
@@ -483,8 +524,10 @@ export async function render(container, params) {
           return;
         }
       }
-      (res.items || []).forEach((item) => loadedItems.push(item));
-      renderGrid();
+      const items = res.items || [];
+      items.forEach((item) => loadedItems.push(item));
+      if (page === 1) renderGrid();
+      else appendItems(items);
       done = !res.has_more;
     } catch (e) {
       if (page === 0) {

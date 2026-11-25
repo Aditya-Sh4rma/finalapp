@@ -1,19 +1,19 @@
-import { el } from './ui.js?v=20261122a';
+import { el } from './ui.js?v=20261125a';
 
 /* The only frontend badge map. To add a badge, add one entry here and one
    entry to BADGES in backend/app/status.py. Unknown ids render nothing. */
 const BADGE_SVG = {
-  star: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='120 156 140 134' role='img' aria-label='Premium'>
-  <polygon points='190,230 173.5,207.3 190,160' fill='#FFDA7C'/>
-  <polygon points='190,230 190,160 206.5,207.3' fill='#DFA52A'/>
-  <polygon points='190,230 206.5,207.3 256.6,208.4' fill='#FFDA7C'/>
-  <polygon points='190,230 256.6,208.4 216.6,238.7' fill='#DFA52A'/>
-  <polygon points='190,230 216.6,238.7 231.1,286.6' fill='#FFDA7C'/>
-  <polygon points='190,230 231.1,286.6 190,258' fill='#DFA52A'/>
-  <polygon points='190,230 190,258 148.9,286.6' fill='#FFDA7C'/>
-  <polygon points='190,230 148.9,286.6 163.4,238.7' fill='#DFA52A'/>
-  <polygon points='190,230 163.4,238.7 123.4,208.4' fill='#FFDA7C'/>
-  <polygon points='190,230 123.4,208.4 173.5,207.3' fill='#DFA52A'/>
+  star: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' role='img' aria-label='Premium'>
+<polygon points='12,12.6 12.00,2.00 9.35,8.96' fill='#FFE08A'/>
+<polygon points='12,12.6 12.00,2.00 14.65,8.96' fill='#E0A526'/>
+<polygon points='12,12.6 22.08,9.32 14.65,8.96' fill='#FFE08A'/>
+<polygon points='12,12.6 22.08,9.32 16.28,13.99' fill='#E0A526'/>
+<polygon points='12,12.6 18.23,21.18 16.28,13.99' fill='#FFE08A'/>
+<polygon points='12,12.6 18.23,21.18 12.00,17.10' fill='#E0A526'/>
+<polygon points='12,12.6 5.77,21.18 12.00,17.10' fill='#FFE08A'/>
+<polygon points='12,12.6 5.77,21.18 7.72,13.99' fill='#E0A526'/>
+<polygon points='12,12.6 1.92,9.32 7.72,13.99' fill='#FFE08A'/>
+<polygon points='12,12.6 1.92,9.32 9.35,8.96' fill='#E0A526'/>
 </svg>`,
   shield: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='-30 -36 60 72' role='img' aria-label='Admin'>
   <path d='M0,-30 L-24,-22 L-24,2 C-24,18 -12,27 0,32Z' fill='#5AB0FF'/>
@@ -51,7 +51,9 @@ export function badgeEl(badge, { size = 16, onClick = null } = {}) {
   const label = BADGE_LABEL[badge] || 'Badge';
   const wrap = el('span', {
     class: 'wr-badge' + (onClick ? ' is-tappable' : ''),
-    'aria-label': onClick ? `Change your ${label} badge` : label,
+    'aria-label': onClick
+      ? (badge === 'star' ? 'Premium badge' : `Change your ${label} badge`)
+      : label,
     title: label,
   });
   wrap.style.height = `${size}px`;

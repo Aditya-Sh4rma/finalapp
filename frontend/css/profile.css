@@ -784,3 +784,237 @@ button.pr-stat:active { opacity: .65; }
   font-size: 12px;
   font-weight: 600;
 }
+
+/* ============================================================
+   Premium profile backdrops
+   Content stays exactly where it was; only the stage changes.
+   ============================================================ */
+:is(
+  .pr-page[data-profile-theme="sakura"],
+  .pt-swatch[data-pt-theme="sakura"],
+  .pr-custom-theme[data-pt-theme="sakura"]
+) {
+  --pt-base: #17060D;
+  --pt-text: #FFF4F8;
+  --pt-muted: rgba(255, 226, 238, .66);
+  --pt-surface: rgba(54, 15, 31, .54);
+  --pt-border: rgba(255, 188, 211, .20);
+  --pt-accent: #FF9DBC;
+  --pt-glow:
+    radial-gradient(120% 70% at 14% 0%, rgba(255, 90, 140, .30), transparent 58%),
+    radial-gradient(90% 62% at 100% 34%, rgba(126, 22, 74, .34), transparent 62%),
+    linear-gradient(180deg, #2A0B19 0%, #17060D 62%, #10040A 100%);
+  --pt-pattern:
+    radial-gradient(5px 8px at 18px 24px, rgba(255, 166, 196, .52) 97%, transparent 100%),
+    radial-gradient(4px 6px at 96px 88px, rgba(255, 120, 166, .38) 97%, transparent 100%),
+    radial-gradient(3px 5px at 58px 116px, rgba(255, 200, 220, .28) 97%, transparent 100%);
+  --pt-pattern-size: 132px 144px;
+}
+
+:is(
+  .pr-page[data-profile-theme="blush"],
+  .pt-swatch[data-pt-theme="blush"],
+  .pr-custom-theme[data-pt-theme="blush"]
+) {
+  --pt-base: #FBEEF0;
+  --pt-text: #34121F;
+  --pt-muted: rgba(65, 25, 40, .62);
+  --pt-surface: rgba(255, 255, 255, .64);
+  --pt-border: rgba(137, 52, 77, .16);
+  --pt-accent: #B3244B;
+  --pt-glow:
+    radial-gradient(120% 74% at 12% 0%, rgba(255, 203, 216, .86), transparent 60%),
+    radial-gradient(90% 60% at 100% 30%, rgba(247, 207, 190, .72), transparent 62%),
+    linear-gradient(180deg, #FFF7F2 0%, #FBEEF0 58%, #F6E4E7 100%);
+  --pt-pattern:
+    radial-gradient(2.5px 2.5px at 22px 26px, rgba(179, 36, 75, .16) 97%, transparent 100%),
+    radial-gradient(2px 2px at 92px 78px, rgba(179, 36, 75, .10) 97%, transparent 100%);
+  --pt-pattern-size: 118px 118px;
+}
+
+:is(
+  .pr-page[data-profile-theme="midnight"],
+  .pt-swatch[data-pt-theme="midnight"],
+  .pr-custom-theme[data-pt-theme="midnight"]
+) {
+  --pt-base: #070B18;
+  --pt-text: #F2F1FF;
+  --pt-muted: rgba(215, 214, 255, .62);
+  --pt-surface: rgba(20, 26, 54, .56);
+  --pt-border: rgba(160, 160, 255, .18);
+  --pt-accent: #B7A6FF;
+  --pt-glow:
+    radial-gradient(110% 70% at 20% 0%, rgba(76, 92, 210, .32), transparent 60%),
+    radial-gradient(80% 60% at 100% 38%, rgba(128, 82, 220, .24), transparent 64%),
+    linear-gradient(180deg, #111936 0%, #070B18 64%, #05070F 100%);
+  --pt-pattern:
+    radial-gradient(1.6px 1.6px at 18px 22px, rgba(255, 255, 255, .72) 97%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 74px 66px, rgba(190, 200, 255, .52) 97%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 118px 108px, rgba(255, 255, 255, .40) 97%, transparent 100%);
+  --pt-pattern-size: 146px 150px;
+}
+
+:is(
+  .pr-page[data-profile-theme="matcha"],
+  .pt-swatch[data-pt-theme="matcha"],
+  .pr-custom-theme[data-pt-theme="matcha"]
+) {
+  --pt-base: #07140E;
+  --pt-text: #EEFFF6;
+  --pt-muted: rgba(205, 255, 229, .62);
+  --pt-surface: rgba(10, 40, 28, .54);
+  --pt-border: rgba(120, 255, 190, .16);
+  --pt-accent: #7BF0B7;
+  --pt-glow:
+    radial-gradient(110% 70% at 18% 0%, rgba(46, 190, 126, .30), transparent 60%),
+    radial-gradient(80% 60% at 100% 38%, rgba(23, 111, 82, .30), transparent 64%),
+    linear-gradient(180deg, #0D2A1E 0%, #07140E 64%, #040D09 100%);
+  --pt-pattern:
+    linear-gradient(90deg, rgba(140, 255, 200, .07) 1px, transparent 1px),
+    linear-gradient(0deg, rgba(140, 255, 200, .06) 1px, transparent 1px);
+  --pt-pattern-size: 34px 34px;
+}
+
+:is(
+  .pr-page[data-profile-theme="sunset"],
+  .pt-swatch[data-pt-theme="sunset"],
+  .pr-custom-theme[data-pt-theme="sunset"]
+) {
+  --pt-base: #1B0906;
+  --pt-text: #FFF4EA;
+  --pt-muted: rgba(255, 225, 205, .62);
+  --pt-surface: rgba(60, 20, 12, .54);
+  --pt-border: rgba(255, 180, 130, .18);
+  --pt-accent: #FFAE72;
+  --pt-glow:
+    radial-gradient(90% 70% at 82% 0%, rgba(255, 122, 70, .38), transparent 58%),
+    radial-gradient(80% 62% at 10% 34%, rgba(150, 36, 30, .34), transparent 64%),
+    linear-gradient(180deg, #3A110B 0%, #1B0906 64%, #130604 100%);
+  --pt-pattern:
+    repeating-conic-gradient(from 208deg at 80% 4%, rgba(255, 190, 140, .12) 0deg 1.5deg, transparent 1.5deg 15deg);
+  --pt-pattern-size: auto;
+}
+
+:is(
+  .pr-page[data-profile-theme="mono"],
+  .pt-swatch[data-pt-theme="mono"],
+  .pr-custom-theme[data-pt-theme="mono"]
+) {
+  --pt-base: #0D0D10;
+  --pt-text: #F7F7F9;
+  --pt-muted: rgba(230, 230, 238, .58);
+  --pt-surface: rgba(28, 28, 34, .62);
+  --pt-border: rgba(255, 255, 255, .12);
+  --pt-accent: #D9D9E2;
+  --pt-glow:
+    radial-gradient(110% 70% at 16% 0%, rgba(255, 255, 255, .10), transparent 60%),
+    linear-gradient(180deg, #1C1C20 0%, #0D0D10 64%, #08080A 100%);
+  --pt-pattern:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, .045) 0 1px, transparent 1px 10px);
+  --pt-pattern-size: auto;
+}
+
+:is(.pr-page[data-profile-theme], .pt-swatch[data-pt-theme], .pr-custom-theme[data-pt-theme]) {
+  background-color: var(--pt-base);
+  background-image: var(--pt-pattern), var(--pt-glow);
+  background-size: var(--pt-pattern-size, auto), auto;
+}
+
+.pt-swatch.is-default,
+.pr-custom-theme.is-default {
+  background: linear-gradient(135deg, var(--surface-2), var(--surface));
+}
+
+.pr-page[data-profile-theme] { color: var(--pt-text); }
+
+.pr-page[data-profile-theme] .pr-name,
+.pr-page[data-profile-theme] .pr-bio,
+.pr-page[data-profile-theme] .pr-col-title {
+  color: var(--pt-text);
+}
+
+.pr-page[data-profile-theme] .pr-id,
+.pr-page[data-profile-theme] .pr-stat,
+.pr-page[data-profile-theme] .pr-col-count {
+  color: var(--pt-muted);
+}
+
+.pr-page[data-profile-theme] .pr-stat.followers b { color: var(--pt-text); }
+.pr-page[data-profile-theme] .pr-stat.rep b { color: var(--pt-accent); }
+.pr-page[data-profile-theme] .pr-viewall { color: var(--pt-accent); }
+
+.pr-page[data-profile-theme] .pr-stats {
+  width: fit-content;
+  padding: 10px 14px;
+  border: 1px solid var(--pt-border);
+  border-radius: 15px;
+  background: var(--pt-surface);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.pr-page[data-profile-theme] .pr-avatar {
+  border-color: var(--pt-base);
+  box-shadow: 0 0 0 2px var(--pt-border), 0 12px 30px rgba(0, 0, 0, .22);
+}
+
+.pr-page[data-profile-theme] .pr-edit-btn,
+.pr-page[data-profile-theme] .pr-getpremium {
+  border: 1px solid var(--pt-border);
+  background: var(--pt-surface);
+  color: var(--pt-text);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.pr-page[data-profile-theme] .pr-getpremium-chev,
+.pr-page[data-profile-theme] .pr-getpremium-label { color: var(--pt-text); }
+
+.pr-page[data-profile-theme] .pr-banner {
+  background: var(--pt-base);
+}
+
+.pr-page[data-profile-theme] .pr-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 52%, var(--pt-base) 100%);
+}
+
+.pr-page[data-profile-theme] .pr-card {
+  border: 1px solid var(--pt-border);
+  background: var(--pt-surface);
+  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, .55);
+}
+
+.pr-page[data-profile-theme] .pr-empty { color: var(--pt-muted); }
+
+/* Hidden pin buttons must really disappear even though the base class sets
+   display:inline-flex. */
+.pr-pin-btn[hidden] { display: none; }
+
+.pr-page[data-profile-theme] .pr-banner { background: transparent; }
+
+.pr-page[data-profile-theme] .pr-rep {
+  background: var(--pt-surface);
+  color: var(--pt-text);
+  box-shadow: inset 0 0 0 1px var(--pt-border);
+}
+.pr-page[data-profile-theme] .pr-rep.is-on {
+  background: var(--pt-accent);
+  color: var(--pt-base);
+}
+.pr-page[data-profile-theme] .pr-follow {
+  background: var(--pt-accent);
+  color: var(--pt-base);
+}
+.pr-page[data-profile-theme] .pr-follow.is-on {
+  background: var(--pt-surface);
+  color: var(--pt-text);
+  box-shadow: inset 0 0 0 1px var(--pt-border);
+}
+
+.pr-edit {
+  padding-bottom: calc(var(--tabbar-h) + 44px + env(safe-area-inset-bottom, 0px));
+}

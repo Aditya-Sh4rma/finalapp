@@ -1,4 +1,10 @@
-from backend.app.db import character_locks, characters, notifications, users
+from backend.app.db import (
+    character_locks,
+    characters,
+    miniapp_users,
+    notifications,
+    users,
+)
 from backend.app.services.characters import serialize_character
 from backend.app.status import MAX_PINNED_CHARACTERS
 from backend.app.utils import utcnow
@@ -113,13 +119,15 @@ async def build_harem_cards(
     }
 
 
-async def build_pinned_cards(user_id: int, pinned_ids) -> list[dict]:
+async def build_pinned_cards(user_id: int, pinned_ids,
+                             limit: int | None = None) -> list[dict]:
     """Cards for the profile's pinned strip, in the saved order.
 
     Only characters the user still owns are returned, so selling or trading a
     pinned copy removes it from the profile automatically. The server caps the
     list even if the stored document was edited outside the API.
     """
+    cap = MAX_PINNED_CHARACTERS if limit is None else max(0, int(limit))
     ids: list[int] = []
     for raw in pinned_ids or []:
         try:
@@ -128,7 +136,7 @@ async def build_pinned_cards(user_id: int, pinned_ids) -> list[dict]:
             continue
         if cid > 0 and cid not in ids:
             ids.append(cid)
-        if len(ids) >= MAX_PINNED_CHARACTERS:
+        if len(ids) >= cap:
             break
     if not ids:
         return []
@@ -194,6 +202,19 @@ async def character_detail_for_user(user_id: int, character_id: int) -> dict | N
     }
 
 
+def _notification_category(ntype: str) -> str | None:
+    ntype = (ntype or "").lower()
+    if ntype.startswith("auction") or ntype == "buy_now":
+        return "auctions"
+    if ntype.startswith("trade"):
+        return "trades"
+    if ntype == "new_message":
+        return "messages"
+    if ntype == "music_invite":
+        return "music"
+    return None
+
+
 async def create_notification(
     user_id: int,
     ntype: str,
@@ -206,6 +227,13 @@ async def create_notification(
         return
     if not title:
         return
+    category = _notification_category(ntype)
+    if category:
+        pref_doc = await miniapp_users.find_one(
+            {"telegram_id": int(user_id)}, {"notification_prefs": 1})
+        prefs = (pref_doc or {}).get("notification_prefs") or {}
+        if prefs.get(category) is False:
+            return
     await notifications.insert_one({
         "user_id": user_id,
         "type": ntype or "unknown",

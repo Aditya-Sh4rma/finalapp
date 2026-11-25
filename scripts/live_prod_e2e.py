@@ -2,7 +2,7 @@
 
 Builds genuinely signed Telegram initData (same HMAC scheme Telegram uses)
 for two synthetic users, injects it into headless Chromium, and drives the
-real frontend at https://catchemwaifuall.duckdns.org.
+real frontend at https://waifuminiapp.qd.je.
 """
 import hashlib
 import hmac
@@ -17,7 +17,7 @@ import httpx
 from dotenv import dotenv_values
 from playwright.sync_api import sync_playwright
 
-URL = "https://catchemwaifuall.duckdns.org"
+URL = "https://waifuminiapp.qd.je"
 API = URL + "/api/v1"
 
 ROOT = Path(__file__).resolve().parents[1]

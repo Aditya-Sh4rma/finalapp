@@ -56,9 +56,18 @@ class Settings:
     DEV_MODE = os.getenv("DEV_MODE", "0") == "1"
     DEV_KEY = os.getenv("DEV_KEY", "")
 
-    # Telegram Stars premium. Price is a server constant; duration None means
-    # lifetime Premium.
+    # Telegram Stars premium. Plans are server-owned: clients only ever send
+    # a plan id. Prices are in Stars; durations are part of the plan snapshot.
+    PREMIUM_PLAN_1M_STARS = _int("PREMIUM_PLAN_1M_STARS", 79)
+    PREMIUM_PLAN_3M_STARS = _int("PREMIUM_PLAN_3M_STARS", 199)
+    PREMIUM_PLAN_12M_STARS = _int("PREMIUM_PLAN_12M_STARS", 599)
     PREMIUM_DURATION_DAYS = _optional_int("PREMIUM_DURATION_DAYS")
+
+    # Feature limits shared by the API and the Premium comparison screen.
+    PROFILES_BIO_LIMIT_FREE = _int("PROFILES_BIO_LIMIT_FREE", 150)
+    PROFILES_BIO_LIMIT_PREMIUM = _int("PROFILES_BIO_LIMIT_PREMIUM", 300)
+    PINNED_CHARACTERS_FREE = _int("PINNED_CHARACTERS_FREE", 3)
+    PINNED_CHARACTERS_PREMIUM = _int("PINNED_CHARACTERS_PREMIUM", 9)
     WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
     TELEGRAM_WEBHOOK_URL = os.getenv("TELEGRAM_WEBHOOK_URL", "")
 
@@ -115,7 +124,7 @@ class Settings:
     # Public HTTPS origin of this mini app. Bot DM buttons open this URL
     # directly as a Telegram Web App (no BotFather short-name needed).
     APP_BASE_URL = os.getenv(
-        "APP_BASE_URL", "https://catchemwaifuall.duckdns.org").rstrip("/")
+        "APP_BASE_URL", "https://waifuminiapp.qd.je").rstrip("/")
     MINI_APP_SHORT_NAME = os.getenv("MINI_APP_SHORT_NAME", "app")
 
     MUSIC_MAX_ROOMS = _int("MUSIC_MAX_ROOMS", 30)

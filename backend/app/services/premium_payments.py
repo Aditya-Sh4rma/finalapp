@@ -61,16 +61,22 @@ async def _bot_api(method: str, payload: dict) -> dict:
     return data.get("result") or {}
 
 
-async def create_invoice(user_id: int) -> str:
+async def create_invoice(user_id: int, plan_id: str | None = None) -> str:
     uid = int(user_id)
+    plan = status.premium_plan(plan_id)
+    if plan is None:
+        raise ApiError(400, "INVALID_PLAN", "Choose a valid Premium plan")
     rate_hit("premium_invoice", uid, INVOICE_RATE_LIMIT, INVOICE_RATE_WINDOW)
 
     doc = await miniapp_users.find_one(
         {"telegram_id": uid},
         {"premium_active": 1, "premium_expires_at": 1, "premium_until": 1},
     )
-    if status.is_premium(doc):
-        raise ApiError(409, "PREMIUM_ACTIVE", "Premium is already active")
+    # A lifetime account cannot be extended without changing what it owns;
+    # a normal active subscription can be extended from its future expiry.
+    if status.is_premium(doc) and status.premium_expires_at(doc) is None:
+        raise ApiError(409, "LIFETIME_PREMIUM",
+                       "Lifetime Premium is already active")
 
     async with _lock_for(uid):
         now = utcnow()
@@ -85,7 +91,10 @@ async def create_invoice(user_id: int) -> str:
             await premium_orders.insert_one({
                 "_id": order_id,
                 "user_id": uid,
-                "amount": PREMIUM_PRICE_STARS,
+                "plan_id": plan["id"],
+                "plan_name": plan["name"],
+                "duration_days": int(plan["duration_days"]),
+                "amount": int(plan["price_stars"]),
                 "currency": "XTR",
                 "status": "pending",
                 "created_at": now,
@@ -94,13 +103,20 @@ async def create_invoice(user_id: int) -> str:
             raise ApiError(409, "ORDER_PENDING",
                            "A payment is already being prepared. Try again.")
 
+        title = f"Waifu Premium · {plan['name']}"
         link = await _bot_api("createInvoiceLink", {
-            "title": "Premium",
-            "description": "Premium profile badge and chat perks",
+            "title": title[:32],
+            "description": (
+                f"{plan['name']} of Waifu Premium · "
+                f"{int(plan['duration_days'])} days of badges and chat perks"
+            )[:255],
             "payload": order_id,
             "provider_token": "",
             "currency": "XTR",
-            "prices": [{"label": "Premium", "amount": PREMIUM_PRICE_STARS}],
+            "prices": [{
+                "label": plan["name"],
+                "amount": int(plan["price_stars"]),
+            }],
         })
     invoice_link = link.get("invoice_link") if isinstance(link, dict) else None
     if not invoice_link and isinstance(link, str):
@@ -121,7 +137,7 @@ async def _validate_order(payload, user_id, amount, currency,
         paid_amount = int(amount)
     except (TypeError, ValueError):
         return None, "Payment details do not match"
-    if paid_amount != PREMIUM_PRICE_STARS or str(currency) != "XTR":
+    if paid_amount <= 0 or str(currency) != "XTR":
         return None, "Payment amount does not match"
 
     order = await premium_orders.find_one({"_id": payload})
@@ -129,8 +145,24 @@ async def _validate_order(payload, user_id, amount, currency,
         return None, "Order is not payable"
     if int(order.get("user_id") or 0) != uid:
         return None, "Order does not belong to this user"
-    if int(order.get("amount") or 0) != PREMIUM_PRICE_STARS:
+
+    # Every number is compared against the server-created order snapshot.
+    # Old orders created before plans existed remain payable for 30 days.
+    try:
+        order_amount = int(order.get("amount") or 0)
+        duration_days = int(order.get("duration_days")
+                            or settings.PREMIUM_DURATION_DAYS or 30)
+    except (TypeError, ValueError):
+        return None, "Order snapshot is invalid"
+    if order_amount <= 0 or paid_amount != order_amount:
         return None, "Order amount does not match"
+    if str(order.get("currency") or "XTR") != "XTR":
+        return None, "Order currency does not match"
+    if duration_days <= 0:
+        return None, "Order duration is invalid"
+    plan_id = order.get("plan_id")
+    if plan_id is not None and status.premium_plan(plan_id) is None:
+        return None, "Order plan is invalid"
     return order, None
 
 
@@ -140,20 +172,39 @@ async def precheckout_check(payload, user_id, amount, currency) -> tuple[bool, s
     return (reason is None), reason
 
 
-def _premium_expiry(now):
-    days = settings.PREMIUM_DURATION_DAYS
+def _premium_expiry(now, days: int | None = None):
+    if days is None:
+        days = settings.PREMIUM_DURATION_DAYS
     return now + timedelta(days=int(days)) if days else None
 
 
-async def grant_premium(user_id: int, *, now=None,
+async def grant_premium(user_id: int, *, now=None, days: int | None = None,
                        source: str = "telegram_stars",
-                       granted_by: int | None = None) -> None:
-    """One atomic update: premium fields plus the default badge when unset."""
+                       granted_by: int | None = None,
+                       order_id: str | None = None) -> None:
+    """Extend Premium from the later of now and the current expiry.
+
+    The whole entitlement is written in one update, so readers can never see
+    a half-granted document. A lifetime subscription is left lifetime.
+    """
     now = now or utcnow()
-    expires = _premium_expiry(now)
+    uid = int(user_id)
+    doc = await miniapp_users.find_one(
+        {"telegram_id": uid},
+        {"premium_active": 1, "premium_expires_at": 1, "premium_until": 1,
+         "premium_since": 1, "badge_selected": 1, "badge_id": 1},
+    ) or {}
+    current = status.premium_expires_at(doc)
+    lifetime = status.is_premium(doc) and current is None
+    if lifetime:
+        expires = None
+    else:
+        base = current if current and current > now else now
+        expires = _premium_expiry(base, days)
+
     fields = {
         "premium_active": True,
-        "premium_since": now,
+        "premium_since": doc.get("premium_since") or now,
         "premium_expires_at": expires,
         # Keep the legacy cosmetic reader in sync until it is retired.
         "premium_until": expires,
@@ -162,19 +213,20 @@ async def grant_premium(user_id: int, *, now=None,
         "premium_revoked_at": None,
         "premium_revoked_by": None,
         "premium_revoke_reason": None,
-        "badge_selected": {
-            "$cond": [
-                {"$in": [{"$ifNull": ["$badge_selected", None]},
-                         [None, ""]]},
-                status.DEFAULT_PREMIUM_BADGE,
-                "$badge_selected",
-            ]
-        },
     }
+    if doc.get("badge_selected") in (None, ""):
+        fields["badge_selected"] = status.DEFAULT_PREMIUM_BADGE
     if granted_by is not None:
         fields["premium_granted_by"] = int(granted_by)
-    pipeline = [{"$set": fields}]
-    await miniapp_users.update_one({"telegram_id": int(user_id)}, pipeline)
+
+    flt = {"telegram_id": uid}
+    update = {"$set": fields}
+    if order_id:
+        # The marker makes a retried webhook idempotent even after a crash
+        # between the order update and the entitlement grant.
+        flt["premium_applied_orders"] = {"$ne": order_id}
+        update["$addToSet"] = {"premium_applied_orders": order_id}
+    await miniapp_users.update_one(flt, update)
 
 
 async def revoke_premium(user_id: int, *, now=None,
@@ -214,7 +266,7 @@ async def handle_successful_payment(payment: dict, from_user_id) -> bool:
     # An order may have been expired by a newer invoice between the
     # pre-checkout answer and Telegram charging; the user still paid, so the
     # matching charge must be honoured. Paid/refunded orders stay rejected.
-    _, reason = await _validate_order(
+    order, reason = await _validate_order(
         payload, uid, amount, currency, ("pending", "expired"))
     if reason is not None:
         logger.warning("successful_payment rejected user=%s reason=%s",
@@ -229,11 +281,42 @@ async def handle_successful_payment(payment: dict, from_user_id) -> bool:
             "user_id": uid,
             "amount": int(amount),
             "currency": "XTR",
+            "plan_id": order.get("plan_id"),
+            "duration_days": int(order.get("duration_days") or 30),
             "created_at": now,
         })
     except DuplicateKeyError:
-        logger.info("successful_payment duplicate user=%s", uid)
-        return False
+        # A retry after a partial failure may need to finish the grant, but
+        # a charge that was already applied must never extend twice.
+        existing = await star_payments.find_one(
+            {"telegram_payment_charge_id": charge_id})
+        if (not existing or existing.get("applied_at")
+                or existing.get("order_id") != payload
+                or int(existing.get("user_id") or 0) != uid):
+            logger.info("successful_payment duplicate user=%s", uid)
+            return False
+        existing_order = await premium_orders.find_one(
+            {"_id": payload, "user_id": uid}) or order
+        if existing_order.get("status") in ("refunded", "cancelled"):
+            logger.info("successful_payment duplicate user=%s", uid)
+            return False
+        if existing_order.get("status") in ("pending", "expired"):
+            existing_order = await premium_orders.find_one_and_update(
+                {"_id": payload, "user_id": uid,
+                 "status": {"$in": ["pending", "expired"]}},
+                {"$set": {"status": "paid", "paid_at": now}},
+                return_document=ReturnDocument.AFTER,
+            )
+        if not existing_order or existing_order.get("status") != "paid":
+            return False
+        days = int(existing_order.get("duration_days") or 30)
+        await grant_premium(uid, now=now, days=days, order_id=payload)
+        await star_payments.update_one(
+            {"telegram_payment_charge_id": charge_id},
+            {"$set": {"applied_at": now}},
+        )
+        logger.warning("premium grant healed user=%s", uid)
+        return True
 
     order = await premium_orders.find_one_and_update(
         {"_id": payload, "user_id": uid,
@@ -245,8 +328,14 @@ async def handle_successful_payment(payment: dict, from_user_id) -> bool:
         logger.warning("successful_payment order mismatch user=%s", uid)
         return False
 
-    await grant_premium(uid, now=now)
-    logger.info("premium granted user=%s", uid)
+    days = int(order.get("duration_days") or 30)
+    await grant_premium(uid, now=now, days=days, order_id=payload)
+    await star_payments.update_one(
+        {"telegram_payment_charge_id": charge_id},
+        {"$set": {"applied_at": now}},
+    )
+    logger.info("premium granted user=%s plan=%s days=%s",
+                uid, order.get("plan_id"), days)
     return True
 
 

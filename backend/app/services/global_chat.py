@@ -7,6 +7,7 @@ from datetime import datetime
 from backend.app.config import settings
 from backend.app.db import chat_reports, global_messages, miniapp_users
 from backend.app.premium import effective_style, is_premium
+from backend.app.status import is_staff_doc
 from backend.app.utils import ApiError, clean_username, iso, utcnow
 
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -121,10 +122,13 @@ async def send_global(me, msg_type: str | None = None, text: str | None = None, 
 
     udoc = await miniapp_users.find_one(
         {"telegram_id": me.id},
-        {"premium_active": 1, "premium_expires_at": 1,
+        {"telegram_id": 1, "premium_active": 1, "premium_expires_at": 1,
          "premium_until": 1, "name_color_id": 1,
-         "bubble_style_id": 1, "badge_id": 1, "badge_selected": 1},
+         "bubble_style_id": 1, "profile_theme_id": 1,
+         "badge_id": 1, "badge_selected": 1,
+         "role": 1, "is_admin": 1},
     ) or {}
+    staff = is_staff_doc(me.id, udoc)
 
     sticker_url = None
     sticker_is_video = False
@@ -135,7 +139,7 @@ async def send_global(me, msg_type: str | None = None, text: str | None = None, 
         if not text:
             raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
         limit = (max(1, int(settings.CHAT_TEXT_LIMIT_PREMIUM))
-                 if is_premium(udoc)
+                 if (is_premium(udoc) or staff)
                  else max(1, int(settings.CHAT_TEXT_LIMIT_FREE)))
         if len(text) > limit:
             raise ApiError(400, "MESSAGE_TOO_LONG",
@@ -147,7 +151,7 @@ async def send_global(me, msg_type: str | None = None, text: str | None = None, 
         if not found:
             raise ApiError(400, "INVALID_STICKER", "Sticker not found")
         pack = found["pack"]
-        if pack.get("premium") and not is_premium(udoc):
+        if pack.get("premium") and not (is_premium(udoc) or staff):
             raise ApiError(403, "PREMIUM_REQUIRED",
                            "This sticker pack requires Premium")
         sticker = found["sticker"]

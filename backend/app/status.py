@@ -9,8 +9,41 @@ from datetime import datetime, timezone
 
 from backend.app.config import settings
 
-PREMIUM_PRICE_STARS = 50
-MAX_PINNED_CHARACTERS = 4
+# Server-owned Premium catalogue. The client sends only one of these ids;
+# prices, durations and names are never trusted from the request.
+PREMIUM_PLANS = (
+    {
+        "id": "premium_1m",
+        "name": "1 month",
+        "label": "Monthly",
+        "price_stars": max(1, int(settings.PREMIUM_PLAN_1M_STARS)),
+        "duration_days": 30,
+    },
+    {
+        "id": "premium_3m",
+        "name": "3 months",
+        "label": "Quarterly",
+        "price_stars": max(1, int(settings.PREMIUM_PLAN_3M_STARS)),
+        "duration_days": 90,
+    },
+    {
+        "id": "premium_12m",
+        "name": "1 year",
+        "label": "Yearly",
+        "price_stars": max(1, int(settings.PREMIUM_PLAN_12M_STARS)),
+        "duration_days": 365,
+    },
+)
+DEFAULT_PREMIUM_PLAN_ID = "premium_3m"
+PREMIUM_PRICE_STARS = min(plan["price_stars"] for plan in PREMIUM_PLANS)
+
+PREMIUM_PLAN_BY_ID = {plan["id"]: plan for plan in PREMIUM_PLANS}
+
+# Absolute API cap; the per-user cap is resolved by pinned_limit().
+MAX_PINNED_CHARACTERS = max(
+    int(settings.PINNED_CHARACTERS_FREE),
+    int(settings.PINNED_CHARACTERS_PREMIUM),
+)
 
 # One server-side badge list. To add a badge later, add one entry here and
 # one SVG entry in frontend/js/badges.js.
@@ -109,9 +142,31 @@ def available_badges(uid: int, doc: dict | None) -> list[str]:
     ]
 
 
+def premium_plan(plan_id: str | None) -> dict | None:
+    """Resolve a client plan id against the server catalogue."""
+    if plan_id is None:
+        return PREMIUM_PLAN_BY_ID.get(DEFAULT_PREMIUM_PLAN_ID)
+    if not isinstance(plan_id, str):
+        return None
+    return PREMIUM_PLAN_BY_ID.get(plan_id)
+
+
+def pinned_limit(uid: int, doc: dict | None) -> int:
+    """Free accounts get a small pin strip; Premium and staff get the full one."""
+    if is_staff_doc(uid, doc) or is_premium(doc):
+        return max(0, int(settings.PINNED_CHARACTERS_PREMIUM))
+    return max(0, int(settings.PINNED_CHARACTERS_FREE))
+
+
+def bio_limit(doc: dict | None) -> int:
+    if is_premium(doc):
+        return max(1, int(settings.PROFILES_BIO_LIMIT_PREMIUM))
+    return max(1, int(settings.PROFILES_BIO_LIMIT_FREE))
+
+
 def can_pin_characters(uid: int, doc: dict | None) -> bool:
-    """Pinned profile characters are a Premium feature; staff always get it."""
-    return is_staff_doc(uid, doc) or is_premium(doc)
+    """Every account can pin; the cap differs between Free and Premium."""
+    return pinned_limit(uid, doc) > 0
 
 
 def badge_requires(badge_id: str) -> str | None:

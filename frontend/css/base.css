@@ -379,3 +379,53 @@ body.immersive-page .page {
   --shadow: 0 8px 24px rgba(0,0,0,.28);
   --shadow-soft: 0 4px 14px rgba(0,0,0,.16);
 }
+
+/* ============================================================
+   SHARED TOKEN ALIASES
+   One vocabulary for Premium/Settings screens. These point at the
+   existing palette instead of introducing a second theme system.
+   ============================================================ */
+:root {
+  --text-2: var(--text-muted);
+  --text-3: var(--text-muted);
+  --line: var(--border);
+  --btn-bg: var(--accent);
+  --btn-text: var(--on-accent);
+  --positive: #30D158;
+  --gold-on-surface: var(--gold);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+/* Light surfaces need the darker gold and green for 4.5:1 contrast. */
+[data-theme="ivory"], [data-theme="light"], [data-theme="soda"] {
+  --positive: #1E8E3E;
+  --gold-on-surface: #9A6B00;
+}
+[data-theme="kitsune"] {
+  --btn-bg: var(--gold-fill);
+  --btn-text: var(--on-gold);
+  --gold: #FFD166;
+  --gold-fill: #FFD166;
+  --on-gold: #2A1A00;
+  --gold-soft: rgba(255, 209, 102, 0.12);
+  --gold-border: rgba(255, 209, 102, 0.26);
+  --chip-bg: rgba(245, 180, 80, 0.10);
+  --hover-soft: rgba(245, 180, 80, 0.06);
+}
+[data-theme="oni"] {
+  --chip-bg: rgba(167, 139, 250, 0.10);
+  --hover-soft: rgba(167, 139, 250, 0.06);
+}
+
+/* The token exists in every theme; new controls opt in explicitly. */
+:where(button, [role="button"], [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

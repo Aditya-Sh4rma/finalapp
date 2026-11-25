@@ -25,7 +25,7 @@ import pymongo
 
 MONGO = os.environ["MONGO_URL"]
 CHANNEL = "bot_Updates_Smr"
-API = os.environ.get("SMOKE_BASE", "https://catchemwaifuall.duckdns.org/api/v1")
+API = os.environ.get("SMOKE_BASE", "https://waifuminiapp.qd.je/api/v1")
 UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 13)"}
 CDN_RE = re.compile(r"https://cdn\d*\.telesco\.pe/file/[A-Za-z0-9_\-/.]+")
 
