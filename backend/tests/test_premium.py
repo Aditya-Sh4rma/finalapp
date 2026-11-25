@@ -1131,19 +1131,19 @@ def test_staff_can_save_cosmetics_without_premium(monkeypatch):
     resp = client().post("/api/v1/chat/premium/style", json={
         "name_color_id": "mint",
         "bubble_style_id": "mint",
-        "profile_theme_id": "matcha",
+        "profile_theme_id": "aurora",
     })
     assert resp.status_code == 200, resp.text
     assert resp.json()["is_staff"] is True
     assert mini.docs[ADMIN_ID]["name_color_id"] == "mint"
-    assert mini.docs[ADMIN_ID]["profile_theme_id"] == "matcha"
+    assert mini.docs[ADMIN_ID]["profile_theme_id"] == "aurora"
 
 
 def test_expired_premium_does_not_expose_a_profile_theme():
     from backend.app.premium import effective_style
 
     doc = premium_doc(100, expires_days=-1)
-    doc["profile_theme_id"] = "sunset"
+    doc["profile_theme_id"] = "royal"
     style = effective_style(doc)
     assert style["premium"] is False
     assert style["profile_theme_id"] is None

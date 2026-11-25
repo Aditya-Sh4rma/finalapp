@@ -779,7 +779,6 @@ button.st-row:active { background: var(--hover-soft); }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
   overflow: hidden;
 }
-.pr-style-save,
 .pr-style-unlock {
   width: 100%;
   height: 46px;
@@ -794,8 +793,6 @@ button.st-row:active { background: var(--hover-soft); }
   cursor: pointer;
   transition: opacity .16s ease, transform .14s ease;
 }
-.pr-style-save:disabled { opacity: .42; cursor: default; }
-.pr-style-save:not(:disabled):active,
 .pr-style-unlock:active { transform: scale(.985); }
 .pr-style-note {
   margin: 8px 2px 0;

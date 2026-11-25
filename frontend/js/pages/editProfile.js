@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261125a';
-import { store } from '../store.js?v=20261125a';
-import { navigate, onCleanup } from '../router.js?v=20261125a';
-import { haptic } from '../tg.js?v=20261125a';
-import { el, icon, toast, openSheet } from '../ui.js?v=20261125a';
-import { badgeEl, badgeLabel } from '../badges.js?v=20261125a';
-import { openBadgePicker } from '../premium.js?v=20261125a';
+import { api } from '../api.js?v=20261125b';
+import { store } from '../store.js?v=20261125b';
+import { navigate, onCleanup } from '../router.js?v=20261125b';
+import { haptic } from '../tg.js?v=20261125b';
+import { el, icon, toast, openSheet } from '../ui.js?v=20261125b';
+import { badgeEl, badgeLabel } from '../badges.js?v=20261125b';
+import { openBadgePicker } from '../premium.js?v=20261125b';
 
 const NAME_MAX = 32;
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -32,6 +32,17 @@ function renderSkeleton(container) {
       el('div', { class: 'pr-skel', style: 'height:128px;border-radius:14px;margin:18px 16px 0' })));
 }
 
+function renderLoading(container) {
+  container.innerHTML = '';
+  container.append(
+    el('section', {
+      class: 'pr-edit-loading',
+      role: 'status',
+      'aria-label': 'Loading edit profile',
+    },
+      el('span', { class: 'pr-edit-loader', 'aria-hidden': 'true' })));
+}
+
 function renderError(container) {
   container.innerHTML = '';
   container.append(
@@ -53,23 +64,39 @@ function renderError(container) {
         }, 'Retry'))));
 }
 
+function preloadImage(url) {
+  if (!url) return Promise.resolve();
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    const img = new Image();
+    img.onload = finish;
+    img.onerror = finish;
+    img.src = url;
+    if (img.decode) img.decode().then(finish).catch(finish);
+    setTimeout(finish, 2000);
+  });
+}
+
 export async function render(container) {
-  let me = store.me;
-  if (!me) renderSkeleton(container);
+  renderLoading(container);
   /* Premium can be granted while the app is open. Always reconcile before
      deciding whether the Customize rows are locked. */
-  try {
-    const fresh = await store.refreshMe();
-    if (fresh) me = fresh;
-  } catch (_) { /* keep the cached profile */ }
+  let me = null;
+  try { me = await store.refreshMe(); } catch (_) { me = null; }
+  me = me || store.me;
   if (!me) {
     renderError(container);
     return;
   }
 
-  container.innerHTML = '';
+  /* Build the whole screen off-DOM. The loader stays until the profile,
+     palette and first avatar/banner paint are all ready. */
   const root = el('section', { class: 'pr-page pr-edit' });
-  container.append(root);
 
   let state = { ...me };
   const nameOf = (profile) => profile.name || profile.display_name
@@ -247,7 +274,6 @@ export async function render(container) {
   let draftNameColor = initialNameColor;
   let draftBubble = initialBubble;
   let draftTheme = initialTheme;
-  let styleSaving = false;
   let saving = false;
 
   function colorLabel(id) {
@@ -312,7 +338,6 @@ export async function render(container) {
       ? (light ? (bubbleMeta.border_light || bubbleMeta.border) : bubbleMeta.border)
       : 'var(--border-strong)';
     themeTile(themeSwatch, draftTheme);
-    if (styleSave) styleSave.disabled = styleSaving || saving || !styleDirty();
     syncSave();
   }
 
@@ -458,20 +483,10 @@ export async function render(container) {
   const styleNote = el('p', {
     class: 'pr-style-note',
     text: styleUnlocked
-      ? 'Name color, bubble and profile theme save together.'
+      ? 'Name color, bubble and theme save with the top-right Save.'
       : 'Premium unlocks name color, bubble style and profile themes.',
   });
-  let styleSave = null;
-  if (styleUnlocked) {
-    styleSave = el('button', {
-      class: 'pr-style-save',
-      type: 'button',
-      disabled: '',
-      text: 'Save style',
-    });
-    styleSave.addEventListener('click', () => saveStyle());
-    customize.append(styleSave);
-  } else {
+  if (!styleUnlocked) {
     customize.append(el('button', {
       class: 'pr-style-unlock',
       type: 'button',
@@ -496,7 +511,7 @@ export async function render(container) {
 
   function syncSave() {
     const name = nameInput.value.trim();
-    saveBtn.disabled = saving || styleSaving || !name || !dirty();
+    saveBtn.disabled = saving || !name || !dirty();
     if (!saving) {
       saveBtn.innerHTML = '';
       saveBtn.append(saveLabel);
@@ -562,27 +577,9 @@ export async function render(container) {
     return fresh;
   }
 
-  async function saveStyle() {
-    if (!styleUnlocked || styleSaving || saving || !styleDirty()) return;
-    styleSaving = true;
-    paintStyleValues();
-    haptic('medium');
-    try {
-      await pushStyle();
-      haptic('success');
-      toast('Style saved');
-    } catch (e) {
-      toast(e.message || 'Could not save your style', 'error');
-      haptic('error');
-    } finally {
-      styleSaving = false;
-      paintStyleValues();
-    }
-  }
-
   /* ----- save ----- */
   async function save() {
-    if (saving || styleSaving || saveBtn.disabled) return;
+    if (saving || saveBtn.disabled) return;
     const name = nameInput.value.trim().replace(/\s+/g, ' ');
     const bio = bioInput.value.trim();
     if (!name) {
@@ -796,4 +793,10 @@ export async function render(container) {
   });
   bannerEditBtn.addEventListener('click', openBannerSheet);
   avatarBtn.addEventListener('click', () => openMediaSheet('avatar'));
+
+  /* Reveal only after the first images are decoded, so nothing pops in after
+     the loader disappears. */
+  await Promise.all([preloadImage(avatarUrl), preloadImage(bannerUrl)]);
+  if (!container.isConnected) return;
+  container.replaceChildren(root);
 }

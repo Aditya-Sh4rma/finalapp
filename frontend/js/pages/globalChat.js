@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261125a';
-import { store } from '../store.js?v=20261125a';
-import { onCleanup, navigate } from '../router.js?v=20261125a';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261125a';
-import { haptic } from '../tg.js?v=20261125a';
-import { idText } from '../usernames.js?v=20261125a';
-import { mountCommunityDrawer } from '../community.js?v=20261125a';
-import { badgeEl } from '../badges.js?v=20261125a';
-import { openBadgeSheet } from '../premium.js?v=20261125a';
+import { api } from '../api.js?v=20261125b';
+import { store } from '../store.js?v=20261125b';
+import { onCleanup, navigate } from '../router.js?v=20261125b';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261125b';
+import { haptic } from '../tg.js?v=20261125b';
+import { idText } from '../usernames.js?v=20261125b';
+import { mountCommunityDrawer } from '../community.js?v=20261125b';
+import { badgeEl } from '../badges.js?v=20261125b';
+import { openBadgeSheet } from '../premium.js?v=20261125b';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
