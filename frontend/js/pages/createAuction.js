@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261125j';
-import { navigate, onCleanup } from '../router.js?v=20261125j';
+import { api } from '../api.js?v=20261125k';
+import { navigate, onCleanup } from '../router.js?v=20261125k';
 import {
   el, icon, fmt, toast, confirmDialog, emptyState, openSheet,
   buildCharArt, artImg, rarityGem,
-} from '../ui.js?v=20261125j';
-import { haptic } from '../tg.js?v=20261125j';
+} from '../ui.js?v=20261125k';
+import { haptic } from '../tg.js?v=20261125k';
 
 const DURATIONS = [
   { h: 3, label: '3h' },

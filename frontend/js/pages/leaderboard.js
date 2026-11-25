@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261125j';
-import { store } from '../store.js?v=20261125j';
-import { navigate } from '../router.js?v=20261125j';
-import { el, fmt, emptyState } from '../ui.js?v=20261125j';
-import { haptic } from '../tg.js?v=20261125j';
-import { badgeEl } from '../badges.js?v=20261125j';
+import { api } from '../api.js?v=20261125k';
+import { store } from '../store.js?v=20261125k';
+import { navigate } from '../router.js?v=20261125k';
+import { el, fmt, emptyState } from '../ui.js?v=20261125k';
+import { haptic } from '../tg.js?v=20261125k';
+import { badgeEl } from '../badges.js?v=20261125k';
 
 const CATS = [
   ['coins', 'Richest'],

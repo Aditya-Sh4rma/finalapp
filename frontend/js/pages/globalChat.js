@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261125j';
-import { store } from '../store.js?v=20261125j';
-import { onCleanup, navigate } from '../router.js?v=20261125j';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261125j';
-import { haptic } from '../tg.js?v=20261125j';
-import { idText } from '../usernames.js?v=20261125j';
-import { mountCommunityDrawer } from '../community.js?v=20261125j';
-import { badgeEl } from '../badges.js?v=20261125j';
-import { openBadgeSheet } from '../premium.js?v=20261125j';
+import { api } from '../api.js?v=20261125k';
+import { store } from '../store.js?v=20261125k';
+import { onCleanup, navigate } from '../router.js?v=20261125k';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261125k';
+import { haptic } from '../tg.js?v=20261125k';
+import { idText } from '../usernames.js?v=20261125k';
+import { mountCommunityDrawer } from '../community.js?v=20261125k';
+import { badgeEl } from '../badges.js?v=20261125k';
+import { openBadgeSheet } from '../premium.js?v=20261125k';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -244,13 +244,79 @@ export async function render(container) {
 
   /* iOS order: messages, reply bar, composer, then the keyboard-area panel. */
   const bottomArea = el('div', { class: 'gcx-bottom' }, replyBar, composer, panel);
-  page.append(nav, scrollEl, olderSpinner, jumpBtn, bottomArea);
+
+  /* Full-screen quick navigation. It floats above the composer and expands
+     upward, so it never competes with the bottom tab bar (which is hidden). */
+  const QUICK_ITEMS = [
+    { label: 'Home', path: '/', name: 'home' },
+    { label: 'Lounge', path: '/lounge', name: 'sofa' },
+    { label: 'Game', path: '/spin', name: 'gamepad-2' },
+    { label: 'Market', path: '/market', name: 'shopping-cart' },
+    { label: 'Profile', path: '/profile', name: 'user-round' },
+  ];
+  let quickOpen = false;
+  const quickMenu = el('div', {
+    class: 'gcx-quick-menu', 'aria-hidden': 'true',
+  }, el('span', { class: 'gcx-quick-label', text: 'Navigate' }),
+    ...QUICK_ITEMS.map((item) => el('button', {
+      class: 'gcx-quick-row',
+      type: 'button',
+      onclick: () => {
+        haptic('light');
+        setQuickOpen(false);
+        navigate(item.path);
+      },
+    },
+      el('span', { class: 'gcx-quick-ic' }, icon(item.name, '', 1.8)),
+      el('span', { class: 'gcx-quick-text', text: item.label }),
+    )));
+
+  const quickScrim = el('div', {
+    class: 'gcx-quick-scrim',
+    onclick: () => setQuickOpen(false),
+  });
+  const quickBtn = el('button', {
+    class: 'gcx-quick-btn',
+    type: 'button',
+    'aria-label': 'Open navigation',
+    'aria-expanded': 'false',
+    onclick: () => {
+      haptic('light');
+      setQuickOpen(!quickOpen);
+    },
+  }, icon('grid', '', 2.0));
+  const quickNav = el('div', { class: 'gcx-quick' }, quickMenu, quickBtn);
+
+  function setQuickOpen(v) {
+    quickOpen = v;
+    quickNav.classList.toggle('is-open', v);
+    quickMenu.classList.toggle('is-open', v);
+    quickScrim.classList.toggle('is-open', v);
+    quickMenu.setAttribute('aria-hidden', String(!v));
+    quickBtn.setAttribute('aria-expanded', String(v));
+    quickBtn.setAttribute('aria-label', v ? 'Close navigation' : 'Open navigation');
+    if (v) {
+      try { panel.classList.remove('open'); } catch (_) {}
+    }
+  }
+
+  const onQuickKey = (e) => {
+    if (e.key === 'Escape' && quickOpen) {
+      e.preventDefault();
+      setQuickOpen(false);
+    }
+  };
+  document.addEventListener('keydown', onQuickKey);
+  onCleanup(() => document.removeEventListener('keydown', onQuickKey));
+
+  page.append(nav, scrollEl, olderSpinner, jumpBtn, bottomArea, quickScrim, quickNav);
   container.append(page);
 
   document.body.classList.add('gcx-active');
   const topbar = document.getElementById('topbar');
   const tabbar = document.getElementById('tabbar');
   if (topbar) topbar.style.display = 'none';
+  if (tabbar) tabbar.style.display = 'none';
 
   const drawer = mountCommunityDrawer({ menuBtn });
 
@@ -293,6 +359,7 @@ export async function render(container) {
       if (disposed) return;
       const h = bottomArea.getBoundingClientRect().height;
       jumpBtn.style.bottom = `${Math.round(h + 16)}px`;
+      page.style.setProperty('--gcx-bottom-h', `${Math.round(h)}px`);
     });
   }
 
@@ -853,7 +920,10 @@ export async function render(container) {
   function syncBottomChrome() {
     const expanded = keyboardOpen || panelOpen;
     page.classList.toggle('gcx-expanded', expanded);
-    if (tabbar) tabbar.style.display = expanded ? 'none' : '';
+    /* Global Chat is a full-screen surface: the tab bar never comes back
+       until we leave this route. */
+    if (tabbar) tabbar.style.display = 'none';
+    if (expanded && quickOpen) setQuickOpen(false);
     syncViewport();
   }
 
