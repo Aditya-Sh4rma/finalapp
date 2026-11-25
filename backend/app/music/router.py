@@ -7,7 +7,7 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from backend.app.auth import (
     TgUser, _reject_banned, get_current_user, validate_init_data,
@@ -222,7 +222,15 @@ async def leave_room(rid: str, tg: TgUser = Depends(get_current_user)):
 
 
 class ChatBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     text: str = ""
+
+
+class QueueRemoveBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    video_id: str = ""
 
 
 @router.post("/rooms/{rid}/leave-beacon")
@@ -272,6 +280,26 @@ async def send_command(rid: str, body: CommandBody,
     rooms.run_action(room, tg.to_dict(), action, (body.query or "").strip()[:100])
     return {"ok": True}
 
+
+@router.post("/rooms/{rid}/queue/remove")
+async def remove_queue_item(rid: str, body: QueueRemoveBody,
+                            tg: TgUser = Depends(get_current_user)):
+    room = rooms.get(rid)
+    if tg.id not in room["members"]:
+        raise ApiError(403, "NOT_IN_ROOM", "You are not in this room")
+
+    video_id = (body.video_id or "").strip()
+    index = next((i for i, s in enumerate(room["queue"])
+                  if s.get("video_id") == video_id), None)
+    if index is None:
+        raise ApiError(404, "NOT_IN_QUEUE", "That song is not in the queue")
+    item = room["queue"][index]
+    if tg.id != room["host_id"] and item.get("added_by") != tg.id:
+        raise ApiError(403, "NOT_ALLOWED", "Only the host or the person who added it can remove this song")
+    room["queue"].pop(index)
+    room["last_activity"] = utcnow()
+    rooms.broadcast(room)
+    return {"ok": True, "removed": item.get("video_id")}
 
 @router.websocket("/ws")
 async def music_ws(ws: WebSocket):

@@ -132,6 +132,8 @@ class Settings:
     MUSIC_ROOM_IDLE_TTL = _int("MUSIC_ROOM_IDLE_TTL", 7200)
     MUSIC_CACHE_DIR = os.getenv("MUSIC_CACHE_DIR", "music_cache")
     MUSIC_CACHE_MAX_FILES = _int("MUSIC_CACHE_MAX_FILES", 80)
+    MUSIC_QUEUE_MAX = _int("MUSIC_QUEUE_MAX", 30)
+    MUSIC_CHAT_MAX = _int("MUSIC_CHAT_MAX", 200)
 
     DEVIL_API_URL = os.getenv("DEVIL_API_URL", "")
     DEVIL_API_KEY = os.getenv("DEVIL_API_KEY", "")

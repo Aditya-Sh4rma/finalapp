@@ -2,6 +2,7 @@ import asyncio
 import logging
 import random
 import string
+import time
 from collections import deque
 
 from backend.app.config import settings
@@ -22,6 +23,7 @@ ROOMS: dict[str, dict] = {}
 CONNS: dict[str, dict[int, set]] = {}
 _sweeper: asyncio.Task | None = None
 _bg_tasks: set = set()
+_chat_rate: dict[tuple[str, int], deque] = {}
 
 
 class RoomError(ApiError):
@@ -284,9 +286,20 @@ def _next_msg_id(room: dict) -> int:
 async def chat_message(room: dict, user: dict, text: str) -> dict | None:
     from backend.app.music import commands
 
-    text = (text or "").strip()[:500]
+    text = (text or "").strip()[:max(1, int(settings.MUSIC_CHAT_MAX))]
     if not text:
         raise RoomError(400, "EMPTY_MSG", "Message is empty")
+
+    now = time.monotonic()
+    key = (room["id"], int(user["id"]))
+    times = _chat_rate.setdefault(key, deque())
+    while times and now - times[0] > 10:
+        times.popleft()
+    if times and now - times[-1] < 1:
+        raise RoomError(429, "SLOW_DOWN", "Slow down a little.")
+    if len(times) >= 5:
+        raise RoomError(429, "SLOW_DOWN", "Slow down a little.")
+    times.append(now)
 
     msg = {
         "id": _next_msg_id(room),

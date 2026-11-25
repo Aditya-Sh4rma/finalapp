@@ -2,12 +2,13 @@ import difflib
 import logging
 import re
 
+from backend.app.config import settings
 from backend.app.utils import utcnow
 from backend.app.music import player, rooms
 
 logger = logging.getLogger(__name__)
 
-QUEUE_MAX = 15
+QUEUE_MAX = max(1, int(settings.MUSIC_QUEUE_MAX))
 
 COMMANDS = ("/play", "/vplay", "/skip", "/pause", "/end",
             "/queue", "/np", "/room", "/help")
@@ -473,6 +474,12 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
             f"Queue is full ({QUEUE_MAX} max). Use /skip to move on")
         return
 
+    if room["queue"] and room["queue"][-1].get("video_id") == track["video_id"]:
+        rooms.lumine_edit(
+            room, status_msg["id"], "system",
+            f"{track['title']} is already next in the queue.")
+        return
+
     room["queue"].append({
         "video_id": track["video_id"],
         "title": track["title"],
@@ -508,6 +515,10 @@ async def cmd_skip(room: dict, user: dict) -> None:
     uname = room["members"].get(uid, {}).get("name") or "Listener"
     room["last_activity"] = utcnow()
 
+    if room["host_id"] != uid:
+        rooms.lumine_msg(room, "system", "Only the host can use /skip.")
+        return
+
     if room["current"] is None:
         # FIX: pending play window me skip — song load ho rahi hai,
         # "Nothing is playing" confusing tha. Clear message do.
@@ -533,6 +544,10 @@ async def cmd_pause(room: dict, user: dict) -> None:
     uid = user["id"]
     uname = room["members"].get(uid, {}).get("name") or "Listener"
     room["last_activity"] = utcnow()
+
+    if room["host_id"] != uid:
+        rooms.lumine_msg(room, "system", "Only the host can use /pause.")
+        return
 
     if room["current"] is None:
         if room.get("_pending_play"):
@@ -573,4 +588,4 @@ async def cmd_end(room: dict, user: dict) -> None:
     await player.stop_all(room)
     rooms.lumine_msg(
         room, "end",
-        "Playback stopped and the queue was cleared by the host.")
+        "Lumine ended the music.")

@@ -1,14 +1,14 @@
-import { api, devAuth } from '../js/api.js?v=20261125d';
-import { store } from '../js/store.js?v=20261125d';
-import { el, toast } from '../js/ui.js?v=20261125d';
-import { navigate, onCleanup } from '../js/router.js?v=20261125d';
-import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261125d';
+import { api, devAuth } from '../js/api.js?v=20261125e';
+import { store } from '../js/store.js?v=20261125e';
+import { el, toast } from '../js/ui.js?v=20261125e';
+import { navigate, onCleanup } from '../js/router.js?v=20261125e';
+import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261125e';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
          onAudioEnded, syncServerTime, pauseLocal, nowMs, isPlaying,
-         isUnlocked } from './audio.js?v=20261125d';
-import { miniPlayer } from './miniPlayer.js?v=20261125d';
-import { openInviteSheet } from '../js/musicRooms.js?v=20261125d';
+         isUnlocked } from './audio.js?v=20261125e';
+import { miniPlayer } from './miniPlayer.js?v=20261125e';
+import { openInviteSheet } from '../js/musicRooms.js?v=20261125e';
 
 let viewGen = 0;
 
@@ -34,7 +34,7 @@ const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
 const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
 const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
 
-const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261125d';
+const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261125e';
 
 function botAvatar(cls = '') {
   return el('img', {
@@ -168,13 +168,44 @@ export async function render(container, params) {
 
   const roomNameEl = el('span', { class: 'mr-roomname', text: 'Music Room' });
   const codeVal = el('span', { class: 'mr-code-val', text: '—' });
-  const listenersEl = el('span', { class: 'mr-online-num', text: '0' });
+  const listenersEl = el('span', { class: 'mr-listener-count', text: '0' });
+  let reconnecting = false;
+
+  const codeBtn = el('button', {
+    class: 'mr-code-inline',
+    type: 'button',
+    'aria-label': 'Copy room code',
+    onclick: () => {
+      haptic('success');
+      try {
+        navigator.clipboard.writeText(codeVal.textContent);
+        toast('Code copied');
+      } catch (_) { toast('Code: ' + codeVal.textContent); }
+    },
+  }, codeVal);
+
+  const headerSub = el('span', { class: 'mr-hdr-sub' });
+
+  function paintHeaderSub() {
+    if (reconnecting) {
+      headerSub.textContent = 'Reconnecting...';
+      return;
+    }
+    headerSub.replaceChildren(
+      el('span', { text: 'Code ' }),
+      codeBtn,
+      el('span', { class: 'mr-hdr-sep', text: ' · ' }),
+      listenersEl,
+      el('span', { text: ' listening' }),
+    );
+  }
+  paintHeaderSub();
 
   const inviteBtn = el('button', {
     class: 'mr-hdr-btn mr-invite-btn',
     type: 'button',
-    'aria-label': 'Invite friends',
-    title: 'Invite friends',
+    'aria-label': 'Invite',
+    title: 'Invite',
     onclick: () => {
       haptic('light');
       openInviteSheet({
@@ -183,29 +214,17 @@ export async function render(container, params) {
       });
     },
   }, svgIcon(P_INVITE));
-  inviteBtn.style.display = 'none';
 
   const header = el('div', { class: 'mr-header' },
     el('button', {
-      class: 'mr-hdr-btn', 'aria-label': 'Back',
+      class: 'mr-hdr-btn mr-hdr-circle', type: 'button', 'aria-label': 'Back',
       onclick: () => { haptic('light'); goBackFromRoom(); },
     }, svgIcon(P_BACK)),
     el('div', { class: 'mr-hdr-mid' },
       roomNameEl,
-      el('div', {
-        class: 'mr-code-chip', title: 'Copy room code',
-        onclick: () => {
-          haptic('success');
-          try {
-            navigator.clipboard.writeText(codeVal.textContent);
-            toast('Room code copied');
-          } catch (_) { toast('Code: ' + codeVal.textContent); }
-        },
-      }, codeVal, svgIcon('<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>'))),
-    inviteBtn,
-    el('div', { class: 'mr-online-wrap' },
-      el('div', { class: 'mr-online-dot' }),
-      listenersEl));
+      headerSub,
+    ),
+    inviteBtn);
 
   const thumbEl = el('img', { class: 'mr-thumb', alt: '', loading: 'lazy',
     referrerpolicy: 'no-referrer' });
@@ -216,7 +235,25 @@ export async function render(container, params) {
     onclick: () => { haptic('light'); openFullscreenView(); },
   }, svgIcon(P_FS));
 
-  const screen = el('div', { class: 'mr-screen2' }, thumbEl, videoEl, spinEl, fsBtn);
+  const videoTag = el('span', { class: 'mr-video-tag' },
+    svgIcon('<path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="3"/>'),
+    el('span', { text: 'Video' }));
+
+  const fallbackArt = el('div', { class: 'mr-fallback-art', 'aria-hidden': 'true' },
+    el('span', { class: 'mr-fa-orb a' }),
+    el('span', { class: 'mr-fa-orb b' }),
+    el('span', { class: 'mr-fa-wave w1' }),
+    el('span', { class: 'mr-fa-wave w2' }));
+
+  const joinOverlay = el('button', {
+    class: 'mr-join-overlay',
+    type: 'button',
+    'aria-label': 'Tap to join playback',
+    text: 'Tap to join',
+  });
+
+  const screen = el('div', { class: 'mr-screen2' },
+    fallbackArt, thumbEl, videoEl, videoTag, spinEl, joinOverlay, fsBtn);
 
   function updateSpin() {
     /* A pause is never a loading state: keep the centre spinner reserved for
@@ -316,15 +353,8 @@ export async function render(container, params) {
     try { if (!videoEl.paused) videoEl.pause(); } catch (_) {}
   }
 
-  // Artwork is pointer-events:none, so the screen itself receives the tap.
-  screen.addEventListener('click', (e) => {
-    if (e.target !== screen) return;
-    haptic('light');
-    if (lastState && lastState.current && lastState.current.mode === 'video') {
-      startVideo();
-    }
-  });
-
+  /* Empty artwork taps must never restart or re-seek the current song.
+     Video can be resumed by tapping the video itself. */
   videoEl.addEventListener('click', () => {
     if (fsOverlay) return;
     if (videoEl.paused && videoEl.src) videoEl.play().catch(() => {});
@@ -391,18 +421,22 @@ export async function render(container, params) {
   }
 
   const songTitle = el('div', { class: 'mr-song-title', text: 'Nothing playing' });
+  const addedByEl = el('div', { class: 'mr-added-by', text: 'Type /play and a song name in chat' });
   const pTime = el('span', { class: 'mr-p-time', text: '0:00' });
   const pDur = el('span', { class: 'mr-p-dur', text: '0:00' });
   const pBarFill = el('div', { class: 'mr-p-fill' });
-  const pBar = el('div', { class: 'mr-p-bar' }, pBarFill);
+  const pKnob = el('span', { class: 'mr-p-knob' });
+  const pBar = el('div', { class: 'mr-p-bar' }, pBarFill, pKnob);
 
   const songInfo = el('div', { class: 'mr-songinfo' },
-    el('div', { class: 'mr-song-head' }, songTitle, pDur),
-    el('div', { class: 'mr-p-progress' }, pTime, pBar));
+    songTitle,
+    addedByEl,
+    el('div', { class: 'mr-p-progress' }, pTime, pBar, pDur));
 
   function resetProgressInstant() {
     pBarFill.style.transition = 'none';
     pBarFill.style.width = '0%';
+    if (pKnob) pKnob.style.left = '0%';
     requestAnimationFrame(() => { pBarFill.style.transition = ''; });
   }
 
@@ -475,8 +509,8 @@ export async function render(container, params) {
   }
 
   const endB = el('button', {
-    class: 'mr-ctrl mr-ctrl-end', 'aria-label': 'End',
-    onclick: () => sendAction('end'),
+    class: 'mr-ctrl mr-ctrl-end', 'aria-label': 'End the music and clear the queue',
+    onclick: () => confirmEnd(),
   }, svgIcon(P_END));
 
   function setPauseIcon(paused) {
@@ -492,92 +526,191 @@ export async function render(container, params) {
   }
 
   const controls = el('div', { class: 'mr-controls' }, skipB, pauseB, endB);
+  const hostOnlyNote = el('div', {
+    class: 'mr-host-note',
+    text: 'Only the host controls playback.',
+  });
 
-  const queueCount = el('span', { class: 'mr-queue-count', text: 'Empty' });
+  const queueCount = el('span', { class: 'mr-queue-count', text: '0 songs' });
   const queueEl = el('div', { class: 'mr-queue' });
   const queueWrap = el('div', { class: 'mr-queue-wrap' },
     el('div', { class: 'mr-queue-head' },
-      el('span', { class: 'mr-queue-label', text: 'QUEUE' }),
+      el('span', { class: 'mr-queue-label', text: 'Up next' }),
       queueCount),
     queueEl);
 
-  const chatList = el('div', { class: 'mr-chat-list' });
+  const chatList = el('div', { class: 'mr-chat-list', role: 'log', 'aria-live': 'polite' });
+  const chatScroller = el('div', { class: 'mr-chat-scroller' }, chatList);
 
   const chatEmpty = el('div', { class: 'mr-chat-empty' },
-    el('div', { class: 'mr-chat-empty-orb' }, botAvatar('mr-chat-empty-bot')),
-    el('span', { class: 'mr-chat-empty-title', text: 'Lumine' }),
+    el('span', { class: 'mr-chat-empty-title', text: 'Room chat' }),
     el('span', {
       class: 'mr-chat-empty-text',
-      text: 'Your room DJ. Ask me to play a song, check the queue, or explain how the room works.',
+      text: 'Type /play and a song name, or just say hello.',
     }));
   chatList.append(chatEmpty);
 
+  const chatDownCount = el('span', { class: 'mr-chat-down-count' });
+  const chatDown = el('button', {
+    class: 'mr-chat-down', type: 'button', 'aria-label': 'Jump to newest message',
+    hidden: true,
+  }, svgIcon('<path d="m6 9 6 6 6-6"/>'), chatDownCount);
+
+  const chatOnline = el('span', { class: 'mr-chat-online', text: '0 online' });
+  const chatClose = el('button', {
+    class: 'mr-chat-close', type: 'button', 'aria-label': 'Close chat',
+    onclick: () => { haptic('light'); setChatOpen(false); },
+  }, svgIcon('<path d="M18 6 6 18M6 6l12 12"/>'));
+
+  const chatHead = el('div', { class: 'mr-chat-head' },
+    el('div', { class: 'mr-chat-headcopy' },
+      el('span', { class: 'mr-chat-title', text: 'Room chat' }),
+      chatOnline),
+    chatClose);
+
   const chatInput = el('input', {
     class: 'mr-chat-input', type: 'text',
-    placeholder: 'Message or /play a song…', maxlength: '500',
+    placeholder: 'Message or /play a song', maxlength: '200',
     autocomplete: 'off',
     enterkeyhint: 'send',
   });
-  const chatSend = el('button', { class: 'mr-chat-send', 'aria-label': 'Send' },
-    svgIcon(P_SEND));
+  const chatSend = el('button', {
+    class: 'mr-chat-send', type: 'button', 'aria-label': 'Send', hidden: true,
+  }, svgIcon(P_SEND));
 
-  const chatEndBar = el('button', {
-    class: 'mr-chat-endbar', 'aria-label': 'Close chat',
-    onclick: () => { haptic('light'); setChatOpen(false); },
-  }, svgIcon(P_BACK), el('span', { text: 'CLOSE CHAT' }));
+  const SLASH_COMMANDS = [
+    { cmd: '/play', desc: 'Play or queue audio', host: false },
+    { cmd: '/vplay', desc: 'Play or queue video', host: false },
+    { cmd: '/skip', desc: 'Skip current song', host: true },
+    { cmd: '/pause', desc: 'Pause or resume playback', host: true },
+    { cmd: '/end', desc: 'Stop playback and clear the queue', host: true },
+  ];
+  const slashList = el('div', { class: 'mr-slash-list', hidden: true });
 
-  function quickChip(label, iconPath, action) {
-    return el('button', {
-      class: 'mr-quick', type: 'button',
-      onclick: () => { haptic('light'); action(); },
-    }, svgIcon(iconPath, 'mr-quick-ic'), el('span', { text: label }));
+  function paintSlashList() {
+    const raw = chatInput.value;
+    const show = raw.startsWith('/') && !raw.includes(' ');
+    slashList.hidden = !show;
+    if (!show) { slashList.replaceChildren(); return; }
+    const token = raw.trim().toLowerCase();
+    const rows = SLASH_COMMANDS.filter((c) => c.cmd.startsWith(token));
+    slashList.replaceChildren(...rows.map((c) => {
+      const row = el('button', {
+        class: 'mr-slash-row', type: 'button',
+        onclick: () => {
+          chatInput.value = c.cmd + ' ';
+          haptic('light');
+          paintSlashList();
+          updateSendVisibility();
+          try { chatInput.focus(); } catch (_) {}
+        },
+      },
+        el('span', { class: 'mr-slash-cmd', text: c.cmd }),
+        el('span', { class: 'mr-slash-desc', text: c.desc }),
+        c.host ? el('span', { class: 'mr-slash-host', text: 'Host only' }) : null,
+      );
+      return row;
+    }));
   }
 
-  const chatPanel = el('div', { class: 'mr-chat-panel' },
-    chatList,
-    el('div', { class: 'mr-chat-tools' },
-      quickChip('Play a song', P_NOTE, () => {
-        chatInput.value = '/play ';
-        try { chatInput.focus(); } catch (_) {}
-      }),
-      quickChip('View queue', P_QUEUE, () => runQuick('queue')),
-      quickChip('Help', P_HELP, () => runQuick('help')),
-      quickChip('Invite', P_INVITE, () => {
-        if (lastState && lastState.host_id === myId) {
-          openInviteSheet({
-            roomId,
-            roomName: (lastState && lastState.room_name) || 'Music Room',
-          });
-        } else {
-          runQuick('room');
-        }
-      })),
-    el('div', { class: 'mr-composer' }, chatInput, chatSend),
-    chatEndBar);
+  function updateSendVisibility() {
+    const has = !!chatInput.value.trim();
+    chatSend.hidden = !has;
+    paintSlashList();
+  }
+  chatInput.addEventListener('input', updateSendVisibility);
+  updateSendVisibility();
+
+  const composer = el('div', { class: 'mr-composer' }, chatInput, chatSend);
+  const chatPanel = el('div', {
+    class: 'mr-chat-panel', role: 'dialog', 'aria-label': 'Room chat', 'aria-hidden': 'true',
+  }, chatHead, chatScroller, chatDown, slashList, composer);
+
+  const chatScrim = el('div', { class: 'mr-chat-scrim', hidden: true });
 
   const chatFAB = el('button', {
-    class: 'mr-chat-fab', 'aria-label': 'Open chat',
+    class: 'mr-chat-fab', type: 'button', 'aria-label': 'Open chat, 0 new',
     onclick: () => { haptic('light'); setChatOpen(!chatOpen); },
   }, svgIcon(P_CHAT));
 
   const chatBadge = el('span', { class: 'mr-chat-badge', text: '0', style: 'display:none' });
   chatFAB.append(chatBadge);
 
+  function setChatBadge(n) {
+    chatBadge.textContent = n > 99 ? '99+' : String(n);
+    chatBadge.style.display = n > 0 ? '' : 'none';
+    chatFAB.setAttribute('aria-label', `Open chat, ${n} new`);
+  }
+
   function setChatOpen(v) {
     chatOpen = v;
     chatPanel.classList.toggle('open', v);
+    chatPanel.setAttribute('aria-hidden', String(!v));
+    chatScrim.hidden = !v;
     if (v) {
       unreadChat = 0;
-      chatBadge.style.display = 'none';
-      chatList.scrollTop = chatList.scrollHeight;
-      setTimeout(() => { try { chatInput.focus(); } catch (_) {} }, 250);
+      setChatBadge(0);
+      requestAnimationFrame(() => {
+        chatList.scrollTop = chatList.scrollHeight;
+        chatDown.hidden = true;
+        chatDownCount.dataset.n = '0';
+        chatDownCount.textContent = '';
+        try { chatInput.focus(); } catch (_) {}
+      });
     }
   }
 
-  const stage = el('div', { class: 'mr-stage' },
-    screen, songInfo, controls, queueWrap);
+  chatClose.addEventListener('click', () => setChatOpen(false));
+  chatScrim.addEventListener('click', () => setChatOpen(false));
 
-  root.append(header, stage, chatFAB, chatPanel);
+  let chatDrag = null;
+  chatPanel.addEventListener('pointerdown', (e) => {
+    if (!chatOpen || e.target.closest('button, input, .mr-slash-list')) return;
+    chatDrag = { x: e.clientX, y: e.clientY };
+    chatPanel.style.transition = 'none';
+  });
+  chatPanel.addEventListener('pointermove', (e) => {
+    if (!chatDrag) return;
+    const dx = e.clientX - chatDrag.x;
+    const dy = e.clientY - chatDrag.y;
+    if (dx <= 0 || Math.abs(dy) > Math.abs(dx) + 12) return;
+    chatPanel.style.transform = `translateX(${Math.min(dx, 260)}px)`;
+  });
+  const endChatDrag = (e) => {
+    if (!chatDrag) return;
+    const dx = e.clientX - chatDrag.x;
+    chatDrag = null;
+    chatPanel.style.transition = '';
+    chatPanel.style.transform = '';
+    if (dx > 60) setChatOpen(false);
+  };
+  chatPanel.addEventListener('pointerup', endChatDrag);
+  chatPanel.addEventListener('pointercancel', () => {
+    chatDrag = null;
+    chatPanel.style.transition = '';
+    chatPanel.style.transform = '';
+  });
+
+  chatDown.addEventListener('click', () => {
+    chatList.scrollTop = chatList.scrollHeight;
+    chatDown.hidden = true;
+    chatDownCount.dataset.n = '0';
+    chatDownCount.textContent = '';
+  });
+  chatList.addEventListener('scroll', () => {
+    const near = chatList.scrollHeight - chatList.scrollTop
+      - chatList.clientHeight < 60;
+    if (near) {
+      chatDown.hidden = true;
+      chatDownCount.dataset.n = '0';
+      chatDownCount.textContent = '';
+    }
+  });
+
+  const stage = el('div', { class: 'mr-stage' },
+    screen, songInfo, controls, hostOnlyNote, queueWrap);
+
+  root.append(header, stage, chatFAB, chatScrim, chatPanel);
 
   async function tryRejoin(e) {
     const msg = String((e && e.message) || '').toLowerCase();
@@ -618,7 +751,10 @@ export async function render(container, params) {
       if (roomState.code) localStorage.setItem('mr_room_code_' + roomId, roomState.code);
     } catch (_) {}
 
-    if (isUnlocked() || isPlaying()) audioUnlocked = true;
+    if (isUnlocked() || isPlaying()) {
+      audioUnlocked = true;
+      joinOverlay.classList.add('is-hidden');
+    }
 
     applyState(roomState);
 
@@ -641,17 +777,16 @@ export async function render(container, params) {
   }
 
   const anyTapUnlock = () => {
-    if (viewGen !== gen) return;
+    if (viewGen !== gen || audioUnlocked) return;
+    audioUnlocked = true;
+    unlockAudio();
+    joinOverlay.classList.add('is-hidden');
     if (lastState && lastState.current && !lastState.current.paused) {
       ensurePlayback(lastState.current);
     }
     if (screen.classList.contains('video-mode')
         && videoEl.paused && videoEl.src) {
       videoEl.play().catch(() => {});
-    }
-    if (!audioUnlocked) {
-      audioUnlocked = true;
-      unlockAudio();
     }
   };
   document.addEventListener('pointerdown', anyTapUnlock, true);
@@ -682,9 +817,18 @@ export async function render(container, params) {
     if (room.room_name) roomNameEl.textContent = room.room_name;
     codeVal.textContent = room.code || '—';
     listenersEl.textContent = String((room.members || []).length);
+    chatOnline.textContent = `${(room.members || []).length} online`;
+    reconnecting = false;
+    paintHeaderSub();
 
-    endB.style.display = (myId == null || room.host_id === myId) ? '' : 'none';
-    inviteBtn.style.display = (myId != null && room.host_id === myId) ? '' : 'none';
+    const isHost = myId != null && room.host_id === myId;
+    controls.style.display = isHost ? '' : 'none';
+    hostOnlyNote.style.display = isHost ? 'none' : '';
+    const hasCurrent = !!room.current;
+    controls.classList.toggle('is-disabled', !hasCurrent);
+    skipB.disabled = !hasCurrent;
+    pauseB.disabled = !hasCurrent;
+    endB.disabled = !hasCurrent;
 
     renderQueue(room.queue || []);
     syncChat(room.chat || []);
@@ -694,7 +838,12 @@ export async function render(container, params) {
 
     if (cur) {
       applyMedia(cur);
-      pDur.textContent = formatTime(cur.duration || 0);
+      joinOverlay.classList.toggle('is-hidden', audioUnlocked);
+      pDur.textContent = '-' + formatTime(cur.duration || 0);
+      addedByEl.textContent = cur.played_by_name
+        ? `Added by ${cur.played_by_name}`
+        : 'Playing now';
+      songInfo.classList.remove('is-empty');
       setPauseIcon(!!cur.paused);
       const newKey = cur.video_id + '|' + cur.started_at;
       if (newKey !== lastSongKey) {
@@ -710,8 +859,11 @@ export async function render(container, params) {
       setPauseIcon(true);
       if (fsOverlay) closeFullscreenView();
       songTitle.textContent = 'Nothing playing';
+      joinOverlay.classList.add('is-hidden');
+      addedByEl.textContent = 'Type /play and a song name in chat';
+      songInfo.classList.add('is-empty');
       pTime.textContent = '0:00';
-      pDur.textContent = '0:00';
+      pDur.textContent = '-0:00';
       resetProgressInstant();
       thumbEl.removeAttribute('src');
       screen.classList.remove('has-thumb');
@@ -841,8 +993,9 @@ export async function render(container, params) {
     if (dur > 0) elapsed = Math.min(elapsed, dur);
     const pct = dur > 0 ? Math.min(100, (elapsed / dur) * 100) : 0;
     pBarFill.style.width = pct + '%';
+    pKnob.style.left = pct + '%';
     pTime.textContent = formatTime(Math.max(0, elapsed));
-    if (dur > 0) pDur.textContent = formatTime(dur);
+    if (dur > 0) pDur.textContent = '-' + formatTime(Math.max(0, dur - elapsed));
   }, 1000);
   onCleanup(() => clearInterval(progressIv));
 
@@ -860,24 +1013,92 @@ export async function render(container, params) {
 
   function renderQueue(q) {
     queueEl.innerHTML = '';
-    queueCount.textContent = q.length
-      ? `${q.length} song${q.length > 1 ? 's' : ''}`
-      : 'Empty';
+    const n = q.length;
+    queueCount.textContent = n === 1 ? '1 song' : `${n} songs`;
 
-    if (!q.length) {
+    if (!n) {
       queueEl.append(el('div', { class: 'mr-queue-empty' },
-        el('span', { class: 'mr-queue-empty-title', text: 'Queue is empty' }),
-        el('span', { class: 'mr-queue-empty-sub',
-          text: 'Send /play <song> in room chat to add' })));
+        el('span', {
+          class: 'mr-queue-empty-title',
+          text: 'Nothing queued. Type /play and a song name in chat.',
+        })));
       return;
     }
 
-    q.forEach((s, i) => {
-      queueEl.append(el('div', { class: 'mr-queue-item' },
-        el('span', { class: 'mr-qi-num', text: String(i + 1) }),
-        el('span', { class: 'mr-qi-title', text: s.title || 'Unknown' }),
-        s.mode === 'video' ? el('span', { class: 'mr-qi-v', text: 'VIDEO' }) : null,
-        el('span', { class: 'mr-qi-dur', text: formatTime(s.duration || 0) })));
+    q.forEach((s) => {
+      const canRemove = myId != null
+        && (lastState?.host_id === myId || s.added_by === myId);
+      const thumb = s.thumbnail
+        ? el('img', { class: 'mr-q-thumb', src: s.thumbnail, alt: '', loading: 'lazy',
+          referrerpolicy: 'no-referrer' })
+        : el('span', { class: 'mr-q-thumb mr-q-thumb-fallback' },
+          el('span', { text: ((s.title || '?').trim().charAt(0) || '?').toUpperCase() }));
+
+      const title = el('span', { class: 'mr-q-title', text: s.title || 'Unknown' });
+      const sub = el('span', {
+        class: 'mr-q-sub',
+        text: `Added by ${s.added_by_name || 'Listener'}`,
+      });
+      const body = el('span', { class: 'mr-q-body' }, title, sub);
+      const dur = el('span', { class: 'mr-q-dur', text: formatTime(s.duration || 0) });
+      const row = el('div', { class: 'mr-q-row' }, thumb, body, dur);
+      const wrap = el('div', { class: 'mr-q-row-wrap' }, row);
+
+      if (canRemove) {
+        const remove = el('button', {
+          class: 'mr-q-remove', type: 'button', text: 'Remove',
+          'aria-label': `Remove ${s.title || 'song'} from queue`,
+        });
+        let startX = 0, startY = 0, dx = 0, tracking = false, opened = false;
+        const setOffset = (v) => {
+          row.style.transform = `translateX(${v}px)`;
+          wrap.classList.toggle('is-open', v < -8);
+        };
+        row.addEventListener('pointerdown', (e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          startX = e.clientX; startY = e.clientY; dx = 0;
+          tracking = true; opened = row.style.transform !== '';
+        });
+        row.addEventListener('pointermove', (e) => {
+          if (!tracking) return;
+          const mx = e.clientX - startX;
+          const my = e.clientY - startY;
+          if (Math.abs(my) > Math.abs(mx) && Math.abs(my) > 8) {
+            tracking = false;
+            setOffset(0);
+            return;
+          }
+          dx = Math.max(-90, Math.min(0, mx + (opened ? -84 : 0)));
+          if (Math.abs(dx) > 4) setOffset(dx);
+        });
+        const finish = () => {
+          if (!tracking) return;
+          tracking = false;
+          setOffset(dx < -40 ? -84 : 0);
+        };
+        row.addEventListener('pointerup', finish);
+        row.addEventListener('pointercancel', finish);
+        row.addEventListener('click', () => {
+          if (wrap.classList.contains('is-open')) setOffset(0);
+        });
+        remove.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          haptic('light');
+          remove.disabled = true;
+          try {
+            await api.post(`/music/rooms/${roomId}/queue/remove`,
+              { video_id: s.video_id }, { timeout: 10000 });
+            wrap.remove();
+          } catch (err) {
+            remove.disabled = false;
+            toast(err.message || 'Could not remove that song', 'error');
+            setOffset(0);
+          }
+        });
+        wrap.append(remove);
+      }
+
+      queueEl.append(wrap);
     });
   }
 
@@ -892,44 +1113,50 @@ export async function render(container, params) {
   function renderMsg(m) {
     if (m.lumine) return renderLumine(m);
     const mine = m.uid === myId;
+    const bubble = el('div', {
+      class: 'mr-chat-bubble' + (mine ? ' mine' : ''),
+      text: m.text || '',
+    });
+    if (mine) return el('div', { class: 'mr-msg mine' }, bubble);
+
     const initial = ((m.name || '?').trim().charAt(0) || '?').toUpperCase();
     const ava = el('div', {
       class: 'mr-ava',
       style: `--ava-h:${hashHue(m.uid)}`,
     }, initial);
-    const body = el('div', { class: 'mr-msg-body' },
-      el('span', { class: 'mr-msg-meta' },
-        el('span', { class: 'mr-msg-name', text: m.name || '?' }),
-        el('span', { class: 'mr-msg-time', text: chatTime(m.ts) })),
-      el('span', { class: 'mr-msg-text', text: m.text || '' }));
-    return el('div', { class: 'mr-msg' + (mine ? ' mine' : '') }, ava, body);
+    return el('div', { class: 'mr-msg' },
+      ava,
+      el('div', { class: 'mr-msg-stack' },
+        el('span', { class: 'mr-msg-name', text: m.name || 'Listener' }),
+        bubble));
   }
 
   function renderLumine(m) {
     const type = m.type || 'system';
-    const cls = 'mr-lumine mr-l-' + type;
-    const icon = LUMINE_ICONS[type] || LUMINE_ICONS.system;
-    const ava = el('div', { class: 'mr-lumine-ava' },
-      botAvatar('mr-lumine-bot-img'), svgIcon(icon, 'mr-lumine-badge-ic'));
-    const lines = el('div', { class: 'mr-lumine-lines' });
-    (m.text || '').split('\n').forEach((line) => {
-      if (!line.trim()) {
-        lines.append(el('div', { class: 'mr-lumine-gap' }));
-      } else {
-        lines.append(el('div', { class: 'mr-lumine-line', text: line }));
-      }
-    });
+    const lines = String(m.text || '').split('\n').filter((line) => line.trim());
+    const node = el('div', { class: 'mr-sys-line mr-sys-' + type });
+    lines.forEach((line) => node.append(el('span', { text: line })));
     if (type === 'searching') {
-      lines.append(el('div', { class: 'mr-lumine-typing' },
-        el('i'), el('i'), el('i')));
+      node.append(el('span', { class: 'mr-sys-typing' }, el('i'), el('i'), el('i')));
     }
-    const body = el('div', { class: 'mr-lumine-body' },
-      el('div', { class: 'mr-lumine-meta' },
-        el('span', { class: 'mr-lumine-name', text: m.name || 'Lumine' }),
-        el('span', { class: 'mr-lumine-tag', text: 'BOT' }),
-        el('span', { class: 'mr-lumine-time', text: chatTime(m.ts) })),
-      lines);
-    return el('div', { class: cls }, ava, body);
+    return node;
+  }
+
+  let lastChatTs = 0;
+  function maybeDateDivider(m) {
+    const t = tsOf(m);
+    if (!t) return;
+    const prev = lastChatTs;
+    lastChatTs = t;
+    if (prev && t - prev < 15 * 60 * 1000) return;
+    const d = new Date(t);
+    if (!isFinite(d.getTime())) return;
+    const today = new Date();
+    const sameDay = d.toDateString() === today.toDateString();
+    const label = sameDay
+      ? `Today ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+      : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+    chatList.append(el('div', { class: 'mr-date-divider', text: label }));
   }
 
   function chatTypeEffect(m) {
@@ -970,6 +1197,7 @@ export async function render(container, params) {
     const empty = chatList.querySelector('.mr-chat-empty');
     if (empty) empty.remove();
     chatTypeEffect(m);
+    if (!quiet || !lastChatTs) maybeDateDivider(m);
     const node = renderMsg(m);
     if (m.id != null) {
       node.dataset.mid = String(m.id);
@@ -978,12 +1206,22 @@ export async function render(container, params) {
     chatList.append(node);
     while (chatList.children.length > 120) chatList.firstChild.remove();
     if (quiet) return;
-    if (chatOpen) {
+
+    const near = chatList.scrollHeight - chatList.scrollTop
+      - chatList.clientHeight < 90;
+    if (chatOpen && near) {
       chatList.scrollTop = chatList.scrollHeight;
+      chatDown.hidden = true;
+    } else if (chatOpen) {
+      chatDown.hidden = false;
+      if (chatDownCount) {
+        const n = Number(chatDownCount.dataset.n || 0) + 1;
+        chatDownCount.dataset.n = String(n);
+        chatDownCount.textContent = n > 99 ? '99+' : String(n);
+      }
     } else if (!m.lumine && m.uid !== myId) {
       unreadChat++;
-      chatBadge.textContent = unreadChat > 9 ? '9+' : String(unreadChat);
-      chatBadge.style.display = '';
+      setChatBadge(unreadChat);
     }
   }
 
@@ -1045,6 +1283,8 @@ export async function render(container, params) {
     }
     ws.onopen = () => {
       stopPolling();
+      reconnecting = false;
+      paintHeaderSub();
       lastWsMsg = Date.now();
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       if (pingTimer) clearInterval(pingTimer);
@@ -1089,6 +1329,8 @@ export async function render(container, params) {
     ws.onclose = () => {
       if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
       if (viewGen !== gen || !lastState) return;
+      reconnecting = true;
+      paintHeaderSub();
       startPolling();
       scheduleReconnect();
     };
@@ -1105,6 +1347,8 @@ export async function render(container, params) {
 
   function startPolling() {
     if (pollTimer) return;
+    reconnecting = true;
+    paintHeaderSub();
     pollTimer = setInterval(async () => {
       try {
         const r = await api.get(`/music/rooms/${roomId}`);
@@ -1123,6 +1367,7 @@ export async function render(container, params) {
     if (!text || sendingChat) return;
     sendingChat = true;
     chatInput.value = '';
+    updateSendVisibility();
     haptic('light');
     const kickoff = text.split(' ')[0].toLowerCase();
     if (kickoff === '/play' || kickoff === '/vplay'
@@ -1169,6 +1414,44 @@ export async function render(container, params) {
       actionBusy = false;
       setActionBusyVisual(false);
     }
+  }
+
+  let endAlert = null;
+
+  function closeEndAlert() {
+    if (endAlert) { endAlert.remove(); endAlert = null; }
+  }
+
+  function confirmEnd() {
+    if (endAlert) return;
+    haptic('medium');
+    const overlay = el('div', { class: 'mr-alert-overlay' });
+    const cancelBtn = el('button', {
+      class: 'mr-alert-btn mr-alert-cancel', type: 'button', text: 'Cancel',
+    });
+    const endBtn = el('button', {
+      class: 'mr-alert-btn mr-alert-end', type: 'button', text: 'End',
+    });
+    const card = el('div', { class: 'mr-alert' },
+      el('div', { class: 'mr-alert-body' },
+        el('h2', { class: 'mr-alert-title', text: 'End the music?' }),
+        el('p', {
+          class: 'mr-alert-text',
+          text: 'The current song will stop and all songs in the queue will be cleared.',
+        })),
+      el('div', { class: 'mr-alert-actions' }, cancelBtn, endBtn));
+    overlay.append(card);
+    overlay.addEventListener('pointerdown', (e) => {
+      if (e.target === overlay) closeEndAlert();
+    });
+    cancelBtn.addEventListener('click', closeEndAlert);
+    endBtn.addEventListener('click', () => {
+      closeEndAlert();
+      sendAction('end');
+    });
+    document.body.append(overlay);
+    endAlert = overlay;
+    onCleanup(closeEndAlert);
   }
 
   function goBackFromRoom() {
