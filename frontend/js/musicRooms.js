@@ -1,7 +1,7 @@
-import { api } from './api.js?v=20261125f';
-import { el, icon, openSheet, toast, avatarEl } from './ui.js?v=20261125f';
-import { haptic } from './tg.js?v=20261125f';
-import { idText } from './usernames.js?v=20261125f';
+import { api } from './api.js?v=20261125g';
+import { el, icon, openSheet, toast, avatarEl } from './ui.js?v=20261125g';
+import { haptic } from './tg.js?v=20261125g';
+import { idText } from './usernames.js?v=20261125g';
 
 const MAX_INVITES = 20;
 
@@ -17,7 +17,7 @@ function closeButton() {
   }, icon('x'));
 }
 
-export function createInvitePicker() {
+export function createInvitePicker({ onChange = null } = {}) {
   const selected = new Map();
   const chips = el('div', { class: 'rm-invite-chips', hidden: true });
   const results = el('div', { class: 'rm-invite-results' });
@@ -29,8 +29,11 @@ export function createInvitePicker() {
     spellcheck: 'false',
     'aria-label': 'Search friends to invite',
   });
+  const clearBtn = el('button', {
+    class: 'rm-invite-clear', type: 'button', 'aria-label': 'Clear search', hidden: true,
+  }, icon('x'));
   const searchWrap = el('div', { class: 'rm-invite-search' },
-    icon('search'), input);
+    icon('search'), input, clearBtn);
   let seq = 0;
   let timer = null;
 
@@ -50,6 +53,7 @@ export function createInvitePicker() {
           },
         }, icon('x'))));
     }
+    onChange?.(selected.size);
   }
 
   function addPlayer(u) {
@@ -60,10 +64,20 @@ export function createInvitePicker() {
     selected.set(u.id, { id: u.id, name: playerName(u) });
     paintChips();
     input.value = '';
-    results.innerHTML = '';
+    clearBtn.hidden = true;
+    showHint();
     haptic('light');
     setTimeout(() => input.focus(), 30);
   }
+
+  const hint = el('div', { class: 'rm-invite-hint' },
+    el('span', { class: 'rm-invite-hint-title', text: 'Find your friends' }),
+    el('span', { class: 'rm-invite-hint-sub', text: 'Search by name or @username' }));
+
+  function showHint() {
+    results.replaceChildren(hint);
+  }
+  showHint();
 
   function renderResults(items) {
     results.innerHTML = '';
@@ -73,22 +87,26 @@ export function createInvitePicker() {
       return;
     }
     for (const u of fresh.slice(0, 8)) {
+      const username = String(u.username || '').replace(/^@/, '');
       results.append(el('button', {
         class: 'rm-invite-result',
         type: 'button',
         onclick: () => addPlayer(u),
       },
-        avatarEl(playerName(u), u.photo_url || null, 30),
+        avatarEl(playerName(u), u.photo_url || null, 36),
         el('span', { class: 'rm-invite-result-main' },
           el('span', { class: 'rm-invite-result-name', text: playerName(u) }),
-          el('span', { class: 'rm-invite-result-id', text: idText(u.id) }))));
+          el('span', { class: 'rm-invite-result-id',
+            text: username ? `@${username}` : idText(u.id) })),
+        el('span', { class: 'rm-invite-add', 'aria-hidden': 'true' }, icon('plus'))));
     }
   }
 
   async function search() {
+    clearBtn.hidden = !input.value;
     const q = input.value.trim();
     if (q.length < 2) {
-      results.innerHTML = '';
+      showHint();
       return;
     }
     const mine = ++seq;
@@ -106,8 +124,17 @@ export function createInvitePicker() {
   }
 
   input.addEventListener('input', () => {
+    clearBtn.hidden = !input.value;
     clearTimeout(timer);
     timer = setTimeout(search, 260);
+  });
+
+  clearBtn.addEventListener('click', () => {
+    input.value = '';
+    clearBtn.hidden = true;
+    clearTimeout(timer);
+    showHint();
+    input.focus();
   });
 
   return {
@@ -118,7 +145,8 @@ export function createInvitePicker() {
       selected.clear();
       paintChips();
       input.value = '';
-      results.innerHTML = '';
+      clearBtn.hidden = true;
+      showHint();
     },
     focus() {
       setTimeout(() => input.focus(), 80);
@@ -200,20 +228,30 @@ export function openCreateRoom({ onCreated = null } = {}) {
 
 export function openInviteSheet({ roomId, roomName = 'Music Room', onSent = null } = {}) {
   if (!roomId) return;
-  const picker = createInvitePicker();
+  let submitBtn = null;
+  const picker = createInvitePicker({
+    onChange: (n) => {
+      if (!submitBtn) return;
+      submitBtn.disabled = n === 0;
+      submitBtn.classList.toggle('is-empty', n === 0);
+    },
+  });
   const errorEl = el('div', { class: 'rm-modal-error', role: 'alert', hidden: true });
   const submitLabel = el('span', { text: 'Send invites' });
-  const submitBtn = el('button', { class: 'rm-modal-primary', type: 'button' },
+  submitBtn = el('button', { class: 'rm-modal-primary', type: 'button' },
     icon('user-plus'), submitLabel);
+  submitBtn.disabled = picker.count() === 0;
+  submitBtn.classList.toggle('is-empty', picker.count() === 0);
   const closeBtn = closeButton();
 
   const content = el('div', { class: 'rm-modal' },
     el('div', { class: 'rm-modal-head' },
-      el('div', {},
-        el('h2', { class: 'rm-modal-title', text: 'Invite friends' }),
-        el('p', { class: 'rm-modal-sub', text: roomName })),
+      el('div', { class: 'rm-modal-heading' },
+        el('span', { class: 'rm-modal-icon' }, icon('user-plus')),
+        el('div', {},
+          el('h2', { class: 'rm-modal-title', text: 'Invite friends' }),
+          el('p', { class: 'rm-modal-sub', text: roomName }))),
       closeBtn),
-    el('span', { class: 'rm-field-label', text: 'Players' }),
     picker.node,
     errorEl,
     submitBtn,
@@ -255,7 +293,7 @@ export function openInviteSheet({ roomId, roomName = 'Music Room', onSent = null
       haptic('error');
     } finally {
       busy = false;
-      submitBtn.disabled = false;
+      submitBtn.disabled = picker.count() === 0;
       submitBtn.classList.remove('is-busy');
       submitLabel.textContent = 'Send invites';
     }

@@ -1,14 +1,14 @@
-import { api, devAuth } from '../js/api.js?v=20261125f';
-import { store } from '../js/store.js?v=20261125f';
-import { el, toast } from '../js/ui.js?v=20261125f';
-import { navigate, onCleanup } from '../js/router.js?v=20261125f';
-import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261125f';
+import { api, devAuth } from '../js/api.js?v=20261125g';
+import { store } from '../js/store.js?v=20261125g';
+import { el, toast } from '../js/ui.js?v=20261125g';
+import { navigate, onCleanup } from '../js/router.js?v=20261125g';
+import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261125g';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
          onAudioEnded, syncServerTime, pauseLocal, nowMs, isPlaying,
-         isUnlocked } from './audio.js?v=20261125f';
-import { miniPlayer } from './miniPlayer.js?v=20261125f';
-import { openInviteSheet } from '../js/musicRooms.js?v=20261125f';
+         isUnlocked } from './audio.js?v=20261125g';
+import { miniPlayer } from './miniPlayer.js?v=20261125g';
+import { openInviteSheet } from '../js/musicRooms.js?v=20261125g';
 
 let viewGen = 0;
 
@@ -34,7 +34,7 @@ const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
 const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
 const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
 
-const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261125f';
+const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261125g';
 
 function botAvatar(cls = '') {
   return el('img', {
@@ -141,6 +141,7 @@ export async function render(container, params) {
   let currentMediaKey = null;
   let playKey = null;
   let lastSongKey = null;
+  let lastAppliedMediaKey = null;
 
   let chatInitialized = false;
   let unreadChat = 0;
@@ -182,7 +183,7 @@ export async function render(container, params) {
         toast('Code copied');
       } catch (_) { toast('Code: ' + codeVal.textContent); }
     },
-  }, codeVal);
+  }, el('span', { class: 'mr-code-prefix', text: 'Code ' }), codeVal);
 
   const headerSub = el('span', { class: 'mr-hdr-sub' });
 
@@ -192,7 +193,6 @@ export async function render(container, params) {
       return;
     }
     headerSub.replaceChildren(
-      el('span', { text: 'Code ' }),
       codeBtn,
       el('span', { class: 'mr-hdr-sep', text: ' · ' }),
       listenersEl,
@@ -235,10 +235,6 @@ export async function render(container, params) {
     onclick: () => { haptic('light'); openFullscreenView(); },
   }, svgIcon(P_FS));
 
-  const videoTag = el('span', { class: 'mr-video-tag' },
-    svgIcon('<path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="3"/>'),
-    el('span', { text: 'Video' }));
-
   const fallbackArt = el('div', { class: 'mr-fallback-art', 'aria-hidden': 'true' },
     el('span', { class: 'mr-fa-orb a' }),
     el('span', { class: 'mr-fa-orb b' }),
@@ -253,7 +249,7 @@ export async function render(container, params) {
   });
 
   const screen = el('div', { class: 'mr-screen2' },
-    fallbackArt, thumbEl, videoEl, videoTag, spinEl, joinOverlay, fsBtn);
+    fallbackArt, thumbEl, videoEl, spinEl, joinOverlay, fsBtn);
 
   function updateSpin() {
     /* A pause is never a loading state: keep the centre spinner reserved for
@@ -845,7 +841,16 @@ export async function render(container, params) {
     if (cur) miniPlayer.updateSong(roomId, cur);
 
     if (cur) {
-      applyMedia(cur);
+      /* A queue change broadcasts the same current song. Re-applying it
+         used to poke the audio element and caused a ~100ms hiccup. Only
+         touch playback when the actual media state changed. */
+      const mediaKey = [cur.video_id, cur.started_at, !!cur.paused,
+        cur.mode || 'audio'].join('|');
+      if (mediaKey !== lastAppliedMediaKey) {
+        lastAppliedMediaKey = mediaKey;
+        applyMedia(cur);
+      }
+      songTitle.textContent = cur.title || 'Unknown';
       joinOverlay.classList.toggle('is-hidden', audioUnlocked);
       pDur.textContent = '-' + formatTime(cur.duration || 0);
       addedByEl.textContent = cur.played_by_name
@@ -862,6 +867,7 @@ export async function render(container, params) {
       currentMediaKey = null;
       playKey = null;
       lastSongKey = null;
+      lastAppliedMediaKey = null;
       stopAudio();
       stopVideo();
       setPauseIcon(true);
@@ -1019,13 +1025,99 @@ export async function render(container, params) {
   }, 5000);
   onCleanup(() => clearInterval(videoSyncIv));
 
+  const queueRows = new Map();
+  let lastQueueSig = null;
+
+  function makeQueueRow(s, canRemove) {
+    const thumb = s.thumbnail
+      ? el('img', { class: 'mr-q-thumb', src: s.thumbnail, alt: '', loading: 'lazy',
+        referrerpolicy: 'no-referrer' })
+      : el('span', { class: 'mr-q-thumb mr-q-thumb-fallback' },
+        el('span', { text: ((s.title || '?').trim().charAt(0) || '?').toUpperCase() }));
+
+    const title = el('span', { class: 'mr-q-title', text: s.title || 'Unknown' });
+    const sub = el('span', {
+      class: 'mr-q-sub',
+      text: `Added by ${s.added_by_name || 'Listener'}`,
+    });
+    const body = el('span', { class: 'mr-q-body' }, title, sub);
+    const dur = el('span', { class: 'mr-q-dur', text: formatTime(s.duration || 0) });
+    const row = el('div', { class: 'mr-q-row' }, thumb, body, dur);
+    const wrap = el('div', { class: 'mr-q-row-wrap' }, row);
+
+    if (canRemove) {
+      const remove = el('button', {
+        class: 'mr-q-remove', type: 'button', text: 'Remove',
+        'aria-label': `Remove ${s.title || 'song'} from queue`,
+      });
+      let startX = 0, startY = 0, dx = 0, tracking = false, opened = false;
+      const setOffset = (v) => {
+        row.style.transform = `translateX(${v}px)`;
+        wrap.classList.toggle('is-open', v < -8);
+      };
+      row.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        startX = e.clientX; startY = e.clientY; dx = 0;
+        tracking = true; opened = row.style.transform !== '';
+      });
+      row.addEventListener('pointermove', (e) => {
+        if (!tracking) return;
+        const mx = e.clientX - startX;
+        const my = e.clientY - startY;
+        if (Math.abs(my) > Math.abs(mx) && Math.abs(my) > 8) {
+          tracking = false;
+          setOffset(0);
+          return;
+        }
+        dx = Math.max(-90, Math.min(0, mx + (opened ? -84 : 0)));
+        if (Math.abs(dx) > 4) setOffset(dx);
+      });
+      const finish = () => {
+        if (!tracking) return;
+        tracking = false;
+        setOffset(dx < -40 ? -84 : 0);
+      };
+      row.addEventListener('pointerup', finish);
+      row.addEventListener('pointercancel', finish);
+      row.addEventListener('click', () => {
+        if (wrap.classList.contains('is-open')) setOffset(0);
+      });
+      remove.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        haptic('light');
+        remove.disabled = true;
+        try {
+          await api.post(`/music/rooms/${roomId}/queue/remove`,
+            { video_id: s.video_id }, { timeout: 10000 });
+          wrap.remove();
+        } catch (err) {
+          remove.disabled = false;
+          toast(err.message || 'Could not remove that song', 'error');
+          setOffset(0);
+        }
+      });
+      wrap.append(remove);
+    }
+
+    return { wrap, sig: JSON.stringify([
+      s.title, s.duration, s.thumbnail, s.added_by_name, canRemove,
+    ]) };
+  }
+
   function renderQueue(q) {
-    queueEl.innerHTML = '';
     const n = q.length;
+    const sig = JSON.stringify([
+      myId, lastState?.host_id,
+      q.map((s) => [s.video_id, s.title, s.duration, s.thumbnail,
+        s.added_by, s.added_by_name]),
+    ]);
+    if (sig === lastQueueSig) return;
+    lastQueueSig = sig;
     queueCount.textContent = n === 1 ? '1 song' : `${n} songs`;
 
     if (!n) {
-      queueEl.append(el('div', { class: 'mr-queue-empty' },
+      queueRows.clear();
+      queueEl.replaceChildren(el('div', { class: 'mr-queue-empty' },
         el('span', {
           class: 'mr-queue-empty-title',
           text: 'Nothing queued. Type /play and a song name in chat.',
@@ -1033,81 +1125,28 @@ export async function render(container, params) {
       return;
     }
 
+    const seen = new Set();
+    const frag = document.createDocumentFragment();
     q.forEach((s) => {
       const canRemove = myId != null
         && (lastState?.host_id === myId || s.added_by === myId);
-      const thumb = s.thumbnail
-        ? el('img', { class: 'mr-q-thumb', src: s.thumbnail, alt: '', loading: 'lazy',
-          referrerpolicy: 'no-referrer' })
-        : el('span', { class: 'mr-q-thumb mr-q-thumb-fallback' },
-          el('span', { text: ((s.title || '?').trim().charAt(0) || '?').toUpperCase() }));
-
-      const title = el('span', { class: 'mr-q-title', text: s.title || 'Unknown' });
-      const sub = el('span', {
-        class: 'mr-q-sub',
-        text: `Added by ${s.added_by_name || 'Listener'}`,
-      });
-      const body = el('span', { class: 'mr-q-body' }, title, sub);
-      const dur = el('span', { class: 'mr-q-dur', text: formatTime(s.duration || 0) });
-      const row = el('div', { class: 'mr-q-row' }, thumb, body, dur);
-      const wrap = el('div', { class: 'mr-q-row-wrap' }, row);
-
-      if (canRemove) {
-        const remove = el('button', {
-          class: 'mr-q-remove', type: 'button', text: 'Remove',
-          'aria-label': `Remove ${s.title || 'song'} from queue`,
-        });
-        let startX = 0, startY = 0, dx = 0, tracking = false, opened = false;
-        const setOffset = (v) => {
-          row.style.transform = `translateX(${v}px)`;
-          wrap.classList.toggle('is-open', v < -8);
-        };
-        row.addEventListener('pointerdown', (e) => {
-          if (e.button !== undefined && e.button !== 0) return;
-          startX = e.clientX; startY = e.clientY; dx = 0;
-          tracking = true; opened = row.style.transform !== '';
-        });
-        row.addEventListener('pointermove', (e) => {
-          if (!tracking) return;
-          const mx = e.clientX - startX;
-          const my = e.clientY - startY;
-          if (Math.abs(my) > Math.abs(mx) && Math.abs(my) > 8) {
-            tracking = false;
-            setOffset(0);
-            return;
-          }
-          dx = Math.max(-90, Math.min(0, mx + (opened ? -84 : 0)));
-          if (Math.abs(dx) > 4) setOffset(dx);
-        });
-        const finish = () => {
-          if (!tracking) return;
-          tracking = false;
-          setOffset(dx < -40 ? -84 : 0);
-        };
-        row.addEventListener('pointerup', finish);
-        row.addEventListener('pointercancel', finish);
-        row.addEventListener('click', () => {
-          if (wrap.classList.contains('is-open')) setOffset(0);
-        });
-        remove.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          haptic('light');
-          remove.disabled = true;
-          try {
-            await api.post(`/music/rooms/${roomId}/queue/remove`,
-              { video_id: s.video_id }, { timeout: 10000 });
-            wrap.remove();
-          } catch (err) {
-            remove.disabled = false;
-            toast(err.message || 'Could not remove that song', 'error');
-            setOffset(0);
-          }
-        });
-        wrap.append(remove);
+      let entry = queueRows.get(s.video_id);
+      if (entry) {
+        const sig = JSON.stringify([s.title, s.duration, s.thumbnail,
+          s.added_by_name, canRemove]);
+        if (sig !== entry.sig) entry = null;
       }
-
-      queueEl.append(wrap);
+      if (!entry) {
+        entry = makeQueueRow(s, canRemove);
+        queueRows.set(s.video_id, entry);
+      }
+      seen.add(s.video_id);
+      frag.append(entry.wrap);
     });
+    for (const key of [...queueRows.keys()]) {
+      if (!seen.has(key)) queueRows.delete(key);
+    }
+    queueEl.replaceChildren(frag);
   }
 
   function chatTime(iso) {
@@ -1433,27 +1472,27 @@ export async function render(container, params) {
   function confirmEnd() {
     if (endAlert) return;
     haptic('medium');
-    const overlay = el('div', { class: 'mr-alert-overlay' });
-    const cancelBtn = el('button', {
-      class: 'mr-alert-btn mr-alert-cancel', type: 'button', text: 'Cancel',
+    const overlay = el('div', { class: 'mr-stop-overlay' });
+    const keepBtn = el('button', {
+      class: 'mr-stop-secondary', type: 'button', text: 'Keep playing',
     });
-    const endBtn = el('button', {
-      class: 'mr-alert-btn mr-alert-end', type: 'button', text: 'End',
+    const stopBtn = el('button', {
+      class: 'mr-stop-primary', type: 'button', text: 'Stop music',
     });
-    const card = el('div', { class: 'mr-alert' },
-      el('div', { class: 'mr-alert-body' },
-        el('h2', { class: 'mr-alert-title', text: 'End the music?' }),
-        el('p', {
-          class: 'mr-alert-text',
-          text: 'The current song will stop and all songs in the queue will be cleared.',
-        })),
-      el('div', { class: 'mr-alert-actions' }, cancelBtn, endBtn));
+    const card = el('div', { class: 'mr-stop-card' },
+      el('span', { class: 'mr-stop-icon' }, svgIcon(P_END)),
+      el('h2', { class: 'mr-stop-title', text: 'Stop the music?' }),
+      el('p', {
+        class: 'mr-stop-text',
+        text: 'The current song stops and the whole queue clears for everyone in the room.',
+      }),
+      el('div', { class: 'mr-stop-actions' }, stopBtn, keepBtn));
     overlay.append(card);
     overlay.addEventListener('pointerdown', (e) => {
       if (e.target === overlay) closeEndAlert();
     });
-    cancelBtn.addEventListener('click', closeEndAlert);
-    endBtn.addEventListener('click', () => {
+    keepBtn.addEventListener('click', closeEndAlert);
+    stopBtn.addEventListener('click', () => {
       closeEndAlert();
       sendAction('end');
     });

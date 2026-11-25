@@ -3124,3 +3124,119 @@ body.no-topbar .tabbar {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Invite picker refresh — app card style, not a thin form */
+.sheet.rm-modal-sheet { padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+.rm-modal { gap: 14px; }
+.rm-modal-heading { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.rm-modal-icon {
+  width: 40px; height: 40px; flex: 0 0 40px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.rm-modal-icon svg { width: 20px; height: 20px; }
+.rm-modal-title {
+  margin: 0;
+  font-family: inherit;
+  font-size: 20px; line-height: 1.2; font-weight: 600;
+  letter-spacing: 0;
+}
+.rm-modal-sub { margin: 2px 0 0; color: var(--text-muted); font-size: 13px; }
+.rm-modal-close {
+  width: 34px; height: 34px; flex: 0 0 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+.rm-modal-close svg { width: 17px; height: 17px; }
+.rm-invite-picker { gap: 10px; }
+.rm-invite-search {
+  height: 48px;
+  padding: 0 14px;
+  gap: 10px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+.rm-invite-search:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.rm-invite-search > svg, .rm-invite-search .ic svg { width: 18px; height: 18px; flex: 0 0 18px; }
+.rm-invite-search input { font-size: 15px; font-weight: 400; }
+.rm-invite-clear {
+  width: 26px; height: 26px; flex: 0 0 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+}
+.rm-invite-clear[hidden] { display: none; }
+.rm-invite-clear svg { width: 13px; height: 13px; }
+.rm-invite-results {
+  max-height: 260px;
+  gap: 6px;
+  padding: 2px 0;
+}
+.rm-invite-result {
+  gap: 10px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.rm-invite-result:active { background: var(--hover-soft); }
+.rm-invite-result-main { flex: 1; gap: 1px; }
+.rm-invite-result-name { font-size: 14px; font-weight: 500; }
+.rm-invite-result-id { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.rm-invite-add {
+  width: 28px; height: 28px; flex: 0 0 28px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.rm-invite-add svg { width: 15px; height: 15px; }
+.rm-invite-hint {
+  padding: 18px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+}
+.rm-invite-hint-title { color: var(--text); font-size: 14px; font-weight: 500; }
+.rm-invite-hint-sub { color: var(--text-muted); font-size: 12px; }
+.rm-invite-note { padding: 16px 8px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.rm-chip {
+  min-height: 30px;
+  padding: 5px 7px 5px 11px;
+  border: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+.rm-modal-primary {
+  height: 48px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.rm-field-label { display: none; }
+
+.rm-invite-search input::-webkit-search-cancel-button,
+.rm-invite-search input::-webkit-search-decoration { display: none; -webkit-appearance: none; appearance: none; }
+.rm-invite-search input { appearance: none; }
+
+.rm-modal-primary:disabled,
+.rm-modal-primary.is-empty { opacity: .45; pointer-events: none; }
