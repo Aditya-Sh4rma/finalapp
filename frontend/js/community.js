@@ -1,7 +1,7 @@
-import { api } from './api.js?v=20261125i';
-import { el, icon } from './ui.js?v=20261125i';
-import { navigate, onCleanup } from './router.js?v=20261125i';
-import { haptic } from './tg.js?v=20261125i';
+import { api } from './api.js?v=20261125j';
+import { el, icon } from './ui.js?v=20261125j';
+import { navigate, onCleanup } from './router.js?v=20261125j';
+import { haptic } from './tg.js?v=20261125j';
 
 /* Shared Community drawer used by Updates, Global Chat and Music Room.
    One implementation keeps the hamburger navigation identical everywhere. */
