@@ -1106,3 +1106,104 @@ body.gcx-active .page { padding: 0; }
   .gcx-quick-btn,
   .gcx-quick-btn svg { transition: none; }
 }
+
+/* Community header: rules pill on the right */
+.gcx-nav { grid-template-columns: 44px minmax(0, 1fr) auto; }
+.gcx-rules-btn {
+  height: 30px;
+  min-width: 56px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--accent-rgb), .25);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  transition: transform .15s ease, background .15s ease;
+}
+.gcx-rules-btn:active {
+  transform: scale(.96);
+  background: rgba(var(--accent-rgb), .20);
+}
+
+/* Community rules sheet */
+.sheet.gcx-rules-sheet {
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 20px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+}
+.gcx-rules-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.gcx-rules-ic {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.gcx-rules-ic svg { width: 20px; height: 20px; }
+.gcx-rules-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.gcx-rules-sub {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.gcx-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+}
+.gcx-rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+.gcx-rule-num {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.gcx-rule-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.gcx-rule-copy b {
+  color: var(--text);
+  font-weight: 600;
+}
+.gcx-rules-foot {
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: .5px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}

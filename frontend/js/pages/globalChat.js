@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261125l';
-import { store } from '../store.js?v=20261125l';
-import { onCleanup, navigate } from '../router.js?v=20261125l';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261125l';
-import { haptic } from '../tg.js?v=20261125l';
-import { idText } from '../usernames.js?v=20261125l';
-import { mountCommunityDrawer } from '../community.js?v=20261125l';
-import { badgeEl } from '../badges.js?v=20261125l';
-import { openBadgeSheet } from '../premium.js?v=20261125l';
+import { api } from '../api.js?v=20261125m';
+import { store } from '../store.js?v=20261125m';
+import { onCleanup, navigate } from '../router.js?v=20261125m';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261125m';
+import { haptic } from '../tg.js?v=20261125m';
+import { idText } from '../usernames.js?v=20261125m';
+import { mountCommunityDrawer } from '../community.js?v=20261125m';
+import { badgeEl } from '../badges.js?v=20261125m';
+import { openBadgeSheet } from '../premium.js?v=20261125m';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -174,12 +174,20 @@ export async function render(container) {
     'aria-controls': 'rooms-drawer',
   }, icon('menu', '', 1.8));
 
+  const rulesBtn = el('button', {
+    class: 'gcx-rules-btn',
+    type: 'button',
+    text: 'Rules',
+    'aria-label': 'Community rules',
+    onclick: () => openRules(),
+  });
+
   const nav = el('header', { class: 'gcx-nav' },
     menuBtn,
     el('div', { class: 'gcx-title-wrap' },
-      el('h1', { class: 'gcx-title', text: 'Global Chat' }),
+      el('h1', { class: 'gcx-title', text: 'Community' }),
       onlineLine),
-    el('span', { class: 'gcx-nav-spacer', 'aria-hidden': 'true' }));
+    rulesBtn);
 
   const jumpBadge = el('span', { class: 'gcx-jump-badge', hidden: true });
   const jumpBtn = el('button', {
@@ -319,6 +327,48 @@ export async function render(container) {
   if (tabbar) tabbar.style.display = 'none';
 
   const drawer = mountCommunityDrawer({ menuBtn });
+
+  function openRules() {
+    haptic('light');
+    const rules = [
+      ['Treat people well.', 'No harassment, hate speech, threats, or ganging up on someone.'],
+      ['Keep the chat readable.', 'No spam, flooding, repeated messages, or unnecessary all-caps.'],
+      ['Keep it safe for everyone.', 'No NSFW, gore, illegal content, or links to it.'],
+      ['Protect privacy.', "Don't share personal details, addresses, phone numbers, or private conversations — yours or anyone else's."],
+      ['Be real.', "Don't impersonate players, staff, Lumine, or bots."],
+      ['No advertising.', "Don't promote other groups, channels, or services without staff permission."],
+      ['Use the right place.', 'Account, payment, and bug issues belong in Support Chat, not global chat.'],
+      ["Report, don't fight.", 'If something feels wrong, report the message and let staff handle it.'],
+      ['Everyone is welcome.', 'English, Hindi, and Hinglish are all fine — just keep it understandable.'],
+      ['Consequences.', 'Breaking these rules can lead to a warning, mute, or ban. Serious cases are handled immediately.'],
+    ];
+
+    const list = el('div', { class: 'gcx-rules-list' });
+    rules.forEach(([title, body], i) => {
+      list.append(el('div', { class: 'gcx-rule' },
+        el('span', { class: 'gcx-rule-num', text: String(i + 1).padStart(2, '0') }),
+        el('div', { class: 'gcx-rule-copy' },
+          el('b', { text: title }),
+          el('span', { text: body })),
+      ));
+    });
+
+    openSheet(el('div', { class: 'gcx-rules' },
+      el('div', { class: 'gcx-rules-head' },
+        el('span', { class: 'gcx-rules-ic' }, icon('notebook-pen', '', 1.9)),
+        el('div', {},
+          el('h2', { class: 'gcx-rules-title', text: 'Community rules' }),
+          el('p', {
+            class: 'gcx-rules-sub',
+            text: 'A few simple things that keep this room welcoming for everyone.',
+          }))),
+      list,
+      el('p', {
+        class: 'gcx-rules-foot',
+        text: 'By chatting in Community, you agree to these rules.',
+      }),
+    ), { sheetClass: 'gcx-rules-sheet' });
+  }
 
   const reducedMotion = REDUCED_MOTION;
 
