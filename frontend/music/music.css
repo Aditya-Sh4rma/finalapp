@@ -2787,17 +2787,6 @@
   text-align: center;
   box-shadow: 0 24px 70px -34px rgba(0, 0, 0, .75);
 }
-.mr-stop-icon {
-  width: 56px;
-  height: 56px;
-  margin: 0 auto 13px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-.mr-stop-icon svg { width: 26px; height: 26px; }
 .mr-stop-title {
   margin: 0;
   font: inherit;
@@ -2838,3 +2827,23 @@
 }
 .mr-stop-primary:active,
 .mr-stop-secondary:active { transform: scale(.985); }
+
+/* Room creation/open: one clean loading frame */
+.mr-room-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--bg);
+}
+.mr-room-loader {
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--border-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: mr-room-spin .7s linear infinite;
+}
+@keyframes mr-room-spin { to { transform: rotate(360deg); } }

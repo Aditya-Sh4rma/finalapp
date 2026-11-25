@@ -1,10 +1,10 @@
-import { api } from '../js/api.js?v=20261125h';
-import { store } from '../js/store.js?v=20261125h';
-import { el, icon, toast, openSheet } from '../js/ui.js?v=20261125h';
-import { navigate, onCleanup } from '../js/router.js?v=20261125h';
-import { haptic } from '../js/tg.js?v=20261125h';
-import { mountCommunityDrawer } from '../js/community.js?v=20261125h';
-import { initAudio, unlockAudio } from './audio.js?v=20261125h';
+import { api } from '../js/api.js?v=20261125i';
+import { store } from '../js/store.js?v=20261125i';
+import { el, icon, toast, openSheet } from '../js/ui.js?v=20261125i';
+import { navigate, onCleanup } from '../js/router.js?v=20261125i';
+import { haptic } from '../js/tg.js?v=20261125i';
+import { mountCommunityDrawer } from '../js/community.js?v=20261125i';
+import { initAudio, unlockAudio } from './audio.js?v=20261125i';
 
 let viewGen = 0;
 let creating = false;

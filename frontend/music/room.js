@@ -1,14 +1,14 @@
-import { api, devAuth } from '../js/api.js?v=20261125h';
-import { store } from '../js/store.js?v=20261125h';
-import { el, toast } from '../js/ui.js?v=20261125h';
-import { navigate, onCleanup } from '../js/router.js?v=20261125h';
-import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261125h';
+import { api, devAuth } from '../js/api.js?v=20261125i';
+import { store } from '../js/store.js?v=20261125i';
+import { el, toast } from '../js/ui.js?v=20261125i';
+import { navigate, onCleanup } from '../js/router.js?v=20261125i';
+import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261125i';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
          onAudioEnded, syncServerTime, pauseLocal, nowMs, isPlaying,
-         isUnlocked, hasCurrentSource } from './audio.js?v=20261125h';
-import { miniPlayer } from './miniPlayer.js?v=20261125h';
-import { openInviteSheet } from '../js/musicRooms.js?v=20261125h';
+         isUnlocked, hasCurrentSource } from './audio.js?v=20261125i';
+import { miniPlayer } from './miniPlayer.js?v=20261125i';
+import { openInviteSheet } from '../js/musicRooms.js?v=20261125i';
 
 let viewGen = 0;
 
@@ -34,7 +34,7 @@ const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
 const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
 const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
 
-const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261125h';
+const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261125i';
 
 function botAvatar(cls = '') {
   return el('img', {
@@ -74,8 +74,15 @@ export async function render(container, params) {
   const roomId = params.id;
   const myId = store.me?.id ?? null;
 
+  const loader = el('div', {
+    class: 'mr-room-loading', role: 'status', 'aria-label': 'Loading music room',
+  }, el('span', { class: 'mr-room-loader', 'aria-hidden': 'true' }));
+  document.body.append(loader);
+  onCleanup(() => loader.remove());
+
+  /* Build the whole room off-DOM. Nothing pops in piece by piece; the
+     loader is replaced only after the first state and artwork are ready. */
   const root = el('div', { class: 'mr-root mr-room-page' });
-  document.body.append(root);
   onCleanup(() => { if (root.parentNode) root.remove(); });
 
   initAudio();
@@ -1482,7 +1489,6 @@ export async function render(container, params) {
       class: 'mr-stop-primary', type: 'button', text: 'Stop music',
     });
     const card = el('div', { class: 'mr-stop-card' },
-      el('span', { class: 'mr-stop-icon' }, svgIcon(P_END)),
       el('h2', { class: 'mr-stop-title', text: 'Stop the music?' }),
       el('p', {
         class: 'mr-stop-text',
@@ -1609,4 +1615,18 @@ export async function render(container, params) {
   });
 
   await loadInitial();
+
+  /* Keep the loader until the first thumbnail is decoded, then swap the
+     entire room into the DOM in one frame. */
+  if (thumbEl.getAttribute('src')) {
+    try {
+      await Promise.race([
+        thumbEl.decode(),
+        new Promise((resolve) => setTimeout(resolve, 1800)),
+      ]);
+    } catch (_) {}
+  }
+  if (viewGen !== gen) return;
+  loader.remove();
+  document.body.append(root);
 }

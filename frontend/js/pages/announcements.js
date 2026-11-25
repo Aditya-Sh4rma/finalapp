@@ -1,8 +1,8 @@
-import { api } from '../api.js?v=20261125h';
-import { el, icon, timeAgo, toast, openSheet } from '../ui.js?v=20261125h';
-import { haptic } from '../tg.js?v=20261125h';
-import { onCleanup } from '../router.js?v=20261125h';
-import { mountCommunityDrawer } from '../community.js?v=20261125h';
+import { api } from '../api.js?v=20261125i';
+import { el, icon, timeAgo, toast, openSheet } from '../ui.js?v=20261125i';
+import { haptic } from '../tg.js?v=20261125i';
+import { onCleanup } from '../router.js?v=20261125i';
+import { mountCommunityDrawer } from '../community.js?v=20261125i';
 
 const KIND_LABEL = {
   update: 'App update',
