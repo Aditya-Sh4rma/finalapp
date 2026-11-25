@@ -429,10 +429,9 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
                 return
 
             if status == "playing":
-                kind = "video" if mode == "video" else "audio"
                 rooms.lumine_edit(
                     room, status_msg["id"], "song",
-                    f"Playing ({kind}): {track['title']}",
+                    f"Lumine started {track['title']}",
                     data={"video_id": track["video_id"],
                           "title": track["title"],
                           "duration": track["duration"],
@@ -498,8 +497,7 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
     pos = len(room["queue"])
     rooms.lumine_edit(
         room, status_msg["id"], "queue",
-        f"Queued #{pos}: {track['title']}\n"
-        f"{_fmt_duration(track['duration'])}. Added by {uname}",
+        f"Lumine queued {track['title']} · {_fmt_duration(track['duration'])}",
         data={"position": pos, "total_queue": pos,
               "video_id": track["video_id"],
               "title": track["title"],

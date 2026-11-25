@@ -162,7 +162,7 @@ async def _next_song(room: dict, skipped: bool = False,
 
     if skipped and room["current"]:
         cur = room["current"]["title"]
-        note = f"Skipped: {cur}"
+        note = f"Lumine skipped {cur}"
         if skipped_by:
             note += f" (by {skipped_by})"
         if room["queue"]:

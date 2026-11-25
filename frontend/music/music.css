@@ -2775,3 +2775,11 @@
   .mr-room-page .mr-ctrl:active,
   .mr-room-page .mr-hdr-btn:active { transform: none; }
 }
+
+.mr-room-page .mr-closed-title {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 500;
+  text-align: center;
+}
