@@ -1,11 +1,13 @@
-import { api } from '../api.js?v=20261125s';
-import { store } from '../store.js?v=20261125s';
-import { navigate, onCleanup } from '../router.js?v=20261125s';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125s';
-import { haptic } from '../tg.js?v=20261125s';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125s';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125s';
-import { renderStreakCard } from '../../streak/card.js?v=20261125s';
+import { api } from '../api.js?v=20261125t';
+import { store } from '../store.js?v=20261125t';
+import { navigate, onCleanup } from '../router.js?v=20261125t';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125t';
+import { haptic, openInvoice } from '../tg.js?v=20261125t';
+import { starIcon } from '../badges.js?v=20261125t';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125t';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125t';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125t';
+import { renderStreakCard } from '../../streak/card.js?v=20261125t';
 
 let spinning = false;
 let rotation = 0;
@@ -104,7 +106,8 @@ export async function render(container, params, query = {}) {
         el('div', { class: 'jp-post-kicker' }, 'WHEEL OF FORTUNE'),
         el('div', { class: 'jp-post-title', text: 'JACKPOT SPIN' }),
         el('div', { class: 'jp-post-sub' }, 'Spin • Win • Collect'),
-        el('div', { class: 'jp-post-cost' }, coinIcon(13), el('span', {}, `${fmt(info.cost)} COINS`)),
+        el('div', { class: 'jp-post-cost' }, icon('gift'),
+          el('span', {}, info.free_available ? 'FREE SPIN READY' : 'DAILY FREE SPIN')),
       ),
       el('div', { class: 'jp-post-chev', 'aria-hidden': 'true' }),
     );
@@ -126,6 +129,21 @@ export async function renderPlay(container) {
   container.innerHTML = '';
   spinning = false;
 
+  let actionHost = null;
+  let statusEl = null;
+  let resetEl = null;
+  let starBalanceText = null;
+  let resetHandled = false;
+  let resultTimer = null;
+
+  starBalanceText = el('b', { text: fmt(info.star_balance || 0) });
+  const starChip = el('button', {
+    class: 'spd-star-chip',
+    type: 'button',
+    'aria-label': 'Open Star wallet',
+    onclick: () => { haptic('light'); openStarsSheet(); },
+  }, starIcon(15), starBalanceText, el('span', { class: 'spd-star-plus', text: '+' }));
+
   container.append(
     el('div', { class: 'spk-head jp-play-head' },
       el('button', { class: 'spk-back', 'aria-label': 'Back', onclick: () => {
@@ -134,10 +152,7 @@ export async function renderPlay(container) {
       el('div', { class: 'spk-head-title' },
         el('span', { class: 'spk-kicker', text: 'ARCADE' }),
         el('span', { class: 'spk-name', text: 'Lucky Spin' })),
-      el('span', { class: 'jp-balance', title: 'Spins available' },
-        icon('zap'),
-        el('b', { id: 'jp-bal', text: spinCount(info.balance, info.cost) }),
-        el('span', { class: 'jp-balance-label', text: 'SPINS' })),
+      starChip,
     ),
     el('div', { class: 'jp-hero' },
       el('div', { class: 'jp-hero-kicker' },
@@ -153,10 +168,6 @@ export async function renderPlay(container) {
     el('div', { class: 'wheel-rot' }, wheelLayers(FACE)),
   );
   wheel.append(el('div', { class: 'wheel-hub' }, el('span', { text: 'SPIN' })));
-  const statusEl = el('p', {
-    class: 'spk-status jp-status', role: 'status', 'aria-live': 'polite',
-    text: 'Every spin wins a prize.',
-  });
 
   const stage = el('div', { class: 'jp-wheel-stage' },
     el('div', { class: 'jp-wheel-glow' }),
@@ -166,103 +177,280 @@ export async function renderPlay(container) {
     el('div', { class: 'jp-pointer' },
       el('span', { class: 'jp-pointer-gem' })),
     el('div', { class: 'jp-sparkles' },
-      ...[0, 1, 2, 3].map((i) => el('i', { class: `jp-spark s${i % 3}`, style: `animation-delay:${i * 1.1}s;left:${12 + i * 22}%` }))),
+      ...[0, 1, 2, 3].map((i) => el('i', {
+        class: `jp-spark s${i % 3}`,
+        style: `animation-delay:${i * 1.1}s;left:${12 + i * 22}%`,
+      }))),
   );
 
-  container.append(
-    el('div', { class: 'jp-console' },
-      el('div', { class: 'jp-console-rail jp-console-top' },
-        el('span', { class: 'jp-console-label' },
-          el('i', { class: 'jp-console-spark', text: '✦' }),
-          el('span', { text: 'LUCKY DRAW' })),
-        el('span', { class: 'jp-console-count', text: `${SEGMENTS.length} PRIZES` }),
-      ),
-      el('div', { class: 'jp-wheel-zone' }, stage),
-      el('div', { class: 'jp-console-foot' },
-        el('span', { class: 'jp-console-prize' },
-          coinIcon(10),
-          el('span', { text: 'COINS' })),
-        el('i', { class: 'jp-console-sep' }),
-        el('span', { class: 'jp-console-prize' },
-          icon('crown'),
-          el('span', { text: 'CHARACTERS' })),
-      ),
-    ),
-    statusEl,
+  const consoleEl = el('div', { class: 'jp-console' },
+    el('div', { class: 'jp-console-rail jp-console-top' },
+      el('span', { class: 'jp-console-label' },
+        el('i', { class: 'jp-console-spark', text: '✦' }),
+        el('span', { text: 'LUCKY DRAW' })),
+      el('span', { class: 'jp-console-count', text: `${SEGMENTS.length} PRIZES` })),
+    el('div', { class: 'jp-wheel-zone' }, stage),
+    el('div', { class: 'jp-console-foot' },
+      el('span', { class: 'jp-console-prize' },
+        coinIcon(10), el('span', { text: 'COINS' })),
+      el('i', { class: 'jp-console-sep' }),
+      el('span', { class: 'jp-console-prize' },
+        icon('crown'), el('span', { text: 'CHARACTERS' }))),
   );
 
-  const cta = el('button', {
-    class: 'jp-cta',
-    'aria-label': `Spin the wheel for ${fmt(info.cost)} coins`,
-    onclick: () => doSpin(),
-  },
-    el('span', { class: 'jp-cta-ic' }, icon('zap')),
-    el('span', { class: 'jp-cta-copy' },
-      el('span', { class: 'jp-cta-main', text: 'SPIN THE WHEEL' }),
-      el('span', { class: 'jp-cta-sub', text: 'Tap to try your luck' })),
-    el('span', { class: 'jp-cta-cost' }, coinIcon(12), el('span', {}, fmt(info.cost))),
-  );
-  if (!info.can_afford) {
-    cta.setAttribute('disabled', '');
-    statusEl.textContent = "You don't have enough coins for a spin.";
+  actionHost = el('div', { class: 'spd-actions' });
+  resetEl = el('p', { class: 'spd-reset' });
+  statusEl = el('p', {
+    class: 'spk-status jp-status', role: 'status', 'aria-live': 'polite',
+    text: 'Free spin ready.',
+  });
+  container.append(consoleEl, actionHost, resetEl, statusEl);
+
+  onCleanup(() => {
+    spinning = false;
+    clearInterval(resetTimer);
+    clearTimeout(resultTimer);
+  });
+
+  function applyState(next) {
+    if (!next) return;
+    info = { ...info, ...next };
+    if (starBalanceText) starBalanceText.textContent = fmt(info.star_balance || 0);
+    renderActions();
+    updateReset();
   }
-  container.append(cta);
 
-  onCleanup(() => { spinning = false; });
+  async function refreshState() {
+    try {
+      applyState(await api.get('/spin/info', undefined, { timeout: 15000 }));
+    } catch (_) {}
+  }
 
-  async function doSpin() {
+  function actionCard({ iconNode, title, sub, disabled = false, tone = '', onClick }) {
+    return el('button', {
+      class: `spd-action${tone ? ' ' + tone : ''}`,
+      type: 'button',
+      disabled: disabled ? '' : null,
+      'aria-disabled': String(disabled),
+      onclick: disabled ? null : onClick,
+    },
+      el('span', { class: 'spd-action-ic' }, iconNode),
+      el('span', { class: 'spd-action-title', text: title }),
+      el('span', { class: 'spd-action-sub', text: sub }),
+    );
+  }
+
+  function renderActions() {
+    if (!actionHost) return;
+    actionHost.classList.toggle('is-busy', spinning);
+    const paid = info.paid_cost;
+    const paidMaxed = !!info.paid_maxed;
+    const canPay = !paidMaxed && !spinning;
+    const adReady = adsConfigured();
+    const free = actionCard({
+      iconNode: icon('gift', '', 1.9),
+      title: 'Free spin',
+      sub: info.free_available ? '1 free today' : 'Used today',
+      disabled: !info.free_available || spinning,
+      tone: 'is-free',
+      onClick: () => runSpin(() => api.post('/spin/free')),
+    });
+    const ad = actionCard({
+      iconNode: icon('zap', '', 1.9),
+      title: 'Watch ad',
+      sub: !info.ad_available ? 'Used today' : adReady ? '1 free spin' : 'Ads soon',
+      disabled: !info.ad_available || !adReady || spinning,
+      tone: 'is-ad',
+      onClick: runAdSpin,
+    });
+    const starSub = paidMaxed
+      ? 'Limit reached'
+      : `${paid}★${info.star_balance < paid ? ' · tap to add' : ''}`;
+    const star = actionCard({
+      iconNode: starIcon(22),
+      title: 'New spin',
+      sub: starSub,
+      disabled: !canPay,
+      tone: 'is-star',
+      onClick: () => {
+        if (!paid) return;
+        if (info.star_balance < paid) {
+          haptic('light');
+          openStarsSheet();
+          return;
+        }
+        runSpin(() => api.post('/spin/star'));
+      },
+    });
+    actionHost.replaceChildren(free, ad, star);
+  }
+
+  function updateReset() {
+    if (!resetEl) return;
+    const at = Date.parse(info.reset_at || '');
+    if (!Number.isFinite(at)) {
+      resetEl.textContent = '';
+      return;
+    }
+    const left = Math.max(0, at - Date.now());
+    if (left <= 0) {
+      resetEl.textContent = 'Spins reset now';
+      if (!resetHandled) {
+        resetHandled = true;
+        refreshState();
+      }
+      return;
+    }
+    const total = Math.floor(left / 1000);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    resetEl.textContent = `Resets in ${h}h ${String(m).padStart(2, '0')}m`;
+  }
+
+  function statusAfterSpin() {
+    if (info.free_available) return 'Free spin ready.';
+    if (info.ad_available) return 'Watch an ad for another free spin.';
+    if (info.paid_maxed) return "Today's spins are done. Come back after reset.";
+    return `Next spin: ${info.paid_cost}★`;
+  }
+
+  function executeSpin(request, { silentError = false } = {}) {
+    request().then((res) => {
+      const result = res && res.result ? res.result : res;
+      if (!result || !result.outcome) throw new Error('Spin failed');
+      const segIdx = SEG_IDX[result.outcome] ?? 0;
+      const target = 360 * 6 + (360 - (segIdx * SEG + SEG / 2)) - (rotation % 360);
+      rotation += target + (Math.random() * 12 - 6);
+      const rot = wheel.querySelector('.wheel-rot');
+      rot.style.transition = 'transform 4.6s cubic-bezier(.1,.82,.18,1)';
+      rot.style.transform = `rotate(${rotation}deg)`;
+      resultTimer = setTimeout(() => {
+        if (!container.isConnected) return;
+        const face = wheel.querySelector('.wheel-face');
+        const oldGlow = face.querySelector('.wheel-win-glow');
+        if (oldGlow) oldGlow.remove();
+        face.append(el('div', {
+          class: 'wheel-win-glow',
+          style: `background:conic-gradient(from ${segIdx * SEG}deg, rgba(255,255,255,.20) 0 ${SEG}deg, transparent ${SEG}deg 360deg)`,
+        }));
+        showResult(result);
+        spinning = false;
+        applyState(res && res.state);
+        store.refreshMe();
+        statusEl.textContent = statusAfterSpin();
+        renderActions();
+      }, 4900);
+    }).catch((e) => {
+      spinning = false;
+      renderActions();
+      statusEl.textContent = statusAfterSpin();
+      if (!silentError) toast(e.message || 'Spin failed', 'error');
+      haptic('error');
+    });
+  }
+
+  function runSpin(request, opts = {}) {
     if (spinning) return;
     spinning = true;
     haptic('medium');
-    cta.setAttribute('disabled', '');
-    cta.classList.add('loading');
     statusEl.textContent = 'Spinning the wheel…';
+    renderActions();
+    executeSpin(request, opts);
+  }
 
-    let result;
-    try {
-      result = await api.post('/spin');
-    } catch (e) {
-      spinning = false;
-      cta.classList.remove('loading');
-      if (info.can_afford) cta.removeAttribute('disabled');
-      statusEl.textContent = info.can_afford
-        ? 'Every spin wins a prize.'
-        : "You don't have enough coins for a spin.";
-      toast(e.message, 'error');
+  async function runAdSpin() {
+    if (spinning) return;
+    if (!adsConfigured()) {
+      toast('Rewarded ads are not available yet.', 'error');
       return;
     }
-
-    const segIdx = SEG_IDX[result.outcome] ?? 0;
-    const target = 360 * 6 + (360 - (segIdx * SEG + SEG / 2)) - (rotation % 360);
-    rotation += target + (Math.random() * 12 - 6);
-    const rot = wheel.querySelector('.wheel-rot');
-    rot.style.transition = 'transform 4.6s cubic-bezier(.1,.82,.18,1)';
-    rot.style.transform = `rotate(${rotation}deg)`;
-
-    setTimeout(() => {
-      const face = wheel.querySelector('.wheel-face');
-      const oldGlow = face.querySelector('.wheel-win-glow');
-      if (oldGlow) oldGlow.remove();
-      face.append(el('div', {
-        class: 'wheel-win-glow',
-        style: `background:conic-gradient(from ${segIdx * SEG}deg, rgba(255,255,255,.20) 0 ${SEG}deg, transparent ${SEG}deg 360deg)`,
-      }));
-      showResult(result);
-      const bal = document.getElementById('jp-bal');
-      if (bal) bal.textContent = spinCount(result.balance_after, info.cost);
-      store.refreshMe();
-      info.balance = result.balance_after;
-      info.can_afford = result.balance_after >= info.cost;
-      spinning = false;
-      cta.classList.remove('loading');
-      if (info.can_afford) {
-        cta.removeAttribute('disabled');
-        statusEl.textContent = 'Every spin wins a prize.';
-      } else {
-        cta.setAttribute('disabled', '');
-        statusEl.textContent = "You don't have enough coins for another spin.";
+    if (!info.ad_available) return;
+    spinning = true;
+    haptic('medium');
+    statusEl.textContent = 'Loading ad…';
+    renderActions();
+    try {
+      const token = await api.post('/spin/ad/start');
+      statusEl.textContent = 'Watch the full ad to earn a spin…';
+      const ad = await showRewardedAd();
+      if (!ad.ok) {
+        const msg = ad.reason === 'not_completed'
+          ? 'Watch the full ad to earn a spin.' : 'No ad available right now.';
+        toast(msg, 'error');
+        spinning = false;
+        renderActions();
+        statusEl.textContent = statusAfterSpin();
+        return;
       }
-    }, 4900);
+      statusEl.textContent = 'Spinning the wheel…';
+      executeSpin(() => api.post('/spin/ad/claim', { token: token.token }));
+    } catch (e) {
+      spinning = false;
+      renderActions();
+      statusEl.textContent = statusAfterSpin();
+      toast(e.message || 'Could not load the ad.', 'error');
+    }
+  }
+
+  function openStarsSheet() {
+    haptic('light');
+    let amount = 10;
+    const input = el('input', {
+      class: 'spd-topup-input', type: 'number', min: '10', step: '1',
+      inputmode: 'numeric', value: '10', 'aria-label': 'Star amount',
+    });
+    const presets = el('div', { class: 'spd-topup-presets' },
+      ...[10, 25, 50, 100].map((n) => el('button', {
+        class: 'spd-topup-preset', type: 'button', text: `${n}★`,
+        onclick: () => { amount = n; input.value = String(n); },
+      })));
+    const note = el('p', {
+      class: 'spd-topup-note',
+      text: 'Minimum 10 Stars. Stars are added to your in-app wallet.',
+    });
+    const submit = el('button', {
+      class: 'btn btn-primary btn-block mt-16', type: 'button', text: 'Continue to Telegram',
+    });
+    const sheet = openSheet(el('div', { class: 'spd-topup-sheet' },
+      el('h2', { class: 'sheet-title', text: 'Add Stars' }),
+      el('p', { class: 'sheet-sub', text: 'Top up with Telegram Stars and use them for spins.' }),
+      el('label', { class: 'form-label', text: 'Amount' }, input),
+      presets, note, submit,
+    ), { sheetClass: 'spd-topup-wrap' });
+    input.addEventListener('input', () => { amount = Number(input.value) || 0; });
+    submit.addEventListener('click', async () => {
+      const value = Number(input.value);
+      if (!Number.isInteger(value) || value < 10) {
+        toast('Minimum top-up is 10 Stars', 'error');
+        input.focus();
+        return;
+      }
+      if (submit.disabled) return;
+      submit.disabled = true;
+      submit.textContent = 'Opening…';
+      try {
+        const res = await api.post('/stars/topup/invoice', { amount: value }, { timeout: 20000 });
+        const status = await openInvoice(res.invoice_link);
+        if (status === 'paid') {
+          sheet?.close();
+          toast('Stars added. Balance will refresh in a moment.');
+          setTimeout(refreshState, 1200);
+          setTimeout(refreshState, 3500);
+        } else if (status === 'cancelled' || status === 'failed') {
+          toast('Payment was not completed.', 'error');
+          submit.disabled = false;
+          submit.textContent = 'Continue to Telegram';
+        } else {
+          toast('Open this app inside Telegram to top up Stars.', 'error');
+          submit.disabled = false;
+          submit.textContent = 'Continue to Telegram';
+        }
+      } catch (e) {
+        toast(e.message || 'Could not open the Stars invoice.', 'error');
+        submit.disabled = false;
+        submit.textContent = 'Continue to Telegram';
+      }
+    });
   }
 
   function showResult(result) {
@@ -299,6 +487,11 @@ export async function renderPlay(container) {
     const ov = openSheet(content, { closable: false });
     haptic(result.kind === 'character' && result.character.rarity >= 4 ? 'success' : 'light');
   }
+
+  renderActions();
+  updateReset();
+  statusEl.textContent = statusAfterSpin();
+  const resetTimer = setInterval(updateReset, 1000);
 }
 
 function wheelLayers(size) {

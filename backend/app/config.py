@@ -73,6 +73,10 @@ class Settings:
 
     WELCOME_COINS = _int("WELCOME_COINS", 5000)
     SPIN_COST = _int("SPIN_COST", 200)
+    SPIN_PAID_COSTS = os.getenv("SPIN_PAID_COSTS", "1,2,4,8,16")
+    SPIN_RESET_TZ = os.getenv("SPIN_RESET_TZ", "Asia/Kolkata")
+    STAR_TOPUP_MIN = _int("STAR_TOPUP_MIN", 10)
+    STAR_TOPUP_MAX = _int("STAR_TOPUP_MAX", 1000000)
 
     B2_KEY_ID = os.getenv("B2_KEY_ID", "")
     B2_APPLICATION_KEY = os.getenv("B2_APPLICATION_KEY", "")

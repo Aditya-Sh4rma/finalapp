@@ -56,6 +56,10 @@ messages = LazyCollection("messages", miniapp=True)
 miniapp_users = LazyCollection("miniapp_users", miniapp=True)
 premium_orders = LazyCollection("premium_orders", miniapp=True)
 star_payments = LazyCollection("star_payments", miniapp=True)
+star_topup_orders = LazyCollection("star_topup_orders", miniapp=True)
+star_topup_payments = LazyCollection("star_topup_payments", miniapp=True)
+star_ledger = LazyCollection("star_ledger", miniapp=True)
+spin_ad_tokens = LazyCollection("spin_ad_tokens", miniapp=True)
 follows = LazyCollection("follows", miniapp=True)
 reps = LazyCollection("reps", miniapp=True)
 brickstacker_sessions = LazyCollection("brickstacker_sessions", miniapp=True)
@@ -170,6 +174,28 @@ async def ensure_indexes():
         unique=True,
         name="uniq_telegram_payment_charge",
     )
+    await star_topup_orders.create_index([("user_id", 1), ("status", 1)])
+    await star_topup_orders.create_index([("created_at", 1)])
+    await star_topup_orders.create_index(
+        [("user_id", 1)],
+        unique=True,
+        partialFilterExpression={"status": "pending"},
+        name="uniq_pending_star_topup",
+    )
+    await star_topup_payments.create_index(
+        [("telegram_payment_charge_id", 1)],
+        unique=True,
+        name="uniq_topup_charge",
+    )
+    await star_ledger.create_index([("user_id", 1), ("created_at", -1)])
+    await star_ledger.create_index(
+        [("user_id", 1), ("reference", 1)],
+        unique=True,
+        name="uniq_star_ledger_ref",
+    )
+    await spin_ad_tokens.create_index([("token", 1)], unique=True)
+    await spin_ad_tokens.create_index(
+        [("expires_at", 1)], expireAfterSeconds=0, name="spin_ad_ttl")
 
     await follows.create_index(
         [("follower_id", 1), ("following_id", 1)],

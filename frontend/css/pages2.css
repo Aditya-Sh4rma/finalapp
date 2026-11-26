@@ -1111,3 +1111,136 @@ button.game-card:active {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
+
+/* ===== Daily spin economy ===== */
+.spd-star-chip {
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 17px;
+  background: var(--surface-2);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+.spd-star-chip svg { width: 15px; height: 15px; }
+.spd-star-chip b { font-variant-numeric: tabular-nums; }
+.spd-star-plus { margin-left: 2px; color: var(--accent); font-size: 17px; font-weight: 500; }
+.spd-star-chip:active { transform: scale(.96); }
+
+.spd-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 16px 0;
+}
+.spd-actions.is-busy { opacity: .72; pointer-events: none; }
+.spd-action {
+  min-width: 0;
+  min-height: 92px;
+  padding: 10px 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease, background .15s ease, opacity .15s ease;
+}
+.spd-action:active { transform: scale(.97); background: var(--hover-soft); }
+.spd-action:disabled { opacity: .42; pointer-events: none; }
+.spd-action-ic {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.spd-action-ic svg { width: 21px; height: 21px; }
+.spd-action.is-star .spd-action-ic {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+.spd-action.is-ad .spd-action-ic {
+  background: rgba(var(--accent-rgb), .12);
+}
+.spd-action-title {
+  max-width: 100%;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spd-action-sub {
+  max-width: 100%;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spd-reset {
+  margin: 10px 16px 0;
+  color: var(--text-2);
+  font-size: 12px;
+  text-align: center;
+  min-height: 16px;
+}
+
+.spd-topup-sheet { padding-top: 2px; }
+.spd-topup-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+}
+.spd-topup-input:focus { outline: none; border-color: var(--accent); }
+.spd-topup-presets {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.spd-topup-preset {
+  flex: 1;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.spd-topup-preset:active { background: var(--hover-soft); }
+.spd-topup-note {
+  margin: 10px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.spd-topup-wrap { padding-top: 18px; }

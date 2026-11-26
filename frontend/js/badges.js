@@ -1,4 +1,4 @@
-import { el } from './ui.js?v=20261125s';
+import { el } from './ui.js?v=20261125t';
 
 /* The only frontend badge map. To add a badge, add one entry here and one
    entry to BADGES in backend/app/status.py. Unknown ids render nothing. */
@@ -41,6 +41,15 @@ function svgFor(badge, size) {
   svg.style.width = 'auto';
   svg.style.display = 'block';
   svg.style.pointerEvents = 'none';
+  return svg;
+}
+
+/* Exact star glyph for currency/UI use, without badge semantics. */
+export function starIcon(size = 16) {
+  const svg = svgFor('star', size);
+  svg.removeAttribute('role');
+  svg.removeAttribute('aria-label');
+  svg.setAttribute('aria-hidden', 'true');
   return svg;
 }
 

@@ -130,6 +130,10 @@ async def create_invoice(user_id: int, plan_id: str | None = None) -> str:
 async def _validate_order(payload, user_id, amount, currency,
                           allowed_statuses=("pending",),
                           ) -> tuple[dict | None, str | None]:
+    if isinstance(payload, str) and payload.startswith("topup:"):
+        from backend.app.services import star_wallet
+        return await star_wallet.validate_order(
+            payload, user_id, amount, currency, allowed_statuses)
     if not isinstance(payload, str) or not payload or len(payload) > 128:
         return None, "Order not found"
     try:
@@ -251,6 +255,10 @@ async def handle_successful_payment(payment: dict, from_user_id) -> bool:
     if not isinstance(payment, dict):
         return False
     payload = payment.get("invoice_payload")
+    if isinstance(payload, str) and payload.startswith("topup:"):
+        from backend.app.services import star_wallet
+        return await star_wallet.handle_successful_payment(payment, from_user_id)
+
     amount = payment.get("total_amount")
     currency = payment.get("currency")
     charge_id = payment.get("telegram_payment_charge_id")
@@ -342,6 +350,10 @@ async def handle_successful_payment(payment: dict, from_user_id) -> bool:
 async def handle_refunded_payment(payment: dict, user_id=None) -> bool:
     if not isinstance(payment, dict):
         return False
+    from backend.app.services import star_wallet
+    topup = await star_wallet.handle_refunded_payment(payment)
+    if topup is not None:
+        return topup
     charge_id = payment.get("telegram_payment_charge_id")
     if not isinstance(charge_id, str) or not charge_id:
         return False
