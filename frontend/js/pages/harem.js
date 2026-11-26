@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126d';
-import { store } from '../store.js?v=20261126d';
-import { navigate, onCleanup } from '../router.js?v=20261126d';
+import { api } from '../api.js?v=20261126e';
+import { store } from '../store.js?v=20261126e';
+import { navigate, onCleanup } from '../router.js?v=20261126e';
 import {
   el, icon, fmt, toast, charCard, skeletonGrid, emptyState,
   openSheet, artImg, rarityGem,
-} from '../ui.js?v=20261126d';
-import { haptic } from '../tg.js?v=20261126d';
-import { openOptionSheet } from '../filterSheet.js?v=20261126d';
+} from '../ui.js?v=20261126e';
+import { haptic } from '../tg.js?v=20261126e';
+import { openOptionSheet } from '../filterSheet.js?v=20261126e';
 
 const RARITIES = [
   { v: null, label: 'All rarities', color: '#9691AE' },
@@ -243,7 +243,7 @@ export async function render(container) {
     results.innerHTML = '';
     if (!cache.length) {
       results.append(emptyState(
-        'crown',
+        null,
         q || rarity || scope !== 'all' ? 'No matches found' : 'Your harem is empty',
         q || rarity || scope !== 'all'
           ? 'Try a different search or filter.'

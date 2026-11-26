@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126d';
-import { store } from '../store.js?v=20261126d';
-import { navigate, onCleanup } from '../router.js?v=20261126d';
+import { api } from '../api.js?v=20261126e';
+import { store } from '../store.js?v=20261126e';
+import { navigate, onCleanup } from '../router.js?v=20261126e';
 import {
   el, icon, fmt, toast, emptyState, coinDot, artImg, rarityGem,
-} from '../ui.js?v=20261126d';
-import { haptic } from '../tg.js?v=20261126d';
-import { openOptionSheet } from '../filterSheet.js?v=20261126d';
-import { badgeEl } from '../badges.js?v=20261126d';
+} from '../ui.js?v=20261126e';
+import { haptic } from '../tg.js?v=20261126e';
+import { openOptionSheet } from '../filterSheet.js?v=20261126e';
+import { badgeEl } from '../badges.js?v=20261126e';
 
 const TABS = [
   ['browse', 'Browse'],
@@ -286,7 +286,7 @@ export async function render(container, params, query = {}) {
   function showEmpty() {
     results.innerHTML = '';
     const m = emptyForTab();
-    results.append(emptyState('gavel', m.title, m.sub, m.action));
+    results.append(emptyState(null, m.title, m.sub, m.action));
   }
 
   function showSkeleton() {

@@ -10,7 +10,7 @@ import logging
 from fastapi import APIRouter, Header, HTTPException, Request
 
 from backend.app.config import settings
-from backend.app.services import premium_payments
+from backend.app.services import bot_notify, premium_payments
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,9 @@ async def telegram_webhook(
 
     if isinstance(update, dict):
         try:
+            message = update.get("message")
+            if message:
+                await bot_notify.handle_message_update(message)
             await premium_payments.handle_update(update)
         except Exception:
             # Always acknowledge Telegram. A 5xx makes it retry the same

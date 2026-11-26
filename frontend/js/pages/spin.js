@@ -1,14 +1,14 @@
-import { coin } from '../coin.js?v=20261126d';
-import { api } from '../api.js?v=20261126d';
-import { store } from '../store.js?v=20261126d';
-import { navigate, onCleanup } from '../router.js?v=20261126d';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261126d';
-import { haptic, openInvoice } from '../tg.js?v=20261126d';
-import { telegramStarIcon } from '../telegramStar.js?v=20261126d';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261126d';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261126d';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261126d';
-import { renderStreakCard } from '../../streak/card.js?v=20261126d';
+import { coin } from '../coin.js?v=20261126e';
+import { api } from '../api.js?v=20261126e';
+import { store } from '../store.js?v=20261126e';
+import { navigate, onCleanup } from '../router.js?v=20261126e';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261126e';
+import { haptic, openInvoice } from '../tg.js?v=20261126e';
+import { telegramStarIcon } from '../telegramStar.js?v=20261126e';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261126e';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261126e';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261126e';
+import { renderStreakCard } from '../../streak/card.js?v=20261126e';
 
 let spinning = false;
 let rotation = 0;
@@ -236,6 +236,7 @@ export async function renderPlay(container) {
     const paidMaxed = !!info.paid_maxed;
     const freeAvailable = !!info.free_available;
     const adReady = adsConfigured();
+    const premium = !!store.me?.is_premium || !!store.me?.is_staff;
     const primarySub = freeAvailable
       ? '1 free today'
       : paidMaxed
@@ -263,8 +264,11 @@ export async function renderPlay(container) {
     });
     const ad = actionCard({
       iconNode: icon('zap', '', 1.9),
-      title: 'Watch ad',
-      sub: !info.ad_available ? 'Used today' : adReady ? '1 free spin' : 'Ads not found',
+      title: premium ? 'Ad spin' : 'Watch ad',
+      sub: !info.ad_available
+        ? 'Used today'
+        : premium ? 'Included with Premium'
+          : adReady ? '1 free spin' : 'Ads not found',
       disabled: !info.ad_available || spinning,
       tone: 'is-ad',
       onClick: runAdSpin,
@@ -347,17 +351,25 @@ export async function renderPlay(container) {
 
   async function runAdSpin() {
     if (spinning) return;
-    if (!adsConfigured()) {
+    const premium = !!store.me?.is_premium || !!store.me?.is_staff;
+    if (!premium && !adsConfigured()) {
       toast('Ads not found right now. Try again later.');
       return;
     }
     if (!info.ad_available) return;
     spinning = true;
     haptic('medium');
-    statusEl.textContent = 'Loading ad…';
+    statusEl.textContent = premium ? 'Spinning…' : 'Loading ad…';
     renderActions();
     try {
       const token = await api.post('/spin/ad/start');
+      if (premium) {
+        // Premium members skip the ad entirely; the daily ad spin is still
+        // enforced by the one-time server token and the daily limit.
+        statusEl.textContent = 'Spinning the wheel…';
+        executeSpin(() => api.post('/spin/ad/claim', { token: token.token }));
+        return;
+      }
       statusEl.textContent = 'Watch the full ad to earn a spin…';
       const ad = await showRewardedAd();
       if (!ad.ok) {

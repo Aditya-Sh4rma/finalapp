@@ -1,9 +1,8 @@
-import { api } from '../api.js?v=20261126d';
-import { store } from '../store.js?v=20261126d';
-import { navigate } from '../router.js?v=20261126d';
-import { el, icon, fmt, toast, confirmDialog, emptyState, timeAgo, artImg, rarityGem } from '../ui.js?v=20261126d';
-import { coin } from '../coin.js?v=20261126d';
-import { haptic } from '../tg.js?v=20261126d';
+import { api } from '../api.js?v=20261126e';
+import { store } from '../store.js?v=20261126e';
+import { navigate } from '../router.js?v=20261126e';
+import { el, icon, fmt, toast, confirmDialog, emptyState, timeAgo, artImg, rarityGem } from '../ui.js?v=20261126e';
+import { haptic } from '../tg.js?v=20261126e';
 
 const STATUS = {
   pending: { label: 'Pending', cls: 'st-active' },
@@ -46,7 +45,7 @@ export async function render(container, params, query = {}) {
       el('header', { class: 'tr-page-head' },
         el('div', { class: 'tr-page-copy' },
           el('h1', { class: 'tr-page-title', text: 'Trades' }),
-          el('p', { class: 'tr-page-sub', text: 'Character and coin swaps.' })),
+          el('p', { class: 'tr-page-sub', text: 'Character swaps between players.' })),
         newBtn),
     );
   }
@@ -66,11 +65,11 @@ export async function render(container, params, query = {}) {
       const res = await api.get('/trades', { box, limit: 30 });
       list.innerHTML = '';
       if (!res.items.length) {
-        list.append(emptyState('swap',
+        list.append(emptyState(null,
           box === 'incoming' ? 'No incoming trades' : 'No outgoing trades',
           box === 'incoming'
             ? 'When someone offers you a trade it will appear here.'
-            : 'Propose a trade to swap characters or coins with other players.',
+            : 'Propose a trade to swap characters with other players.',
           el('button', {
             class: 'btn btn-primary mt-16', type: 'button',
             onclick: () => navigate('/trades/new'), text: 'New Trade',
@@ -80,7 +79,7 @@ export async function render(container, params, query = {}) {
       res.items.forEach((t) => list.append(tradeCard(t)));
     } catch (e) {
       list.innerHTML = '';
-      list.append(emptyState('x', 'Failed to load trades', e.message,
+      list.append(emptyState(null, 'Failed to load trades', e.message,
         el('button', {
           class: 'btn btn-ghost mt-16', type: 'button', text: 'Try again',
           onclick: load,
@@ -88,16 +87,8 @@ export async function render(container, params, query = {}) {
     }
   }
 
-  function sideItems(items, coins) {
+  function sideItems(items) {
     const wrap = el('div', { class: 'tr-items' });
-    if (coins > 0) {
-      wrap.append(el('div', { class: 'tr-item tr-item-coins' },
-        coin(15),
-        el('span', { class: 'tr-item-copy' },
-          el('b', { text: fmt(coins) }),
-          el('small', { text: 'coins' })),
-      ));
-    }
     items.forEach((it) => {
       const c = it.character;
       wrap.append(
@@ -111,7 +102,7 @@ export async function render(container, params, query = {}) {
         ),
       );
     });
-    if (!items.length && !coins) {
+    if (!items.length) {
       wrap.append(el('span', { class: 'tr-empty-side', text: 'Nothing' }));
     }
     return wrap;
@@ -141,11 +132,11 @@ export async function render(container, params, query = {}) {
       el('div', { class: 'tr-sides' },
         el('div', { class: 'tr-side' },
           el('span', { class: 'tr-side-label', text: isMine ? 'You give' : 'They give' }),
-          sideItems(t.offered, t.offered_coins)),
+          sideItems(t.offered)),
         el('span', { class: 'tr-swap' }, icon('swap', '', 1.8)),
         el('div', { class: 'tr-side' },
           el('span', { class: 'tr-side-label', text: isMine ? 'You get' : 'You give' }),
-          sideItems(t.requested, t.requested_coins)),
+          sideItems(t.requested)),
       ),
     );
 
@@ -187,11 +178,11 @@ export async function render(container, params, query = {}) {
     const confirms = {
       accept: {
         title: 'Accept trade?',
-        body: `You will receive <b>${describeSide(t.offered, t.offered_coins)}</b><br>and give <b>${describeSide(t.requested, t.requested_coins)}</b>.`,
+        body: `You will receive <b>${describeSide(t.offered)}</b><br>and give <b>${describeSide(t.requested)}</b>.`,
         confirmText: 'Accept Trade',
       },
       decline: { title: 'Decline trade?', body: `Trade #${t.id} will be closed.`, confirmText: 'Decline', danger: true },
-      cancel: { title: 'Cancel offer?', body: 'Your locked copies and escrowed coins will be returned.', confirmText: 'Cancel Offer', danger: true },
+      cancel: { title: 'Cancel offer?', body: 'Your locked copies will be returned.', confirmText: 'Cancel Offer', danger: true },
     };
     const ok = await confirmDialog(confirms[action]);
     if (!ok) return;
@@ -212,9 +203,8 @@ export async function render(container, params, query = {}) {
     }
   }
 
-  function describeSide(items, coins) {
+  function describeSide(items) {
     const parts = [];
-    if (coins > 0) parts.push(`${fmt(coins)} coins`);
     items.forEach((it) => {
       const c = it.character;
       parts.push(`${it.quantity}× ${c ? c.name : '#' + it.character_id}`);

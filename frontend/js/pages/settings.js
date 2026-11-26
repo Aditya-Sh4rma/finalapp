@@ -1,11 +1,11 @@
-import { api } from '../api.js?v=20261126d';
-import { store } from '../store.js?v=20261126d';
-import * as theme from '../theme.js?v=20261126d';
-import { navigate } from '../router.js?v=20261126d';
-import { haptic, syncChrome } from '../tg.js?v=20261126d';
-import { avatarEl, el, icon, openSheet, toast } from '../ui.js?v=20261126d';
-import { badgeEl } from '../badges.js?v=20261126d';
-import { openBadgeSheet } from '../premium.js?v=20261126d';
+import { api } from '../api.js?v=20261126e';
+import { store } from '../store.js?v=20261126e';
+import * as theme from '../theme.js?v=20261126e';
+import { navigate } from '../router.js?v=20261126e';
+import { haptic, syncChrome } from '../tg.js?v=20261126e';
+import { avatarEl, el, icon, openSheet, toast } from '../ui.js?v=20261126e';
+import { badgeEl } from '../badges.js?v=20261126e';
+import { openBadgeSheet } from '../premium.js?v=20261126e';
 
 const APP_VERSION = '1.0.0';
 
@@ -89,7 +89,7 @@ function rulesSheet() {
     el('h2', { class: 'st-sheet-title', text: 'Game Rules & Info' }),
 
     h('Getting Started'),
-    p('Welcome to Waifu Realm! Every new player receives a starting balance of 5,000 coins — just open the app and they are yours. Your coins and your collection are tied to your Telegram account, so nothing is lost between sessions.'),
+    p('Welcome to Waifu Realm! Every new player receives a starting balance of 2,500 coins — just open the app and they are yours. Your coins and your collection are tied to your Telegram account, so nothing is lost between sessions.'),
 
     h('Spinning'),
     p('A spin costs 500 coins and gives you one random character. Every character has a rarity — Common, Rare, Legendary, Mythic, Astral or Seraphic — and the rarer the character, the lower the chance of pulling it. Results are decided the moment you spin, so what you see is what you get.'),

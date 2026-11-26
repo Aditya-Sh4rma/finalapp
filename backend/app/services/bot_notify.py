@@ -192,3 +192,45 @@ async def reset_global_notif(target_id: int) -> None:
         )
     except Exception:
         logger.exception("reset_global_notif failed")
+
+
+START_TEXT = (
+    "Welcome to Waifu Realm.\n\n"
+    "Collect characters, trade with other players, and climb the leaderboards.\n\n"
+    "Tap the button below to open the app."
+)
+
+
+async def send_start_message(chat_id: int) -> bool:
+    """Reply to /start with one clean message and the Mini App button."""
+    result = await _api("sendMessage", {
+        "chat_id": chat_id,
+        "text": START_TEXT,
+        "disable_web_page_preview": True,
+        "reply_markup": {
+            "inline_keyboard": [[
+                _web_app_button("Start Mini App", "home"),
+            ]],
+        },
+    })
+    return bool(result)
+
+
+async def handle_message_update(message: dict) -> bool:
+    """Handle plain bot commands the Mini App cares about."""
+    if not isinstance(message, dict):
+        return False
+    sender = message.get("from") or {}
+    if sender.get("is_bot"):
+        return False
+    text = (message.get("text") or "").strip()
+    if not text:
+        return False
+    command = text.split()[0].split("@")[0].lower()
+    chat = message.get("chat") or {}
+    if command != "/start" or chat.get("type") != "private":
+        return False
+    chat_id = chat.get("id")
+    if not chat_id:
+        return False
+    return await send_start_message(int(chat_id))

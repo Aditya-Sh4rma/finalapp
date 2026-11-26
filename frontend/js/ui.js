@@ -1,4 +1,4 @@
-import { Coin } from './coin.js?v=20261126d';
+import { Coin } from './coin.js?v=20261126e';
 
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -321,7 +321,7 @@ export function skeletonGrid(n = 6) {
 
 export function emptyState(iconName, title, subtitle, actionEl = null) {
   return el('div', { class: 'empty-state' },
-    el('div', { class: 'es-icon' }, icon(iconName)),
+    iconName ? el('div', { class: 'es-icon' }, icon(iconName)) : null,
     el('h3', { text: title }),
     el('p', { text: subtitle }),
     actionEl,

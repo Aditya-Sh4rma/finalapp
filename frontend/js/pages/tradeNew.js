@@ -1,21 +1,19 @@
-import { api } from '../api.js?v=20261126d';
-import { store } from '../store.js?v=20261126d';
-import { navigate, onCleanup } from '../router.js?v=20261126d';
-import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt, rarityGem } from '../ui.js?v=20261126d';
-import { haptic } from '../tg.js?v=20261126d';
-import { idText } from '../usernames.js?v=20261126d';
+import { api } from '../api.js?v=20261126e';
+import { store } from '../store.js?v=20261126e';
+import { navigate, onCleanup } from '../router.js?v=20261126e';
+import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt, rarityGem } from '../ui.js?v=20261126e';
+import { haptic } from '../tg.js?v=20261126e';
+import { idText } from '../usernames.js?v=20261126e';
 
 export async function render(container, params, query = {}) {
   let picked = null; // selected offered char entries [{character_id, quantity, character}]
   let wanted = null;
-  let offeredCoins = 0;
-  let wantedCoins = 0;
   let partner = null;
 
   container.append(
     el('button', { class: 'btn btn-ghost btn-sm mb-12', onclick: () => history.back() }, icon('back'), 'Back'),
     el('div', { class: 'sheet-title', text: 'New Trade' }),
-    el('p', { class: 'sheet-sub', text: 'Offer characters and coins. Your items stay locked until the trade is resolved.' }),
+    el('p', { class: 'sheet-sub', text: 'Offer characters. Your items stay locked until the trade is resolved.' }),
   );
 
   /* Partner */
@@ -119,11 +117,6 @@ export async function render(container, params, query = {}) {
   const offerSlot = el('div', { class: 'picked-items' });
   const wantSlot = el('div', { class: 'picked-items' });
 
-  const offerCoinsInput = el('input', { type: 'number', min: '0', placeholder: '0', inputmode: 'numeric' });
-  const wantCoinsInput = el('input', { type: 'number', min: '0', placeholder: '0', inputmode: 'numeric' });
-  offerCoinsInput.addEventListener('input', () => { offeredCoins = parseInt(offerCoinsInput.value, 10) || 0; });
-  wantCoinsInput.addEventListener('input', () => { wantedCoins = parseInt(wantCoinsInput.value, 10) || 0; });
-
   picked = [];
   wanted = [];
 
@@ -163,7 +156,7 @@ export async function render(container, params, query = {}) {
     picked.forEach((p, i) => {
       offerSlot.append(slotRow(p, () => { picked.splice(i, 1); renderSlots(); }));
     });
-    if (!picked.length) offerSlot.append(el('span', { class: 'muted fs-12', text: 'Nothing yet — add characters or coins below.' }));
+    if (!picked.length) offerSlot.append(el('span', { class: 'muted fs-12', text: 'Nothing yet — add a character below.' }));
 
     wantSlot.innerHTML = '';
     wanted.forEach((p, i) => {
@@ -186,20 +179,10 @@ export async function render(container, params, query = {}) {
     el('div', { class: 'form-label', text: 'You give' }),
     offerSlot,
     addOfferBtn,
-    (() => {
-      const w = el('div', { class: 'input-affix mt-8', style: 'max-width:220px' }, offerCoinsInput);
-      w.append(el('span', { class: 'affix', text: 'coins' }));
-      return w;
-    })(),
 
     el('div', { class: 'form-label mt-16', text: 'You want' }),
     wantSlot,
     addWantBtn,
-    (() => {
-      const w = el('div', { class: 'input-affix mt-8', style: 'max-width:220px' }, wantCoinsInput);
-      w.append(el('span', { class: 'affix', text: 'coins' }));
-      return w;
-    })(),
 
     el('button', { class: 'btn btn-primary btn-block mt-20', onclick: submit }, icon('send'), 'Send Trade Offer'),
   );
@@ -213,16 +196,29 @@ export async function render(container, params, query = {}) {
         ? `/users/${partner.id}/collection`
         : '/harem';
       const res = await api.get(path, { sort: 'value', limit: 60 });
-      const avail = res.items.filter((c) => Number(c.available ?? c.owned ?? 0) > 0);
+      const avail = res.items || [];
       const grid = el('div', { class: 'char-grid' });
       avail.forEach((c) => {
         const extraOwned = (excludeList || [])
           .filter((p) => p.character_id === c.id)
           .reduce((s, p) => s + p.quantity, 0);
         const art = buildCharArt(c);
-        const have = Number(c.available ?? c.owned ?? 1);
-        art.append(el('span', { class: 'count-chip', text: `x${Math.max(0, have - extraOwned)}` }));
-        grid.append(el('div', { class: 'char-card', onclick: () => { ov.close(); onPick({ ...c, available: Math.max(0, have - extraOwned) }); } },
+        const have = Number(c.available ?? c.owned ?? 0);
+        const left = Math.max(0, have - extraOwned);
+        art.append(el('span', {
+          class: 'count-chip' + (left <= 0 ? ' is-locked' : ''),
+          text: left > 0 ? `x${left}` : 'Locked',
+        }));
+        const card = el('div', {
+          class: 'char-card' + (left <= 0 ? ' is-locked' : ''),
+          onclick: () => {
+            if (left <= 0) {
+              return toast('That copy is locked right now.', 'error');
+            }
+            ov.close();
+            onPick({ ...c, available: left });
+          },
+        },
           art,
           el('div', { class: 'char-info' },
             el('div', { class: 'char-name', text: c.name }),
@@ -234,7 +230,8 @@ export async function render(container, params, query = {}) {
               ),
             ),
           ),
-        ));
+        );
+        grid.append(card);
       });
       const content = el('div', {},
         el('div', { class: 'sheet-title', text: fromPartner
@@ -242,7 +239,7 @@ export async function render(container, params, query = {}) {
           : 'Pick your character' }),
         avail.length
           ? grid
-          : el('p', { class: 'muted center', text: 'No unlocked copies available' }),
+          : el('p', { class: 'muted center', text: 'No characters in this collection' }),
       );
       const ov = openSheet(content);
     } catch (e) {
@@ -254,8 +251,8 @@ export async function render(container, params, query = {}) {
 
   async function submit() {
     if (!partner) return toast('Choose a trading partner first', 'error');
-    if (!picked.length && offeredCoins <= 0) return toast('You must offer something', 'error');
-    if (!wanted.length && wantedCoins <= 0) return toast('You must request something', 'error');
+    if (!picked.length) return toast('You must offer a character', 'error');
+    if (!wanted.length) return toast('You must request a character', 'error');
 
     try {
       haptic('success');
@@ -263,8 +260,6 @@ export async function render(container, params, query = {}) {
         partner_id: partner.id,
         offered: picked.map((p) => ({ character_id: p.character_id, quantity: p.quantity })),
         requested: wanted.map((p) => ({ character_id: p.character_id, quantity: p.quantity })),
-        offered_coins: offeredCoins,
-        requested_coins: wantedCoins,
       });
       toast('Trade offer sent', 'success');
       navigate('/trades');

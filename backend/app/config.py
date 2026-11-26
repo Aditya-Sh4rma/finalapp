@@ -71,7 +71,7 @@ class Settings:
     WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
     TELEGRAM_WEBHOOK_URL = os.getenv("TELEGRAM_WEBHOOK_URL", "")
 
-    WELCOME_COINS = _int("WELCOME_COINS", 5000)
+    WELCOME_COINS = _int("WELCOME_COINS", 2500)
     SPIN_COST = _int("SPIN_COST", 200)
     SPIN_PAID_COSTS = os.getenv("SPIN_PAID_COSTS", "1,2,4,8,16")
     SPIN_RESET_TZ = os.getenv("SPIN_RESET_TZ", "Asia/Kolkata")

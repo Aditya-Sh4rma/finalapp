@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261126d';
-import { store } from '../store.js?v=20261126d';
-import { navigate, onCleanup } from '../router.js?v=20261126d';
-import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261126d';
-import { haptic } from '../tg.js?v=20261126d';
-import { renderStreakCard } from '../../streak/card.js?v=20261126d';
+import { api } from '../api.js?v=20261126e';
+import { store } from '../store.js?v=20261126e';
+import { navigate, onCleanup } from '../router.js?v=20261126e';
+import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261126e';
+import { haptic } from '../tg.js?v=20261126e';
+import { renderStreakCard } from '../../streak/card.js?v=20261126e';
 
 function sectionHead(title, href, label = 'View all') {
   return el('div', { class: 'section-head' },
@@ -130,12 +130,24 @@ function buildHero(c) {
   return hero;
 }
 
+function preloadProfileMedia(profile) {
+  if (!profile) return;
+  const urls = [profile.avatar_url, profile.photo_url, profile.banner_url];
+  urls.forEach((url) => {
+    if (!url) return;
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+  });
+}
+
 export async function render(container) {
   container.append(el('div', {},
     el('div', { class: 'skeleton', style: 'height:320px;width:100%;border-radius:24px' }),
   ));
   const me = store.me || await store.refreshMe();
-  store.refreshMe();
+  preloadProfileMedia(me);
+  store.refreshMe().then((fresh) => preloadProfileMedia(fresh)).catch(() => {});
 
   container.innerHTML = '';
   if (!me) {

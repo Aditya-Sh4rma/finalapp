@@ -338,3 +338,11 @@
   height: 18px;
   border-width: 2px;
 }
+
+/* Keep the convert field as one clean surface — no inner focus ring */
+.wl-convert-input:focus,
+.wl-convert-input:focus-visible {
+  outline: none;
+  border: 0;
+  box-shadow: none;
+}

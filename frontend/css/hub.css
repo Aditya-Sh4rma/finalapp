@@ -2319,3 +2319,7 @@ body.char-detail-shell .tabbar { box-shadow: none; }
 /* Auction row action */
 .au-cta { display: inline-flex; align-items: center; gap: 2px; }
 .au-cta svg { width: 12px; height: 12px; }
+
+/* Locked cards in trade pickers stay visible but cannot be selected */
+.char-card.is-locked { opacity: .52; }
+.char-card.is-locked .count-chip.is-locked { background: var(--surface-2); color: var(--text-3); }

@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126d';
-import { store } from '../store.js?v=20261126d';
-import { onCleanup, navigate } from '../router.js?v=20261126d';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126d';
-import { haptic } from '../tg.js?v=20261126d';
-import { idText } from '../usernames.js?v=20261126d';
-import { mountCommunityDrawer } from '../community.js?v=20261126d';
-import { badgeEl } from '../badges.js?v=20261126d';
-import { openBadgeSheet } from '../premium.js?v=20261126d';
+import { api } from '../api.js?v=20261126e';
+import { store } from '../store.js?v=20261126e';
+import { onCleanup, navigate } from '../router.js?v=20261126e';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126e';
+import { haptic } from '../tg.js?v=20261126e';
+import { idText } from '../usernames.js?v=20261126e';
+import { mountCommunityDrawer } from '../community.js?v=20261126e';
+import { badgeEl } from '../badges.js?v=20261126e';
+import { openBadgeSheet } from '../premium.js?v=20261126e';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -140,6 +140,7 @@ export async function render(container) {
 
   let stickerPacks = null;
   let stickerError = null;
+  let stickerLoad = null;
   let panelOpen = false;
   let panelTab = 'stickers';
   let keyboardOpen = false;
@@ -1252,19 +1253,47 @@ export async function render(container) {
   }
 
   async function ensureStickerPacks() {
-    if (stickerPacks !== null) return;
-    try {
-      const res = await api.get('/chat/stickers');
-      if (disposed) return;
-      stickerPacks = res.packs || [];
-      stickerError = null;
-      if (panelOpen) renderPanel();
-    } catch (e) {
-      if (disposed) return;
-      stickerError = e;
-      if (panelOpen) renderPanel();
-      toast(e.message || 'Could not load stickers', 'error');
-    }
+    if (stickerPacks !== null) return stickerPacks;
+    if (stickerLoad) return stickerLoad;
+    stickerLoad = (async () => {
+      try {
+        const res = await api.get('/chat/stickers');
+        if (disposed) return null;
+        stickerPacks = res.packs || [];
+        stickerError = null;
+        if (panelOpen) renderPanel();
+        return stickerPacks;
+      } catch (e) {
+        if (disposed) return null;
+        stickerError = e;
+        if (panelOpen) renderPanel();
+        toast(e.message || 'Could not load stickers', 'error');
+        return null;
+      } finally {
+        stickerLoad = null;
+      }
+    })();
+    return stickerLoad;
+  }
+
+  function preloadStickerAssets() {
+    // Warm the cache while the user is still reading the lounge, so the
+    // sticker panel opens with images ready instead of loading on tap.
+    ensureStickerPacks().then((packs) => {
+      if (!packs || disposed) return;
+      let count = 0;
+      for (const pack of packs) {
+        for (const sticker of pack.stickers || []) {
+          const url = sticker.preview_url || sticker.url;
+          if (!url) continue;
+          const img = new Image();
+          img.decoding = 'async';
+          img.src = url;
+          count += 1;
+          if (count >= 80) return;
+        }
+      }
+    }).catch(() => {});
   }
 
   function rememberRecent(sticker, pack) {
@@ -1596,6 +1625,7 @@ export async function render(container) {
   renderMessages('preserve');
   requestAnimationFrame(updateJumpPosition);
   boot();
+  preloadStickerAssets();
   pollIv = setInterval(pollNewMessages, 2500);
   presenceIv = setInterval(updatePresence, 30000);
 }
