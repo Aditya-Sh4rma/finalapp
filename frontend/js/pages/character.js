@@ -1,256 +1,303 @@
-import { api } from '../api.js?v=20261125n';
-import { store } from '../store.js?v=20261125n';
-import { navigate, onCleanup } from '../router.js?v=20261125n';
-import { el, icon, fmt, toast, confirmDialog, openSheet, rarityBadge, artImg } from '../ui.js?v=20261125n';
-import { haptic } from '../tg.js?v=20261125n';
+import { api } from '../api.js?v=20261125o';
+import { store } from '../store.js?v=20261125o';
+import { navigate } from '../router.js?v=20261125o';
+import { el, icon, fmt, toast, confirmDialog, openSheet } from '../ui.js?v=20261125o';
+import { haptic } from '../tg.js?v=20261125o';
+import { openUserSearch } from '../userDirectory.js?v=20261125o';
+import {
+  copiesLabel,
+  lockedCopiesMessage,
+  normalizeSeries,
+  rarityColorFor,
+} from '../characterDetailMeta.js?v=20261125o';
+
+const P_FAVORITE = '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/>';
+const P_SELL = '<circle cx="7.5" cy="7.5" r="1"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z"/>';
+const P_AUCTION = '<rect x="9.5" y="5" width="11" height="6" rx="1.8" transform="rotate(45 15 8)"/><path d="M12.4 10.6L4.6 18.4"/><path d="M3.5 21h9"/>';
+const P_TRADE = '<path d="M7 10h14l-4 -4"/><path d="M17 14h-14l4 4"/>';
 
 export async function render(container, params) {
   const charId = parseInt(params.id, 10);
-  container.append(el('div', { class: 'skeleton', style: 'aspect-ratio:3/3.4;border-radius:22px' }));
+  container.innerHTML = '';
+  const page = el('section', { class: 'chd-page' });
+  const content = el('div', { class: 'chd-content' });
+  page.append(buildHeader(), content);
+  container.append(page);
 
-  let data;
-  try {
-    data = await api.get(`/harem/${charId}`);
-  } catch (e) {
-    container.innerHTML = '';
-    // Maybe the player doesn't own it — show global character info instead.
-    try {
-      const pub = await api.get(`/characters/${charId}`);
-      if (pub.character) {
-        renderPublicView(container, pub.character);
-        return;
-      }
-    } catch (_) {}
-    container.append(emptyStateBox('Character not found', e.message));
+  if (!Number.isInteger(charId)) {
+    renderError(content, () => render(container, params));
     return;
   }
 
-  container.innerHTML = '';
-  const c = data;
-  const owned = c.owned ?? 0;
-  const ready = c.available ?? 0;
-  const locked = c.locked ?? 0;
-
-  /* Hero — full artwork, tap for a clear full-screen view */
-  const heroArt = artImg(c, 'cd-hero-img');
-  if (heroArt.tagName === 'IMG') heroArt.loading = 'eager';
-  container.append(
-    el('div', { class: 'cd-hero' },
-      el('button', {
-        class: 'back-btn',
-        type: 'button',
-        'aria-label': 'Back to harem',
-        onclick: () => navigate('/market'),
-      }, icon('back')),
-      el('button', {
-        class: 'cd-hero-btn',
-        type: 'button',
-        'aria-label': `View ${c.name} full size`,
-        onclick: () => openImageViewer(c),
-      }, heroArt),
-    ),
-  );
-
-  /* Identity */
-  container.append(
-    el('section', { class: 'cd-head' },
-      el('div', { class: 'cd-name-row' },
-        el('h1', { class: 'cd-name', text: c.name }),
-        el('span', { class: 'cd-owned-pill', text: `x${owned} owned` }),
-      ),
-      el('div', { class: 'cd-badges' },
-        rarityBadge(c.rarity_name, c.rarity_emoji, c.rarity_color),
-        c.event ? el('span', { class: 'event-badge', text: `${c.event} event` }) : null,
-      ),
-      el('div', { class: 'cd-meta' },
-        el('span', { class: 'cd-meta-series', text: c.anime || 'Unknown series' }),
-        el('span', { class: 'cd-meta-dot', text: '·' }),
-        el('span', { text: `ID #${c.id}` }),
-      ),
-    ),
-  );
-
-  /* Collection summary */
-  const statTiles = [
-    el('div', { class: 'cd-stat' },
-      el('b', { text: fmt(owned) }),
-      el('span', { text: 'Owned' }),
-    ),
-    el('div', { class: 'cd-stat' + (ready < 1 ? ' is-zero' : '') },
-      el('b', { text: fmt(ready) }),
-      el('span', { text: 'Ready' }),
-    ),
-  ];
-  if (locked > 0) {
-    statTiles.push(el('div', { class: 'cd-stat is-locked' },
-      el('b', { text: fmt(locked) }),
-      el('span', { text: 'Locked' }),
-    ));
+  async function load() {
+    renderSkeleton(content);
+    try {
+      const c = await api.get(`/harem/${charId}`);
+      if (!page.isConnected) return;
+      content.replaceChildren(buildHero(c), buildSheet(c));
+    } catch (_) {
+      if (!page.isConnected) return;
+      renderError(content, load);
+    }
   }
 
-  container.append(
-    el('div', { class: `cd-stats${statTiles.length === 2 ? ' two' : ''}` }, statTiles),
-  );
+  await load();
+}
 
-  if (locked > 0) {
-    container.append(
-      el('div', { class: 'cd-locked-note' },
-        el('span', { class: 'cd-locked-ic' }, icon('lock')),
-        el('div', {},
-          el('b', { text: `${locked} ${locked === 1 ? 'copy' : 'copies'} locked` }),
-          el('span', { text: 'Reserved for an auction or trade. It comes back automatically when that ends.' }),
-        ),
-      ),
-    );
+function buildHeader() {
+  const searchBtn = el('button', {
+    class: 'chd-icon-btn',
+    type: 'button',
+    'aria-label': 'Search players',
+    onclick: () => { haptic('light'); openUserSearch(); },
+  }, icon('search', '', 1.9));
+
+  const coinBtn = el('button', {
+    class: 'chd-coin',
+    type: 'button',
+    'aria-label': 'Coins',
+    onclick: () => { haptic('light'); navigate('/transactions'); },
+  }, el('span', { class: 'coin-ic' }), el('span', { text: fmt(store.coins) }));
+
+  const bellBtn = el('button', {
+    class: 'chd-icon-btn',
+    type: 'button',
+    'aria-label': 'Notifications',
+    onclick: () => { haptic('light'); navigate('/notifications'); },
+  }, icon('bell', '', 1.9));
+  const unread = Number(store.me?.unread_notifications) || 0;
+  if (unread > 0) {
+    bellBtn.append(el('span', {
+      class: 'chd-bell-dot',
+      text: unread > 99 ? '99+' : String(unread),
+    }));
   }
 
-  /* Actions — one clear primary action, quiet secondary controls */
-  const favLabel = el('span', { text: c.favorited ? 'Favorited' : 'Favorite' });
-  const favBtn = el('button', {
-    class: `cd-action ${c.favorited ? 'is-active' : ''}`,
-    onclick: async () => {
-      haptic();
-      try {
-        const res = await api.post(`/harem/${c.id}/favorite`);
-        c.favorited = res.favorited;
-        favBtn.classList.toggle('is-active', res.favorited);
-        favLabel.textContent = res.favorited ? 'Favorited' : 'Favorite';
-        toast(res.favorited ? 'Added to favorites' : 'Removed from favorites');
-      } catch (e) { toast(e.message, 'error'); }
-    },
-  }, icon('heart'), favLabel);
-
-  const sellBtn = el('button', {
-    class: 'cd-action-primary',
-    onclick: () => { haptic(); sellSheet(c); },
-  }, icon('coins'), 'Sell a copy');
-
-  const aucBtn = el('button', {
-    class: 'cd-action',
-    onclick: () => {
-      haptic();
-      if (c.available < 1) return toast('No unlocked copies available', 'error');
-      navigate(`/create-auction?char=${c.id}`);
-    },
-  }, icon('gavel'), 'Auction');
-
-  const tradeBtn = el('button', {
-    class: 'cd-action',
-    onclick: () => {
-      haptic();
-      if (c.available < 1) return toast('No unlocked copies available', 'error');
-      navigate(`/trades/new?char=${c.id}`);
-    },
-  }, icon('swap'), 'Trade');
-
-  const disabled = c.available < 1;
-  if (disabled) {
-    [sellBtn, aucBtn, tradeBtn].forEach((b) => {
-      b.setAttribute('disabled', '');
-    });
-  }
-
-  container.append(
-    el('div', { class: 'cd-actions' },
-      sellBtn,
-      el('div', { class: 'cd-action-row' }, favBtn, aucBtn, tradeBtn),
-    ),
+  return el('header', { class: 'chd-header' },
+    el('h1', { class: 'chd-header-title', text: 'Waifu Realm' }),
+    searchBtn,
+    coinBtn,
+    bellBtn,
   );
+}
 
-  /* Back to harem (keep the market Harem/Auction toggle visible) */
-  container.append(
-    el('button', { class: 'cd-back-link', onclick: () => navigate('/market') },
-      icon('back'), 'Back to Harem',
+function renderSkeleton(content) {
+  content.replaceChildren(
+    el('div', { class: 'chd-hero chd-hero-skel' }),
+    el('section', { class: 'chd-sheet chd-sheet-skel' },
+      el('div', { class: 'chd-skel-line chd-skel-name' }),
+      el('div', { class: 'chd-skel-line chd-skel-series' }),
+      el('div', { class: 'chd-skel-actions' },
+        ...Array.from({ length: 4 }, () => el('span', { class: 'chd-skel-circle' }))),
     ),
   );
 }
 
-function emptyStateBox(title, sub) {
-  return el('div', { class: 'empty-state mt-20' },
-    el('div', { class: 'es-icon' }, icon('search')),
-    el('h3', { text: title }),
-    el('p', { text: sub || '' }),
-  );
-}
-
-function renderPublicView(container, c) {
-  const heroArt = artImg(c, 'cd-hero-img');
-  if (heroArt.tagName === 'IMG') heroArt.loading = 'eager';
-  container.append(
-    el('div', { class: 'cd-hero' },
+function renderError(content, retry) {
+  content.replaceChildren(
+    el('div', { class: 'chd-error' },
       el('button', {
-        class: 'back-btn',
+        class: 'chd-error-back',
         type: 'button',
         'aria-label': 'Back',
-        onclick: () => navigate('/market'),
-      }, icon('back')),
+        onclick: goBack,
+      }, icon('back', '', 2)),
+      el('p', { class: 'chd-error-text', text: "Couldn't load this character." }),
       el('button', {
-        class: 'cd-hero-btn',
+        class: 'chd-retry',
         type: 'button',
-        'aria-label': `View ${c.name} full size`,
-        onclick: () => openImageViewer(c),
-      }, heroArt),
+        text: 'Try again',
+        onclick: () => retry(),
+      }),
     ),
-    el('section', { class: 'cd-head' },
-      el('h1', { class: 'cd-name', text: c.name }),
-      el('div', { class: 'cd-badges' },
-        rarityBadge(c.rarity_name, c.rarity_emoji, c.rarity_color),
-      ),
-      el('div', { class: 'cd-meta' },
-        el('span', { class: 'cd-meta-series', text: c.anime || 'Unknown series' }),
-        el('span', { class: 'cd-meta-dot', text: '·' }),
-        el('span', { text: `ID #${c.id}` }),
-      ),
-    ),
-    emptyStateBox("You don't own this character yet",
-      `${c.name} (#${c.id}) · ${c.anime}. Catch it in the bot, spin for it, or win it at auction!`),
-    el('button', { class: 'btn btn-primary btn-block', onclick: () => navigate('/spin') }, icon('zap'), 'Try your luck'),
   );
 }
 
-/* ---------- Full-screen artwork ---------- */
-function fullImageSrc(c) {
+function buildHero(c) {
+  const owned = Number(c.owned) || 0;
   const ver = window.__IMG_VER || '1';
-  if (c?.id != null) return `/api/v1/characters/${c.id}/image${ver ? '?v=' + ver : ''}`;
-  return c?.img_url || '';
-}
-
-function openImageViewer(c) {
-  const src = fullImageSrc(c);
-  if (!src) return;
-  const root = document.getElementById('overlay-root') || document.body;
+  const src = `/api/v1/characters/${c.id}/image?v=${encodeURIComponent(ver)}&w=800&fmt=webp`;
   const img = el('img', {
-    class: 'cd-lightbox-img',
+    class: 'chd-hero-img',
     src,
-    alt: c.name || '',
+    alt: c.name || 'Character artwork',
+    loading: 'eager',
+    decoding: 'async',
+    fetchpriority: 'high',
     referrerpolicy: 'no-referrer',
   });
-  const overlay = el('div', {
-    class: 'cd-lightbox',
-    role: 'dialog',
-    'aria-modal': 'true',
-    'aria-label': c.name || 'Character artwork',
-  },
-    el('button', { class: 'cd-lightbox-close', type: 'button', 'aria-label': 'Close image' }, icon('x')),
-    img,
-  );
-
-  const prevOverflow = document.body.style.overflow;
-  const close = () => {
-    document.removeEventListener('keydown', onKey);
-    document.body.style.overflow = prevOverflow;
-    overlay.remove();
-  };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay || e.target === img || e.target.closest('.cd-lightbox-close')) close();
+  const caption = el('span', {
+    class: 'chd-img-error',
+    text: "Couldn't load image",
+    hidden: true,
   });
-  document.body.style.overflow = 'hidden';
-  document.addEventListener('keydown', onKey);
-  root.append(overlay);
+  img.addEventListener('load', () => img.classList.add('is-loaded'));
+  img.addEventListener('error', () => {
+    img.hidden = true;
+    caption.hidden = false;
+  });
+
+  const hero = el('div', { class: 'chd-hero' },
+    img,
+    caption,
+    el('button', {
+      class: 'chd-glass chd-back',
+      type: 'button',
+      'aria-label': 'Back',
+      onclick: () => { haptic('light'); goBack(); },
+    }, icon('back', '', 2)),
+  );
+  if (owned > 0) {
+    hero.append(el('span', {
+      class: 'chd-copies',
+      role: 'status',
+      'aria-label': `Copies owned: ${fmt(owned)}`,
+      text: copiesLabel(owned),
+    }));
+  }
+  return hero;
 }
 
-/* ---------- Sell sheet ---------- */
+function buildSheet(c) {
+  const owned = Number(c.owned) || 0;
+  const theme = document.documentElement.dataset.theme || 'sakura';
+  const rarityColor = rarityColorFor(c.rarity, theme, c.rarity_color);
+  const series = normalizeSeries(c.anime) || 'Unknown series';
+
+  const nameRow = el('div', { class: 'chd-name-row' },
+    el('h2', { class: 'chd-name', text: c.name || 'Unknown' }),
+    el('span', { class: 'chd-id', text: `#${c.id}` }),
+  );
+  const seriesLine = el('div', { class: 'chd-series', text: series });
+  const rarityLine = el('div', { class: 'chd-rarity' },
+    el('span', {
+      class: 'chd-rarity-dot',
+      style: `background:${rarityColor}`,
+      'aria-hidden': 'true',
+    }),
+    el('span', { text: c.rarity_name || 'Unknown' }),
+  );
+  rarityLine.style.color = rarityColor;
+
+  return el('section', { class: 'chd-sheet' },
+    nameRow,
+    seriesLine,
+    rarityLine,
+    buildActions(c, owned),
+  );
+}
+
+function buildActions(c, owned) {
+  let actionBusy = false;
+
+  async function guardFreeCopy(open) {
+    if (actionBusy) return;
+    actionBusy = true;
+    haptic('light');
+    try {
+      const fresh = await api.get(`/harem/${c.id}`);
+      Object.assign(c, fresh);
+      if (Number(c.available) < 1) {
+        haptic('error');
+        toast(lockedCopiesMessage(c.locked || 0));
+        return;
+      }
+      open();
+    } catch (_) {
+      toast("Couldn't check copies. Try again.", 'error');
+    } finally {
+      actionBusy = false;
+    }
+  }
+
+  const favorite = favoriteAction(c);
+  const row = el('div', { class: 'chd-actions' + (owned > 0 ? '' : ' single') }, favorite);
+  if (owned > 0) {
+    row.append(
+      plainAction('Sell', 'Sell at a fixed price', P_SELL,
+        () => guardFreeCopy(() => sellSheet(c))),
+      plainAction('Auction', 'Auction', P_AUCTION,
+        () => guardFreeCopy(() => navigate(`/create-auction?char=${c.id}`))),
+      plainAction('Trade', 'Trade', P_TRADE,
+        () => guardFreeCopy(() => navigate(`/trades/new?char=${c.id}`))),
+    );
+  }
+  return row;
+}
+
+function actionIcon(path, filled = false) {
+  const node = el('span', { class: 'chd-action-icon' });
+  node.innerHTML = `<svg viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+  return node;
+}
+
+function actionButton(label, aria, iconNode, onClick) {
+  const circle = el('span', { class: 'chd-action-circle' }, iconNode);
+  const btn = el('button', {
+    class: 'chd-action',
+    type: 'button',
+    'aria-label': aria,
+    onclick: onClick,
+  }, circle, el('span', { class: 'chd-action-label', text: label }));
+  return { btn, circle };
+}
+
+function plainAction(label, aria, path, onClick) {
+  return actionButton(label, aria, actionIcon(path), () => {
+    haptic('light');
+    onClick();
+  }).btn;
+}
+
+function favoriteAction(c) {
+  let favorited = !!c.favorited;
+  let busy = false;
+
+  const iconNode = actionIcon(P_FAVORITE, favorited);
+  const { btn, circle } = actionButton('Favorite', 'Favorite', iconNode, () => {});
+  btn.setAttribute('aria-pressed', String(favorited));
+  btn.classList.toggle('is-active', favorited);
+
+  function paint() {
+    circle.replaceChildren(actionIcon(P_FAVORITE, favorited));
+    btn.classList.toggle('is-active', favorited);
+    btn.setAttribute('aria-pressed', String(favorited));
+  }
+
+  btn.addEventListener('click', async () => {
+    if (busy) return;
+    busy = true;
+    haptic('light');
+    const previous = favorited;
+    favorited = !previous;
+    c.favorited = favorited;
+    paint();
+    try {
+      const res = await api.post(`/harem/${c.id}/favorite`);
+      favorited = !!res.favorited;
+      c.favorited = favorited;
+      paint();
+    } catch (_) {
+      favorited = previous;
+      c.favorited = previous;
+      paint();
+      haptic('error');
+      toast("Couldn't update. Try again.", 'error');
+    } finally {
+      busy = false;
+    }
+  });
+
+  return btn;
+}
+
+function goBack() {
+  haptic('light');
+  /* The Harem restores its saved scroll position when re-entered. */
+  navigate('/market');
+}
+
+/* ---------- Existing fixed-price sell flow ---------- */
 function sellSheet(c) {
   let qty = 1;
   const totalEl = el('b', { class: 'gold fs-18', text: fmt(c.value) });
@@ -258,7 +305,10 @@ function sellSheet(c) {
   const qtyVal = el('span', { class: 'qty-val', text: String(qty) });
   const content = el('div', {},
     el('div', { class: 'sheet-title', text: `Sell ${c.name}` }),
-    el('p', { class: 'sheet-sub', text: `You have ${c.available} available to sell. You get ${fmt(c.value)} coins for each.` }),
+    el('p', {
+      class: 'sheet-sub',
+      text: `You have ${c.available} available to sell. You get ${fmt(c.value)} coins for each.`,
+    }),
 
     el('div', { class: 'form-label', text: 'Quantity' }),
     el('div', { class: 'qty-picker' },

@@ -40,24 +40,33 @@ async def detail(character_id: int, tg: TgUser = Depends(get_current_user)):
 
 
 @router.get("/{character_id}/image")
-async def image(character_id: int):
-    """Original artwork recovered from the game's public media channel.
+async def image(character_id: int,
+                w: int | None = Query(None, ge=64, le=1600),
+                fmt: str = Query("jpg", pattern="^(jpg|webp)$")):
+    """Artwork recovered from the game's public media channel.
 
-    Public by design (it is the game catalog art). Disk-cached; falls back
-    to 404 so the client renders its graceful placeholder when unavailable.
+    ``?w=800&fmt=webp`` returns a cached display-sized WebP for the detail
+    hero. Without those parameters the original JPEG is served unchanged.
     """
     from fastapi.responses import FileResponse
 
     from backend.app.db import characters as chars_col
-    from backend.app.services.char_images import resolve_image
+    from backend.app.services import char_images
 
     doc = await chars_col.find_one({"id": character_id},
                                    {"message_id": 1, "name": 1})
     if not doc:
         raise HTTPException(status_code=404, detail="Unknown character")
-    path = await resolve_image(character_id, doc.get("message_id"),
-                               doc.get("name"))
+    path = await char_images.resolve_image(
+        character_id, doc.get("message_id"), doc.get("name"))
     if not path:
         raise HTTPException(status_code=404, detail="Image unavailable")
+
+    if fmt == "webp" or w:
+        variant = await char_images.web_variant(path, character_id, w or 800)
+        if variant:
+            return FileResponse(variant, media_type="image/webp", headers={
+                "Cache-Control": "public, max-age=86400, immutable"})
+
     return FileResponse(path, media_type="image/jpeg", headers={
         "Cache-Control": "public, max-age=300, must-revalidate"})

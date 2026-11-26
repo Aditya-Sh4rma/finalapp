@@ -163,3 +163,48 @@ def cache_stats() -> dict:
             total += 1
             size += os.path.getsize(os.path.join(CACHE_DIR, f))
     return {"cached_images": total, "bytes": size}
+
+
+async def web_variant(original: str, character_id: int, width: int = 800) -> str | None:
+    """Return a cached WebP resized to `width` for the detail hero.
+
+    Falls back to None when Pillow cannot decode the source; callers then
+    serve the original JPEG.
+    """
+    if not original or not os.path.exists(original):
+        return None
+    width = max(64, min(1600, int(width or 800)))
+    out_dir = os.path.join(CACHE_DIR, "variants")
+    target = os.path.join(out_dir, f"{int(character_id)}-w{width}.webp")
+    try:
+        if (os.path.exists(target)
+                and os.path.getmtime(target) >= os.path.getmtime(original)):
+            return target
+    except OSError:
+        pass
+
+    def _work() -> str:
+        from PIL import Image, ImageOps
+
+        os.makedirs(out_dir, exist_ok=True)
+        tmp = target + ".tmp"
+        with Image.open(original) as src:
+            img = ImageOps.exif_transpose(src)
+            if img.width > width:
+                height = max(1, round(img.height * (width / img.width)))
+                img = img.resize((width, height), Image.LANCZOS)
+            if img.mode in ("RGBA", "LA"):
+                bg = Image.new("RGB", img.size, (20, 12, 16))
+                alpha = img.getchannel("A")
+                bg.paste(img.convert("RGB"), mask=alpha)
+                img = bg
+            elif img.mode != "RGB":
+                img = img.convert("RGB")
+            img.save(tmp, "WEBP", quality=82, method=4)
+        os.replace(tmp, target)
+        return target
+
+    try:
+        return await asyncio.to_thread(_work)
+    except Exception:
+        return None

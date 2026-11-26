@@ -1,4 +1,4 @@
-import { el, icon } from './ui.js?v=20261125n';
+import { el, icon } from './ui.js?v=20261125o';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -61,7 +61,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261125n').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261125o').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
@@ -150,18 +150,21 @@ function setChrome(path) {
   const inProfile = path === '/profile';
   const inProfileEdit = path === '/profile/edit';
   const inPublicProfile = path.startsWith('/user/');
+  const inCharDetail = path.startsWith('/char/');
   const inSettings = path.startsWith('/settings');
   const inPremium = path === '/premium';
   const inAdmin = path.startsWith('/admin');
   const inTransactions = path === '/transactions';
   const inUpdates = path === '/updates';
   const hideTopbar = inMusic || inProfile || inProfileEdit || inPublicProfile
-    || inSettings || inPremium || inAdmin || inTransactions || inUpdates;
+    || inCharDetail || inSettings || inPremium || inAdmin || inTransactions
+    || inUpdates;
 
   document.body.classList.toggle('immersive-page', inRoom);
   document.body.classList.toggle('profile-shell',
     inProfile || inProfileEdit || inPublicProfile);
   document.body.classList.toggle('settings-shell', inSettings || inPremium);
+  document.body.classList.toggle('char-detail-shell', inCharDetail);
   document.body.classList.toggle('no-topbar',
     inProfile || inProfileEdit || inPublicProfile || inSettings || inAdmin
     || inTransactions || inUpdates);
