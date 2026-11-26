@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261126e';
-import { store } from '../store.js?v=20261126e';
-import { onCleanup } from '../router.js?v=20261126e';
-import { el, icon, fmt, toast, openSheet, timeAgo, coinDot, emptyState } from '../ui.js?v=20261126e';
-import { haptic, openInvoice } from '../tg.js?v=20261126e';
-import { telegramStarIcon } from '../telegramStar.js?v=20261126e';
+import { api } from '../api.js?v=20261126f';
+import { store } from '../store.js?v=20261126f';
+import { onCleanup } from '../router.js?v=20261126f';
+import { el, icon, fmt, toast, openSheet, timeAgo, coinDot, emptyState } from '../ui.js?v=20261126f';
+import { haptic, openInvoice } from '../tg.js?v=20261126f';
+import { telegramStarIcon } from '../telegramStar.js?v=20261126f';
 
 const STAR_KINDS = {
   topup: 'Star top-up',

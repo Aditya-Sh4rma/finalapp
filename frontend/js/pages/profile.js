@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126e';
-import { store } from '../store.js?v=20261126e';
-import { navigate, onCleanup } from '../router.js?v=20261126e';
-import { haptic } from '../tg.js?v=20261126e';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261126e';
-import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261126e';
-import { badgeEl } from '../badges.js?v=20261126e';
-import { openBadgePicker } from '../premium.js?v=20261126e';
-import { applyProfileTheme } from '../profileTheme.js?v=20261126e';
+import { api } from '../api.js?v=20261126f';
+import { store } from '../store.js?v=20261126f';
+import { navigate, onCleanup } from '../router.js?v=20261126f';
+import { haptic } from '../tg.js?v=20261126f';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261126f';
+import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261126f';
+import { badgeEl } from '../badges.js?v=20261126f';
+import { openBadgePicker } from '../premium.js?v=20261126f';
+import { applyProfileTheme } from '../profileTheme.js?v=20261126f';
 
 const COLLECTION_PAGE_SIZE = 12;
 
@@ -193,6 +193,18 @@ export async function render(container) {
 
   /* ----- avatar row ----- */
   const avatar = el('div', { class: 'pr-avatar' }, avatarContent(state));
+  let paintedAvatarUrl = state.avatar_url || state.photo_url || '';
+
+  function paintAvatar(profile) {
+    const url = profile.avatar_url || profile.photo_url || '';
+    /* Refreshing /me must not clear and rebuild the same <img>; doing that
+       made the photo blink for a frame on every visit. */
+    if (url === paintedAvatarUrl && avatar.childElementCount) return;
+    paintedAvatarUrl = url;
+    avatar.innerHTML = '';
+    avatar.append(avatarContent(profile));
+  }
+
   const editBtn = el('button', {
     class: 'pr-edit-btn',
     type: 'button',
@@ -472,8 +484,7 @@ export async function render(container) {
     paintPremium();
     bioEl.textContent = bio;
     bioEl.hidden = !bio;
-    avatar.innerHTML = '';
-    avatar.append(avatarContent(state));
+    paintAvatar(state);
     paintBanner(state);
     repValue.textContent = formatPercent(state.reputation_percent);
     setFollowers(state);

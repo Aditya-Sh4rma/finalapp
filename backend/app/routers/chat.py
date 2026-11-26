@@ -1,3 +1,4 @@
+import asyncio
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -191,9 +192,16 @@ async def list_sticker_packs(tg: TgUser = Depends(get_current_user)):
     ) or {}
     premium_active = is_premium(udoc)
 
+    # Fetch every pack at once; doing this sequentially made a cold cache
+    # feel like the sticker panel was stuck for a long time.
+    entries = await asyncio.gather(
+        *(fetch_sticker_set(p["set_name"]) for p in STICKER_PACKS),
+        return_exceptions=True,
+    )
     packs_out = []
-    for p in STICKER_PACKS:
-        entry = await fetch_sticker_set(p["set_name"])
+    for p, entry in zip(STICKER_PACKS, entries):
+        if isinstance(entry, Exception):
+            continue
         if entry:
             premium_pack = bool(p.get("premium"))
             packs_out.append({

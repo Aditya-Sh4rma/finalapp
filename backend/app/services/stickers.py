@@ -43,7 +43,7 @@ async def _fetch_from_telegram(set_name: str) -> dict | None:
         return None
 
     try:
-        async with httpx.AsyncClient(timeout=15) as cli:
+        async with httpx.AsyncClient(timeout=8) as cli:
             r = await cli.get(f"https://api.telegram.org/bot{token}/getStickerSet",
                               params={"name": set_name})
             data = r.json()

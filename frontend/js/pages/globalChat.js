@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126e';
-import { store } from '../store.js?v=20261126e';
-import { onCleanup, navigate } from '../router.js?v=20261126e';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126e';
-import { haptic } from '../tg.js?v=20261126e';
-import { idText } from '../usernames.js?v=20261126e';
-import { mountCommunityDrawer } from '../community.js?v=20261126e';
-import { badgeEl } from '../badges.js?v=20261126e';
-import { openBadgeSheet } from '../premium.js?v=20261126e';
+import { api } from '../api.js?v=20261126f';
+import { store } from '../store.js?v=20261126f';
+import { onCleanup, navigate } from '../router.js?v=20261126f';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126f';
+import { haptic } from '../tg.js?v=20261126f';
+import { idText } from '../usernames.js?v=20261126f';
+import { mountCommunityDrawer } from '../community.js?v=20261126f';
+import { badgeEl } from '../badges.js?v=20261126f';
+import { openBadgeSheet } from '../premium.js?v=20261126f';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -141,6 +141,7 @@ export async function render(container) {
   let stickerPacks = null;
   let stickerError = null;
   let stickerLoad = null;
+  let activePackId = null;
   let panelOpen = false;
   let panelTab = 'stickers';
   let keyboardOpen = false;
@@ -228,10 +229,16 @@ export async function render(container) {
   const smileyBtn = el('button', {
     class: 'gcx-smiley',
     type: 'button',
-    'aria-label': 'Open stickers and emoji',
+    'aria-label': 'Open stickers',
     'aria-expanded': 'false',
     onclick: () => togglePanel(),
-  }, icon('smile', '', 1.8));
+  }, icon('sticker', '', 1.8));
+
+  function paintSmileyBtn() {
+    smileyBtn.replaceChildren(icon(panelOpen ? 'keyboard' : 'sticker', '', 1.8));
+    smileyBtn.setAttribute(
+      'aria-label', panelOpen ? 'Show keyboard' : 'Open stickers');
+  }
   const field = el('div', { class: 'gcx-field' }, composerInput, smileyBtn);
   const sendBtn = el('button', {
     class: 'gcx-send',
@@ -1027,8 +1034,13 @@ export async function render(container) {
   }
 
   function togglePanel() {
-    if (panelOpen) closePanel();
-    else openPanel();
+    if (panelOpen) {
+      haptic('light');
+      closePanel();
+      composerInput.focus({ preventScroll: true });
+    } else {
+      openPanel();
+    }
   }
 
   function openPanel(tab = 'stickers') {
@@ -1038,6 +1050,7 @@ export async function render(container) {
     smileyBtn.classList.add('is-active');
     smileyBtn.setAttribute('aria-expanded', 'true');
     if (document.activeElement === composerInput) composerInput.blur();
+    paintSmileyBtn();
     syncBottomChrome();
     renderPanel();
     ensureStickerPacks();
@@ -1050,6 +1063,7 @@ export async function render(container) {
     panel.hidden = true;
     smileyBtn.classList.remove('is-active');
     smileyBtn.setAttribute('aria-expanded', 'false');
+    paintSmileyBtn();
     if (!keyboardOpen) syncBottomChrome();
     else syncViewport();
     updateJumpPosition();
@@ -1074,19 +1088,14 @@ export async function render(container) {
     panelTabs.innerHTML = '';
     panelTabs.append(
       panelTabButton('recent', 'clock', 'Recent stickers'),
-      panelTabButton('emoji', 'smile', 'Emoji'),
       panelTabButton('stickers', 'sticker', 'Stickers'),
     );
     panelTabs.querySelectorAll('.gcx-panel-tab').forEach((btn, idx) => {
       btn.classList.toggle('is-active',
-        ['recent', 'emoji', 'stickers'][idx] === panelTab);
+        ['recent', 'stickers'][idx] === panelTab);
     });
 
     panelScroll.innerHTML = '';
-    if (panelTab === 'emoji') {
-      renderEmojiTab();
-      return;
-    }
     if (panelTab === 'recent') {
       renderRecentTab();
       return;
@@ -1190,6 +1199,19 @@ export async function render(container) {
         class: 'gcx-panel-empty',
         text: stickerError ? 'Could not load stickers.' : 'Loading stickers...',
       }));
+      if (stickerError) {
+        panelScroll.append(el('button', {
+          class: 'gcx-retry',
+          type: 'button',
+          text: 'Try again',
+          onclick: () => {
+            stickerError = null;
+            stickerPacks = null;
+            renderPanel();
+            ensureStickerPacks();
+          },
+        }));
+      }
       return;
     }
 
@@ -1217,11 +1239,35 @@ export async function render(container) {
       panelScroll.append(grid);
     }
 
+    if (!stickerPacks.length) {
+      panelScroll.append(el('div', { class: 'gcx-panel-empty', text: 'Stickers unavailable.' }));
+      return;
+    }
+
+    if (!stickerPacks.some((pk) => pk.id === activePackId)) {
+      activePackId = stickerPacks[0].id;
+    }
+
+    const packRow = el('div', { class: 'gcx-pack-tabs' });
     stickerPacks.forEach((pk) => {
-      const locked = packLocked(pk);
-      panelScroll.append(sectionHead(locked ? 'Premium stickers' : pk.title, locked));
-      panelScroll.append(stickerGrid(pk.stickers || [], { locked, pack: pk }));
+      packRow.append(el('button', {
+        class: `gcx-pack-tab${pk.id === activePackId ? ' is-active' : ''}`,
+        type: 'button',
+        text: pk.title,
+        onclick: () => {
+          haptic('light');
+          activePackId = pk.id;
+          renderPanel();
+        },
+      }));
     });
+    panelScroll.append(packRow);
+
+    const pk = stickerPacks.find((item) => item.id === activePackId);
+    if (!pk) return;
+    const locked = packLocked(pk);
+    panelScroll.append(sectionHead(locked ? 'Premium stickers' : pk.title, locked));
+    panelScroll.append(stickerGrid(pk.stickers || [], { locked, pack: pk }));
   }
 
   function renderEmojiTab() {
@@ -1277,22 +1323,31 @@ export async function render(container) {
   }
 
   function preloadStickerAssets() {
-    // Warm the cache while the user is still reading the lounge, so the
-    // sticker panel opens with images ready instead of loading on tap.
+    // Warm metadata and a small set of previews while the user is reading.
+    // Preloading hundreds of proxied files floods the network and makes the
+    // panel slower, so keep it to a few at a time.
     ensureStickerPacks().then((packs) => {
       if (!packs || disposed) return;
-      let count = 0;
+      const urls = [];
       for (const pack of packs) {
         for (const sticker of pack.stickers || []) {
           const url = sticker.preview_url || sticker.url;
-          if (!url) continue;
-          const img = new Image();
-          img.decoding = 'async';
-          img.src = url;
-          count += 1;
-          if (count >= 80) return;
+          if (url) urls.push(url);
+          if (urls.length >= 24) break;
         }
+        if (urls.length >= 24) break;
       }
+      let next = 0;
+      let active = 0;
+      const pump = () => {
+        while (active < 3 && next < urls.length) {
+          const img = new Image();
+          active += 1;
+          img.onload = img.onerror = () => { active -= 1; pump(); };
+          img.src = urls[next++];
+        }
+      };
+      pump();
     }).catch(() => {});
   }
 
@@ -1542,12 +1597,7 @@ export async function render(container) {
 
   composerInput.addEventListener('input', updateComposer);
   composerInput.addEventListener('focus', () => {
-    if (panelOpen) {
-      panelOpen = false;
-      panel.hidden = true;
-      smileyBtn.classList.remove('is-active');
-      smileyBtn.setAttribute('aria-expanded', 'false');
-    }
+    if (panelOpen) closePanel();
     keyboardOpen = true;
     syncBottomChrome();
     setTimeout(() => { if (!userScrolledUp) scrollToBottom(false); }, 250);
