@@ -1,7 +1,7 @@
-import { api } from '../api.js?v=20261125x';
-import { store } from '../store.js?v=20261125x';
-import { onCleanup } from '../router.js?v=20261125x';
-import { el, icon, fmt, emptyState, coinDot, timeAgo } from '../ui.js?v=20261125x';
+import { api } from '../api.js?v=20261125y';
+import { store } from '../store.js?v=20261125y';
+import { onCleanup } from '../router.js?v=20261125y';
+import { el, icon, fmt, emptyState, coinDot, timeAgo } from '../ui.js?v=20261125y';
 
 const FILTERS = [
   [null, 'All'],

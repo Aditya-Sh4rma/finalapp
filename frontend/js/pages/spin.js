@@ -1,13 +1,13 @@
-import { api } from '../api.js?v=20261125x';
-import { store } from '../store.js?v=20261125x';
-import { navigate, onCleanup } from '../router.js?v=20261125x';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125x';
-import { haptic, openInvoice } from '../tg.js?v=20261125x';
-import { telegramStarIcon } from '../telegramStar.js?v=20261125x';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125x';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125x';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125x';
-import { renderStreakCard } from '../../streak/card.js?v=20261125x';
+import { api } from '../api.js?v=20261125y';
+import { store } from '../store.js?v=20261125y';
+import { navigate, onCleanup } from '../router.js?v=20261125y';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125y';
+import { haptic, openInvoice } from '../tg.js?v=20261125y';
+import { telegramStarIcon } from '../telegramStar.js?v=20261125y';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125y';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125y';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125y';
+import { renderStreakCard } from '../../streak/card.js?v=20261125y';
 
 let spinning = false;
 let rotation = 0;
@@ -25,7 +25,7 @@ const SEGMENTS = [
 ];
 const SEG = 360 / SEGMENTS.length;
 const SEG_IDX = Object.fromEntries(SEGMENTS.map((s, i) => [s.outcome, i]));
-const WHEEL = 288;
+const WHEEL = 300;
 const FACE = WHEEL - 10;
 
 function loadingState(label) {

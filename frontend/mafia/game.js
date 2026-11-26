@@ -1,12 +1,12 @@
-import { api } from '../js/api.js?v=20261125x';
-import { store } from '../js/store.js?v=20261125x';
-import { el, icon, fmt, toast } from '../js/ui.js?v=20261125x';
-import { navigate, onCleanup } from '../js/router.js?v=20261125x';
-import { haptic, isTelegram, initData } from '../js/tg.js?v=20261125x';
-import { createChatPanel } from './chat.js?v=20261125x';
-import * as cine from './transitions.js?v=20261125x';
+import { api } from '../js/api.js?v=20261125y';
+import { store } from '../js/store.js?v=20261125y';
+import { el, icon, fmt, toast } from '../js/ui.js?v=20261125y';
+import { navigate, onCleanup } from '../js/router.js?v=20261125y';
+import { haptic, isTelegram, initData } from '../js/tg.js?v=20261125y';
+import { createChatPanel } from './chat.js?v=20261125y';
+import * as cine from './transitions.js?v=20261125y';
 import { playTap, playVoteCast, playTickUrgent,
-         setAmbience, stopAmbience, toggleMute, isMuted } from './sounds.js?v=20261125x';
+         setAmbience, stopAmbience, toggleMute, isMuted } from './sounds.js?v=20261125y';
 
 let viewGen = 0;
 let ws = null;
