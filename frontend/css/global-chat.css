@@ -1355,3 +1355,11 @@ body.gcx-active .page { padding: 0; }
   animation: none;
   transition: height .16s ease, opacity .16s ease;
 }
+
+/* Smooth keyboard lift; disabled while the sticker panel owns the space so
+   the composer does not slide through two overlapping animations. */
+.gcx-page { transition: padding-bottom .18s ease; }
+.gcx-page.gcx-panel-open { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .gcx-page { transition: none; }
+}

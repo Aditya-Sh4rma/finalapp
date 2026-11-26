@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126j';
-import { store } from '../store.js?v=20261126j';
-import { onCleanup, navigate } from '../router.js?v=20261126j';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126j';
-import { haptic } from '../tg.js?v=20261126j';
-import { idText } from '../usernames.js?v=20261126j';
-import { mountCommunityDrawer } from '../community.js?v=20261126j';
-import { badgeEl } from '../badges.js?v=20261126j';
-import { openBadgeSheet } from '../premium.js?v=20261126j';
+import { api } from '../api.js?v=20261126k';
+import { store } from '../store.js?v=20261126k';
+import { onCleanup, navigate } from '../router.js?v=20261126k';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126k';
+import { haptic } from '../tg.js?v=20261126k';
+import { idText } from '../usernames.js?v=20261126k';
+import { mountCommunityDrawer } from '../community.js?v=20261126k';
+import { badgeEl } from '../badges.js?v=20261126k';
+import { openBadgeSheet } from '../premium.js?v=20261126k';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -1159,6 +1159,7 @@ export async function render(container) {
 
   function openPanel(tab = 'stickers') {
     panelOpen = true;
+    page.classList.add('gcx-panel-open');
     panelTab = tab;
     if (panelCloseTimer) {
       clearTimeout(panelCloseTimer);
@@ -1187,6 +1188,7 @@ export async function render(container) {
 
   function closePanel({ instant = false } = {}) {
     panelOpen = false;
+    page.classList.remove('gcx-panel-open');
     if (panelCloseTimer) {
       clearTimeout(panelCloseTimer);
       panelCloseTimer = null;
