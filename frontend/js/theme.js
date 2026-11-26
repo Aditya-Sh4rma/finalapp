@@ -7,7 +7,10 @@ export const THEMES = [
   { id: 'ivory', name: 'Pearl White', server: 'light' },
   { id: 'oni', name: 'Violet Night', server: null },
   { id: 'soda', name: 'Mint Light', server: null },
-  { id: 'kitsune', name: 'Golden Dark', server: null },
+  { id: 'platinum', name: 'Platinum', server: null, requires_premium: false },
+  // Kept only so existing Golden Dark users are not broken; it is hidden
+  // from the picker and no longer offered to new users.
+  { id: 'kitsune', name: 'Golden Dark', server: null, hidden: true },
 ];
 
 const IDS = new Set(THEMES.map((t) => t.id));

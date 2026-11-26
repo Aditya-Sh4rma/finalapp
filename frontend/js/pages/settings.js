@@ -1,11 +1,11 @@
-import { api } from '../api.js?v=20261126r';
-import { store } from '../store.js?v=20261126r';
-import * as theme from '../theme.js?v=20261126r';
-import { navigate } from '../router.js?v=20261126r';
-import { haptic, syncChrome } from '../tg.js?v=20261126r';
-import { avatarEl, el, icon, openSheet, toast } from '../ui.js?v=20261126r';
-import { badgeEl } from '../badges.js?v=20261126r';
-import { openBadgeSheet } from '../premium.js?v=20261126r';
+import { api } from '../api.js?v=20261126s';
+import { store } from '../store.js?v=20261126s';
+import * as theme from '../theme.js?v=20261126s';
+import { navigate } from '../router.js?v=20261126s';
+import { haptic, syncChrome } from '../tg.js?v=20261126s';
+import { avatarEl, el, icon, openSheet, toast } from '../ui.js?v=20261126s';
+import { badgeEl } from '../badges.js?v=20261126s';
+import { openBadgeSheet } from '../premium.js?v=20261126s';
 
 const APP_VERSION = '1.0.0';
 
@@ -15,6 +15,7 @@ const THEME_ORBS = {
   oni: ['linear-gradient(135deg,#8B5CF6,#22D3EE)', 'rgba(139,92,246,.5)'],
   soda: ['linear-gradient(135deg,#5EEAD4,#0D9488)', 'rgba(13,148,136,.4)'],
   kitsune: ['linear-gradient(135deg,#FBBF24,#B45309)', 'rgba(245,158,11,.5)'],
+  platinum: ['#ECECF0', 'transparent'],
 };
 
 function formatUntil(value) {
@@ -291,10 +292,10 @@ export async function renderTheme(container) {
   const active = theme.getTheme();
   const list = el('div', { class: 'thm-list' });
 
-  theme.THEMES.forEach((t) => {
+  theme.THEMES.filter((t) => !t.hidden).forEach((t) => {
     const [bg, glow] = THEME_ORBS[t.id] || [null, null];
     const row = el('button', {
-      class: 'thm-row' + (active === t.id ? ' active' : ''),
+      class: 'thm-row' + (active === t.id ? ' active' : '') + (t.id === 'platinum' ? ' is-platinum' : ''),
       type: 'button',
       'aria-pressed': active === t.id ? 'true' : 'false',
     },
@@ -328,7 +329,7 @@ export async function renderTheme(container) {
     pageHead('Theme', '/settings', 'Back to Settings'),
     el('p', { class: 'thm-lead', text: 'Choose how Waifu Realm looks on this device.' }),
     list,
-    el('p', { class: 'thm-note', text: 'Violet Night, Mint Light and Golden Dark stay on this device only.' }),
+    el('p', { class: 'thm-note', text: 'Violet Night, Mint Light and Platinum stay on this device only.' }),
   );
 }
 

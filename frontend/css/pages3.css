@@ -3240,3 +3240,20 @@ body.no-topbar .tabbar {
 
 .rm-modal-primary:disabled,
 .rm-modal-primary.is-empty { opacity: .45; pointer-events: none; }
+
+/* Platinum swatch: exact silver disc with grey rim */
+.thm-row.is-platinum .thm-orb {
+  width: 24px; height: 24px; flex-basis: 24px;
+  background: #ECECF0;
+  box-shadow: none;
+  border: 1px solid #8E8E93;
+}
+
+[data-theme="platinum"] .thm-row.active {
+  background: var(--surface-2);
+  color: var(--text);
+}
+[data-theme="platinum"] .thm-row.is-platinum .thm-orb {
+  background: #ECECF0 !important;
+  border: 1px solid #8E8E93;
+}

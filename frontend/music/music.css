@@ -2839,3 +2839,15 @@
   animation: mr-room-spin .7s linear infinite;
 }
 @keyframes mr-room-spin { to { transform: rotate(360deg); } }
+
+/* Platinum: chat drawer + close control */
+[data-theme="platinum"] .mr-chat-panel { background: var(--elevated); }
+[data-theme="platinum"] .mr-chat-close {
+  background: #3A3A3C;
+  color: #FFFFFF;
+  border-color: transparent;
+}
+[data-theme="platinum"] .mr-room-page .mr-chat-bubble.mine {
+  background: var(--bubble-own-bg);
+  color: var(--bubble-own-text);
+}

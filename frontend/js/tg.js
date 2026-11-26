@@ -83,18 +83,24 @@ const CHROME = {
   dark: ['#0E0D12', '#0E0D12'],
   oni: ['#0B0B18', '#0B0B18'],
   kitsune: ['#100C08', '#100C08'],
+  platinum: ['#0A0A0A', '#0A0A0A'],
   ivory: ['#F6F1E7', '#F6F1E7'],
   light: ['#F6F1E7', '#F6F1E7'],
   soda: ['#EAF6F1', '#EAF6F1'],
 };
 
 export function syncChrome(themeId) {
+  const [header, bg] = CHROME[themeId] || CHROME.sakura;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', bg);
   const app = tgApp();
   if (!app) return;
-  const [header, bg] = CHROME[themeId] || CHROME.sakura;
   try {
     app.setHeaderColor(header);
     app.setBackgroundColor(bg);
+    if (app.setBottomBarColor) {
+      app.setBottomBarColor(themeId === 'platinum' ? '#161616' : bg);
+    }
   } catch (_) {}
 }
 

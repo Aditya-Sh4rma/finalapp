@@ -1419,3 +1419,24 @@ body.gcx-active .page { padding: 0; }
   .gcx-panel-inner,
   .gcx-glyph { transition: none !important; }
 }
+
+[data-theme="platinum"] .gcx-panel { background: var(--elevated); }
+[data-theme="platinum"] .gcx-panel-tab.is-active {
+  background: var(--surface-2);
+  color: var(--text);
+}
+[data-theme="platinum"] .gcx-unlock,
+[data-theme="platinum"] .gcx-section-label { color: var(--text-2); }
+[data-theme="platinum"] .gcx-pack-tab.is-active {
+  background: var(--surface-2);
+  color: var(--accent);
+}
+
+[data-theme="platinum"] .gcx-bottom,
+[data-theme="platinum"] .gcx-composer { background: var(--surface); }
+[data-theme="platinum"] .gcx-reply { background: var(--surface-2); }
+[data-theme="platinum"] .btn-primary .spinner,
+[data-theme="platinum"] .btn-primary .ca-spinner {
+  border-color: rgba(0, 0, 0, .22);
+  border-top-color: #000000;
+}

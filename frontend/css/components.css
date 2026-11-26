@@ -222,13 +222,13 @@
 .btn[disabled] { opacity: .45; pointer-events: none; }
 .btn svg { width: 18px; height: 18px; }
 
-.btn-primary { background: var(--accent); color: var(--on-accent); }
-.btn-primary:active { background: var(--accent-hover); }
+.btn-primary { background: var(--btn-bg, var(--accent)); color: var(--btn-text, var(--on-accent)); }
+.btn-primary:active { background: var(--btn-bg-pressed, var(--accent-hover)); }
 .btn-gold { background: var(--gold-fill); color: var(--on-gold); }
 .btn-cyan { background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); }
 .btn-danger { background: var(--danger-soft); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
 .btn-success { background: var(--success-soft); color: var(--success); border: 1px solid color-mix(in srgb, var(--success) 28%, transparent); }
-.btn-ghost { background: var(--card); border: 1px solid var(--stroke-strong); color: var(--text); }
+.btn-ghost { background: var(--btn2-bg, var(--card)); border: 1px solid var(--stroke-strong); color: var(--btn2-text, var(--text)); }
 .btn-sm { min-height: 38px; padding: 0 14px; font-size: 13px; border-radius: 11px; }
 .btn-block { width: 100%; }
 
