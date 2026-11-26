@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126h';
-import { store } from '../store.js?v=20261126h';
-import { onCleanup, navigate } from '../router.js?v=20261126h';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126h';
-import { haptic } from '../tg.js?v=20261126h';
-import { idText } from '../usernames.js?v=20261126h';
-import { mountCommunityDrawer } from '../community.js?v=20261126h';
-import { badgeEl } from '../badges.js?v=20261126h';
-import { openBadgeSheet } from '../premium.js?v=20261126h';
+import { api } from '../api.js?v=20261126i';
+import { store } from '../store.js?v=20261126i';
+import { onCleanup, navigate } from '../router.js?v=20261126i';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126i';
+import { haptic } from '../tg.js?v=20261126i';
+import { idText } from '../usernames.js?v=20261126i';
+import { mountCommunityDrawer } from '../community.js?v=20261126i';
+import { badgeEl } from '../badges.js?v=20261126i';
+import { openBadgeSheet } from '../premium.js?v=20261126i';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -1055,10 +1055,30 @@ export async function render(container) {
   function syncViewport() {
     const vv = window.visualViewport;
     if (!vv || disposed) return;
-    const expanded = keyboardOpen || panelOpen;
-    if (expanded) {
-      page.style.height = `${Math.round(vv.height)}px`;
-      page.style.top = `${Math.round(vv.offsetTop)}px`;
+
+    /* The sticker panel always wants the full layout viewport. When it opens
+       the keyboard is closing, so using visualViewport here made the page
+       briefly short and threw the composer up the screen. */
+    if (panelOpen) {
+      page.style.height = '';
+      page.style.top = '';
+      page.style.bottom = '';
+      updateJumpPosition();
+      return;
+    }
+
+    if (keyboardOpen) {
+      const viewportH = window.innerHeight || document.documentElement.clientHeight;
+      const raw = Math.round(vv.height || 0);
+      /* Some WebViews report tiny/zero heights for a frame while the
+         keyboard animates. Ignoring those keeps the composer anchored. */
+      const minUsable = Math.max(280, Math.round(viewportH * 0.35));
+      if (raw < minUsable) return;
+      const height = Math.min(raw, viewportH);
+      const top = Math.max(0, Math.min(
+        Math.round(vv.offsetTop || 0), viewportH - height));
+      page.style.height = `${height}px`;
+      page.style.top = `${top}px`;
       page.style.bottom = 'auto';
     } else {
       page.style.height = '';
