@@ -423,7 +423,9 @@
         }
 
         function setTarget(e, dir) {
-            const [dx, dy] = DIRS[dir];
+            const vec = DIRS[dir];
+            if (!vec) { e.dir = null; return; }
+            const [dx, dy] = vec;
             e.dir = dir;
             e.tc = e.c + dx; e.tr = e.r + dy;
         }
@@ -504,7 +506,8 @@
                 if (tileAt(g.c + dx, g.r + dy) === '-' || tileAt(g.c + dx, g.r + dy) === 'G') return false;
                 return walkable(g.c + dx, g.r + dy, true);
             });
-            const opts = options.length ? options : [OPP[g.dir]];
+            const fallback = OPP[g.dir] || 'left';
+            const opts = options.length ? options : [fallback];
 
             let choice;
             if (g.state === 'frightened') {
@@ -516,7 +519,7 @@
                 if (scatterPhase) target = SCATTER[g.id];
                 else if (g.id === 0) target = [pac.c, pac.r];
                 else if (g.id === 1) {
-                    const [dx, dy] = DIRS[pac.dir];
+                    const [dx, dy] = DIRS[pac.dir || pac.facing || 'left'] || DIRS.left;
                     target = [pac.c + dx * 4, pac.r + dy * 4];
                 } else {
                     target = rng() < 0.25 ? SCATTER[2] : [pac.c, pac.r];
@@ -797,7 +800,7 @@
         }
 
         function drawEyes(gx, gy, dir, deadOnly) {
-            const [dx, dy] = DIRS[dir];
+            const [dx, dy] = DIRS[dir] || DIRS.left;
             ctx.fillStyle = '#fff';
             ctx.beginPath();
             ctx.arc(gx - 4, gy - 3, 3.4, 0, 7); ctx.arc(gx + 4, gy - 3, 3.4, 0, 7);
