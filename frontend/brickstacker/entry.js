@@ -1,8 +1,8 @@
-import { coin } from '../js/coin.js?v=20261126g';
-import { api } from '../js/api.js?v=20261126g';
-import { el } from '../js/ui.js?v=20261126g';
-import { navigate } from '../js/router.js?v=20261126g';
-import { haptic } from '../js/tg.js?v=20261126g';
+import { coin } from '../js/coin.js?v=20261126h';
+import { api } from '../js/api.js?v=20261126h';
+import { el } from '../js/ui.js?v=20261126h';
+import { navigate } from '../js/router.js?v=20261126h';
+import { haptic } from '../js/tg.js?v=20261126h';
 
 export function renderEntry() {
   const metaEl = el('div', { class: 'bs-entry-meta' });

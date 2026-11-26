@@ -1,9 +1,9 @@
-import { api } from './api.js?v=20261126g';
-import { navigate } from './router.js?v=20261126g';
-import { haptic } from './tg.js?v=20261126g';
-import { el, icon, openSheet } from './ui.js?v=20261126g';
-import { idText } from './usernames.js?v=20261126g';
-import { badgeEl } from './badges.js?v=20261126g';
+import { api } from './api.js?v=20261126h';
+import { navigate } from './router.js?v=20261126h';
+import { haptic } from './tg.js?v=20261126h';
+import { el, icon, openSheet } from './ui.js?v=20261126h';
+import { idText } from './usernames.js?v=20261126h';
+import { badgeEl } from './badges.js?v=20261126h';
 
 function initialFor(item) {
   return (item.name || item.first_name || '?')

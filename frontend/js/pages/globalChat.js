@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126g';
-import { store } from '../store.js?v=20261126g';
-import { onCleanup, navigate } from '../router.js?v=20261126g';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126g';
-import { haptic } from '../tg.js?v=20261126g';
-import { idText } from '../usernames.js?v=20261126g';
-import { mountCommunityDrawer } from '../community.js?v=20261126g';
-import { badgeEl } from '../badges.js?v=20261126g';
-import { openBadgeSheet } from '../premium.js?v=20261126g';
+import { api } from '../api.js?v=20261126h';
+import { store } from '../store.js?v=20261126h';
+import { onCleanup, navigate } from '../router.js?v=20261126h';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126h';
+import { haptic } from '../tg.js?v=20261126h';
+import { idText } from '../usernames.js?v=20261126h';
+import { mountCommunityDrawer } from '../community.js?v=20261126h';
+import { badgeEl } from '../badges.js?v=20261126h';
+import { openBadgeSheet } from '../premium.js?v=20261126h';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -1129,7 +1129,9 @@ export async function render(container) {
   function togglePanel() {
     if (panelOpen) {
       haptic('light');
-      closePanel();
+      // Collapse before the keyboard resizes the viewport; otherwise the
+      // still-open panel briefly pushes the composer up the screen.
+      closePanel({ instant: true });
       composerInput.focus({ preventScroll: true });
     } else {
       openPanel();
@@ -1144,6 +1146,8 @@ export async function render(container) {
       panelCloseTimer = null;
     }
     panel.classList.remove('is-closing');
+    panel.style.height = '';
+    panel.style.flex = '';
     panel.hidden = false;
     smileyBtn.classList.add('is-active');
     smileyBtn.setAttribute('aria-expanded', 'true');
@@ -1164,14 +1168,29 @@ export async function render(container) {
     }
     if (instant || panel.hidden) {
       panel.classList.remove('is-closing');
+      panel.style.height = '';
+      panel.style.flex = '';
       panel.hidden = true;
     } else {
+      /* Collapse the panel in flow while it slides away. Keeping it at its
+         full 318px for a frame pushed the composer up to mid-screen when the
+         keyboard opened at the same time. */
+      const height = panel.getBoundingClientRect().height;
+      panel.style.height = `${height}px`;
+      panel.style.flex = '0 0 auto';
       panel.classList.add('is-closing');
+      requestAnimationFrame(() => {
+        if (panel.classList.contains('is-closing')) {
+          panel.style.height = '0px';
+        }
+      });
       panelCloseTimer = setTimeout(() => {
         panelCloseTimer = null;
         panel.classList.remove('is-closing');
+        panel.style.height = '';
+        panel.style.flex = '';
         panel.hidden = true;
-      }, 170);
+      }, 180);
     }
     smileyBtn.classList.remove('is-active');
     smileyBtn.setAttribute('aria-expanded', 'false');
@@ -1709,7 +1728,7 @@ export async function render(container) {
 
   composerInput.addEventListener('input', updateComposer);
   composerInput.addEventListener('focus', () => {
-    if (panelOpen) closePanel();
+    if (panelOpen) closePanel({ instant: true });
     keyboardOpen = true;
     syncBottomChrome();
     setTimeout(() => { if (!userScrolledUp) scrollToBottom(false); }, 250);
