@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126i';
-import { store } from '../store.js?v=20261126i';
-import { onCleanup, navigate } from '../router.js?v=20261126i';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126i';
-import { haptic } from '../tg.js?v=20261126i';
-import { idText } from '../usernames.js?v=20261126i';
-import { mountCommunityDrawer } from '../community.js?v=20261126i';
-import { badgeEl } from '../badges.js?v=20261126i';
-import { openBadgeSheet } from '../premium.js?v=20261126i';
+import { api } from '../api.js?v=20261126j';
+import { store } from '../store.js?v=20261126j';
+import { onCleanup, navigate } from '../router.js?v=20261126j';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126j';
+import { haptic } from '../tg.js?v=20261126j';
+import { idText } from '../usernames.js?v=20261126j';
+import { mountCommunityDrawer } from '../community.js?v=20261126j';
+import { badgeEl } from '../badges.js?v=20261126j';
+import { openBadgeSheet } from '../premium.js?v=20261126j';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -146,6 +146,8 @@ export async function render(container) {
   let panelOpen = false;
   let panelTab = 'stickers';
   let panelCloseTimer = null;
+  let lastKeyboardInset = 0;
+  const PANEL_DEFAULT_H = 318;
   let keyboardOpen = false;
 
   let recent = readRecent();
@@ -1056,13 +1058,16 @@ export async function render(container) {
     const vv = window.visualViewport;
     if (!vv || disposed) return;
 
-    /* The sticker panel always wants the full layout viewport. When it opens
-       the keyboard is closing, so using visualViewport here made the page
-       briefly short and threw the composer up the screen. */
+    /* Keep the chat page itself full height. Only the composer area moves:
+       the keyboard raises it with bottom padding, and the sticker panel takes
+       exactly that same space. Resizing the whole fixed page was what made
+       the surface flash across half the screen. */
+    page.style.height = '';
+    page.style.top = '';
+    page.style.bottom = '';
+
     if (panelOpen) {
-      page.style.height = '';
-      page.style.top = '';
-      page.style.bottom = '';
+      page.style.paddingBottom = '';
       updateJumpPosition();
       return;
     }
@@ -1070,20 +1075,14 @@ export async function render(container) {
     if (keyboardOpen) {
       const viewportH = window.innerHeight || document.documentElement.clientHeight;
       const raw = Math.round(vv.height || 0);
-      /* Some WebViews report tiny/zero heights for a frame while the
-         keyboard animates. Ignoring those keeps the composer anchored. */
       const minUsable = Math.max(280, Math.round(viewportH * 0.35));
       if (raw < minUsable) return;
       const height = Math.min(raw, viewportH);
-      const top = Math.max(0, Math.min(
-        Math.round(vv.offsetTop || 0), viewportH - height));
-      page.style.height = `${height}px`;
-      page.style.top = `${top}px`;
-      page.style.bottom = 'auto';
+      const inset = Math.max(0, viewportH - height);
+      lastKeyboardInset = inset;
+      page.style.paddingBottom = inset ? `${inset}px` : '';
     } else {
-      page.style.height = '';
-      page.style.top = '';
-      page.style.bottom = '';
+      page.style.paddingBottom = '';
     }
     updateJumpPosition();
   }
@@ -1166,8 +1165,14 @@ export async function render(container) {
       panelCloseTimer = null;
     }
     panel.classList.remove('is-closing');
-    panel.style.height = '';
-    panel.style.flex = '';
+    /* The sticker panel replaces the keyboard, so it should occupy exactly
+       the keyboard's height. That keeps the composer on the same line when
+       the user switches between keyboard and stickers. */
+    const panelH = lastKeyboardInset >= 220
+      ? Math.min(lastKeyboardInset, Math.round(window.innerHeight * 0.62))
+      : PANEL_DEFAULT_H;
+    panel.style.height = `${panelH}px`;
+    panel.style.flex = `0 0 ${panelH}px`;
     panel.hidden = false;
     smileyBtn.classList.add('is-active');
     smileyBtn.setAttribute('aria-expanded', 'true');
