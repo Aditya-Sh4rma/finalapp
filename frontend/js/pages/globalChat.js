@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126l';
-import { store } from '../store.js?v=20261126l';
-import { onCleanup, navigate } from '../router.js?v=20261126l';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126l';
-import { haptic } from '../tg.js?v=20261126l';
-import { idText } from '../usernames.js?v=20261126l';
-import { mountCommunityDrawer } from '../community.js?v=20261126l';
-import { badgeEl } from '../badges.js?v=20261126l';
-import { openBadgeSheet } from '../premium.js?v=20261126l';
+import { api } from '../api.js?v=20261126m';
+import { store } from '../store.js?v=20261126m';
+import { onCleanup, navigate } from '../router.js?v=20261126m';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126m';
+import { haptic } from '../tg.js?v=20261126m';
+import { idText } from '../usernames.js?v=20261126m';
+import { mountCommunityDrawer } from '../community.js?v=20261126m';
+import { badgeEl } from '../badges.js?v=20261126m';
+import { openBadgeSheet } from '../premium.js?v=20261126m';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -147,6 +147,8 @@ export async function render(container) {
   let panelTab = 'stickers';
   let panelCloseTimer = null;
   let lastKeyboardInset = 0;
+  let chatBaseHeight = window.innerHeight;
+  let baseHeightTimer = null;
   const PANEL_DEFAULT_H = 318;
   let keyboardOpen = false;
 
@@ -1077,12 +1079,34 @@ export async function render(container) {
       const raw = Math.round(vv.height || 0);
       const minUsable = Math.max(280, Math.round(viewportH * 0.35));
       if (raw < minUsable) return;
-      const height = Math.min(raw, viewportH);
-      const inset = Math.max(0, viewportH - height);
-      lastKeyboardInset = inset;
-      page.style.paddingBottom = inset ? `${inset}px` : '';
+
+      /* Two WebView keyboard modes exist:
+         1. layout viewport resizes (innerHeight shrinks),
+         2. only the visual viewport shrinks (innerHeight stays).
+         Applying padding in mode 1 doubled the offset and threw the
+         composer near the top of the screen. */
+      const layoutInset = chatBaseHeight - viewportH;
+      if (layoutInset > 80) {
+        lastKeyboardInset = layoutInset;
+        page.style.paddingBottom = '';
+      } else {
+        const height = Math.min(raw, viewportH);
+        const inset = Math.max(0, viewportH - height);
+        lastKeyboardInset = inset;
+        page.style.paddingBottom = inset ? `${inset}px` : '';
+      }
     } else {
       page.style.paddingBottom = '';
+      /* Remember the true full height only after the keyboard has settled. */
+      if (!panelOpen) {
+        if (baseHeightTimer) clearTimeout(baseHeightTimer);
+        baseHeightTimer = setTimeout(() => {
+          baseHeightTimer = null;
+          if (!keyboardOpen && !panelOpen && !disposed) {
+            chatBaseHeight = window.innerHeight;
+          }
+        }, 280);
+      }
     }
     updateJumpPosition();
   }
@@ -1788,6 +1812,7 @@ export async function render(container) {
   composerInput.addEventListener('blur', () => {
     keyboardOpen = false;
     clearTimeout(blurTimer);
+    if (baseHeightTimer) clearTimeout(baseHeightTimer);
     blurTimer = setTimeout(() => {
       if (!panelOpen && !disposed) syncBottomChrome();
     }, 120);
@@ -1838,6 +1863,7 @@ export async function render(container) {
     clearInterval(pollIv);
     clearInterval(presenceIv);
     clearTimeout(blurTimer);
+    if (baseHeightTimer) clearTimeout(baseHeightTimer);
     tapTimers.forEach((t) => clearTimeout(t));
     if (bottomResizeObserver) bottomResizeObserver.disconnect();
     window.removeEventListener('online', updatePresence);

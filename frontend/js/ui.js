@@ -1,4 +1,4 @@
-import { Coin } from './coin.js?v=20261126l';
+import { Coin } from './coin.js?v=20261126m';
 
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
