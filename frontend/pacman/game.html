@@ -13,7 +13,7 @@
         }
         * { box-sizing: border-box; }
         html, body {
-            width: 100%; height: 100%; overflow: hidden;
+            width: 100%; height: 100%; height: 100dvh; overflow: hidden;
             position: fixed; inset: 0;
             overscroll-behavior: none;
             touch-action: none;
@@ -24,6 +24,7 @@
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif;
             margin: 0; display: flex; flex-direction: column; align-items: center;
+            overflow: hidden;
             background: radial-gradient(900px 450px at 80% -10%, rgba(245,196,83,.06), transparent 60%), var(--bg);
             color: var(--text);
         }
@@ -97,7 +98,7 @@
         .fruit { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
         .fruit svg { display: block; }
 
-        .dpad { display: none; grid-template-columns: repeat(3, 64px); gap: 6px; padding: 10px 0 20px; }
+        .dpad { display: none; grid-template-columns: repeat(3, 64px); gap: 6px; padding: 4px 0 6px; }
         .dpad button {
             width: 64px; height: 56px; font-size: 1.4rem; border-radius: 12px;
             border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer;
@@ -106,12 +107,23 @@
         .dpad button:active { background: var(--accent); color: #000; }
         .dpad .blank { visibility: hidden; }
         @media (pointer: coarse) { .dpad { display: grid; } .hint .kb { display: none; } }
+        @media (max-height: 700px) {
+            .dpad { grid-template-columns: repeat(3, 54px); gap: 5px; }
+            .dpad button { width: 54px; height: 46px; }
+            .topbar { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
+            .hint { font-size: 10px; padding-top: 4px; }
+        }
 
         body { background: #1c1c1c; }
         .game-shell {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
             width: min(calc(100% - 16px), 480px);
             margin: 0 auto 10px;
-            padding: 10px 10px 12px;
+            overflow: hidden;
+            padding: 10px 10px 8px;
             background: #000;
             border: 1px solid #262626;
             border-radius: 22px;
@@ -120,7 +132,9 @@
         .hud { justify-content: space-between; padding: 2px 6px 8px; }
         .stat { flex: 1; min-width: 0; background: #0b0b0b; border-color: #2b2b2b; border-radius: 14px; }
         .coin-strip { width: 100%; padding: 0 4px 8px; }
-        .stage { width: 100%; border-radius: 20px; }
+        .stage { flex: 0 0 auto; margin: 0 auto; border-radius: 20px; }
+        .hud, .coin-strip, .status-row, .hint { flex: 0 0 auto; }
+        .dpad { flex: 0 0 auto; margin-top: 0; }
         canvas { border: 0; border-radius: 20px; box-shadow: 0 0 0 1px #2121ff, 0 0 30px rgba(33,33,255,.14); }
         .status-row { width: 100%; padding: 0 4px; }
         .dpad { justify-content: center; margin: 0 auto; }
@@ -1165,6 +1179,42 @@
             }
         });
 
+        function layoutGame() {
+            const shell = document.querySelector('.game-shell');
+            if (!shell) return;
+            const hud = document.querySelector('.hud');
+            const coin = document.querySelector('.coin-strip');
+            const status = document.querySelector('.status-row');
+            const hint = document.querySelector('.hint');
+            const dpad = document.querySelector('.dpad');
+            const topbar = document.querySelector('.topbar');
+            const fixed = [hud, coin, status, hint, dpad]
+                .reduce((sum, el) => sum + (el ? el.getBoundingClientRect().height : 0), 0);
+            const chrome = topbar ? topbar.getBoundingClientRect().height : 0;
+            const shellPad = 18;
+            const availableH = Math.max(180,
+                window.innerHeight - chrome - fixed - shellPad - 10);
+            const availableW = Math.max(200, shell.clientWidth - 20);
+            const width = Math.floor(Math.min(availableW, availableH * COLS / ROWS));
+            const stage = document.querySelector('.stage');
+            if (stage) {
+                stage.style.width = `${width}px`;
+                stage.style.height = `${Math.floor(width * ROWS / COLS)}px`;
+                requestAnimationFrame(() => {
+                    const over = shell.scrollHeight - shell.clientHeight;
+                    if (over > 0) {
+                        const nextH = Math.max(160,
+                            stage.getBoundingClientRect().height - over);
+                        stage.style.height = `${nextH}px`;
+                        stage.style.width = `${Math.floor(nextH * COLS / ROWS)}px`;
+                    }
+                });
+            }
+        }
+
+        window.addEventListener('resize', layoutGame);
+        window.addEventListener('orientationchange', () => setTimeout(layoutGame, 120));
+        layoutGame();
         newGame();
         draw();
     </script>
