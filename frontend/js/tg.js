@@ -115,6 +115,29 @@ export function init() {
   }
 }
 
+let routerBackHandler = null;
+
+/* Telegram's native BackButton is the reliable hardware/gesture back path
+   inside the Mini App. Browser history alone is often swallowed by the
+   Telegram host. */
+export function setBackButton(visible, handler = null) {
+  const app = tgApp();
+  if (!app || !app.BackButton) return;
+  try {
+    if (routerBackHandler) {
+      app.BackButton.offClick(routerBackHandler);
+      routerBackHandler = null;
+    }
+    if (visible && typeof handler === 'function') {
+      routerBackHandler = handler;
+      app.BackButton.onClick(routerBackHandler);
+      app.BackButton.show();
+    } else {
+      app.BackButton.hide();
+    }
+  } catch (_) {}
+}
+
 export function haptic(type = 'light') {
   const app = tgApp();
   try {

@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126q';
-import { store } from '../store.js?v=20261126q';
-import { onCleanup, navigate } from '../router.js?v=20261126q';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126q';
-import { haptic } from '../tg.js?v=20261126q';
-import { idText } from '../usernames.js?v=20261126q';
-import { mountCommunityDrawer } from '../community.js?v=20261126q';
-import { badgeEl } from '../badges.js?v=20261126q';
-import { openBadgeSheet } from '../premium.js?v=20261126q';
+import { api } from '../api.js?v=20261126r';
+import { store } from '../store.js?v=20261126r';
+import { onCleanup, navigate } from '../router.js?v=20261126r';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126r';
+import { haptic } from '../tg.js?v=20261126r';
+import { idText } from '../usernames.js?v=20261126r';
+import { mountCommunityDrawer } from '../community.js?v=20261126r';
+import { badgeEl } from '../badges.js?v=20261126r';
+import { openBadgeSheet } from '../premium.js?v=20261126r';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -1097,8 +1097,9 @@ export async function render(container) {
   function syncBottomChrome() {
     const expanded = dockState !== DOCK.NONE;
     page.classList.toggle('gcx-expanded', expanded);
-    page.classList.toggle('dock-none', dockState === DOCK.NONE);
-    if (tabbar) tabbar.style.display = dockState === DOCK.NONE ? '' : 'none';
+    /* Global Chat owns the full screen; no app tab bar here. */
+    page.classList.remove('dock-none');
+    if (tabbar) tabbar.style.display = 'none';
     if (expanded && quickOpen) setQuickOpen(false);
     syncViewport();
   }

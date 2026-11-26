@@ -1,4 +1,5 @@
-import { el, icon } from './ui.js?v=20261126q';
+import { el, icon } from './ui.js?v=20261126r';
+import { setBackButton } from './tg.js?v=20261126r';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -61,7 +62,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261126q').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261126r').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
@@ -77,6 +78,10 @@ export async function renderRoute() {
 
   setActiveTab(path);
   setChrome(path);
+  setBackButton(path !== '/', () => {
+    if (window.history.length > 1) history.back();
+    else navigate('/');
+  });
 
   const host = pageEl();
   host.innerHTML = '';
