@@ -1,13 +1,13 @@
-import { api } from '../api.js?v=20261125w';
-import { store } from '../store.js?v=20261125w';
-import { navigate, onCleanup } from '../router.js?v=20261125w';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125w';
-import { haptic, openInvoice } from '../tg.js?v=20261125w';
-import { telegramStarIcon } from '../telegramStar.js?v=20261125w';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125w';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125w';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125w';
-import { renderStreakCard } from '../../streak/card.js?v=20261125w';
+import { api } from '../api.js?v=20261125x';
+import { store } from '../store.js?v=20261125x';
+import { navigate, onCleanup } from '../router.js?v=20261125x';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125x';
+import { haptic, openInvoice } from '../tg.js?v=20261125x';
+import { telegramStarIcon } from '../telegramStar.js?v=20261125x';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125x';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125x';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125x';
+import { renderStreakCard } from '../../streak/card.js?v=20261125x';
 
 let spinning = false;
 let rotation = 0;
@@ -169,6 +169,13 @@ export async function renderPlay(container) {
       }))),
   );
 
+  actionHost = el('div', { class: 'spd-actions' });
+  resetEl = el('p', { class: 'spd-reset' });
+  statusEl = el('p', {
+    class: 'spk-status jp-status', role: 'status', 'aria-live': 'polite',
+    text: 'Free spin ready.',
+  });
+
   const consoleEl = el('div', { class: 'jp-console spd-cabinet' },
     el('div', { class: 'spd-cabinet-top' }, backBtn, starChip),
     el('div', { class: 'spd-cabinet-title' },
@@ -181,21 +188,12 @@ export async function renderPlay(container) {
         el('span', { text: 'LUCKY DRAW' })),
       el('span', { class: 'jp-console-count', text: `${SEGMENTS.length} PRIZES` })),
     el('div', { class: 'jp-wheel-zone' }, stage),
-    el('div', { class: 'jp-console-foot' },
-      el('span', { class: 'jp-console-prize' },
-        coinIcon(10), el('span', { text: 'COINS' })),
-      el('i', { class: 'jp-console-sep' }),
-      el('span', { class: 'jp-console-prize' },
-        icon('crown'), el('span', { text: 'CHARACTERS' }))),
+    actionHost,
+    resetEl,
+    statusEl,
   );
 
-  actionHost = el('div', { class: 'spd-actions' });
-  resetEl = el('p', { class: 'spd-reset' });
-  statusEl = el('p', {
-    class: 'spk-status jp-status', role: 'status', 'aria-live': 'polite',
-    text: 'Free spin ready.',
-  });
-  container.append(consoleEl, actionHost, resetEl, statusEl);
+  container.append(consoleEl);
 
   onCleanup(() => {
     spinning = false;

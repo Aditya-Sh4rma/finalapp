@@ -1412,3 +1412,25 @@ body.spin-play-shell .jp-machine .spk-status {
   margin-top: 8px;
   padding-top: 0;
 }
+
+/* Cabinet fills the whole spin page; actions live inside it */
+.spd-cabinet {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 14px;
+}
+.spd-cabinet .jp-wheel-zone {
+  flex: 1 1 auto;
+  justify-content: center;
+  margin-top: 4px;
+}
+.spd-cabinet .spd-actions { margin: 10px 0 0; }
+.spd-cabinet .spd-reset { margin: 9px 0 0; }
+.spd-cabinet .spk-status { margin-top: 6px; padding-top: 0; }
+body.spin-play-shell .jp-machine { display: flex; }
+body.spin-play-shell .page { display: flex; flex-direction: column; }
+body.spin-play-shell .jp-machine { flex: 1 1 auto; }
+body.spin-play-shell .jp-machine {
+  min-height: calc(100dvh - var(--tabbar-h) - env(safe-area-inset-bottom, 0px) - 20px);
+}
