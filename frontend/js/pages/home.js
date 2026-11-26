@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261126b';
-import { store } from '../store.js?v=20261126b';
-import { navigate, onCleanup } from '../router.js?v=20261126b';
-import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261126b';
-import { haptic } from '../tg.js?v=20261126b';
-import { renderStreakCard } from '../../streak/card.js?v=20261126b';
+import { api } from '../api.js?v=20261126c';
+import { store } from '../store.js?v=20261126c';
+import { navigate, onCleanup } from '../router.js?v=20261126c';
+import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261126c';
+import { haptic } from '../tg.js?v=20261126c';
+import { renderStreakCard } from '../../streak/card.js?v=20261126c';
 
 function sectionHead(title, href, label = 'View all') {
   return el('div', { class: 'section-head' },
@@ -153,52 +153,16 @@ export async function render(container) {
   container.append(
     el('div', { class: 'quick-actions' },
       qaItem('search', 'Search', () => navigate('/search')),
-      qaItem('swap', 'Trades', () => navigate('/trades')),
       qaItem('trophy', 'Ranks', () => navigate('/leaderboard')),
-      qaItem('gavel', 'Auctions', () => navigate('/auction')),
     ),
   );
 
   /* Daily streak card (with claim) */
-  let haremSeq = 0;
-
-  async function syncHarem() {
-    const seq = ++haremSeq;
-    const res = await api.get('/harem', { limit: 6, sort: 'rarity' }).catch(() => null);
-    if (seq !== haremSeq || !container.isConnected) return;
-    if (!res) {
-      collectionSection.replaceChildren(
-        sectionHead('Your Harem', '#/market?tab=harem'),
-        homeEmpty('x', 'Could not load your harem', 'Check your connection and try again.', 'Retry', syncHarem),
-      );
-      return;
-    }
-    const items = (res.items || []).slice(0, 6);
-    if (!items.length) {
-      collectionSection.replaceChildren(
-        sectionHead('Your Harem', '#/market?tab=harem'),
-        homeEmpty('crown', 'Your harem is empty', 'Catch your first character and start building.', 'Spin now', () => navigate('/spin')),
-      );
-      return;
-    }
-    collectionRail.innerHTML = '';
-    items.forEach((c) => collectionRail.append(homeCharCard(c)));
-  }
-
   /* Tapping the streak card hops to the Arcade, where the sheet opens
      immediately using the status this card already loaded. */
   container.append(renderStreakCard({
     navigateOnClick: true,
   }));
-
-  /* Your Harem */
-  const collectionRail = el('div', { class: 'hscroll home-rail' });
-  fillLoadingRail(collectionRail, 150, 228);
-  const collectionSection = el('div', {},
-    sectionHead('Your Harem', '#/market?tab=harem'),
-    collectionRail,
-  );
-  container.append(collectionSection);
 
   /* Fresh Drops */
   const dropsRail = el('div', { class: 'hscroll home-rail' });
@@ -244,8 +208,6 @@ export async function render(container) {
   }).catch(() => {
     if (container.isConnected) heroHost.replaceChildren(buildHero(null));
   });
-
-  syncHarem();
 
   function loadEnding() {
     api.get('/auctions', { status: 'active', sort: 'ending', limit: 10 }).then((res) => {

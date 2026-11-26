@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126b';
-import { store } from '../store.js?v=20261126b';
-import { navigate, onCleanup } from '../router.js?v=20261126b';
-import { haptic } from '../tg.js?v=20261126b';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261126b';
-import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261126b';
-import { badgeEl } from '../badges.js?v=20261126b';
-import { openBadgePicker } from '../premium.js?v=20261126b';
-import { applyProfileTheme } from '../profileTheme.js?v=20261126b';
+import { api } from '../api.js?v=20261126c';
+import { store } from '../store.js?v=20261126c';
+import { navigate, onCleanup } from '../router.js?v=20261126c';
+import { haptic } from '../tg.js?v=20261126c';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261126c';
+import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261126c';
+import { badgeEl } from '../badges.js?v=20261126c';
+import { openBadgePicker } from '../premium.js?v=20261126c';
+import { applyProfileTheme } from '../profileTheme.js?v=20261126c';
 
 const COLLECTION_PAGE_SIZE = 12;
 
@@ -269,6 +269,19 @@ export async function render(container) {
   }
   paintPremium();
 
+  /* ----- shortcuts: Trades stays reachable while Market is being redesigned ----- */
+  const tradesLink = el('button', {
+    class: 'pr-link-row',
+    type: 'button',
+    onclick: () => { haptic(); navigate('/trades'); },
+  },
+    el('span', { class: 'pr-link-ic' }, icon('swap', '', 1.9)),
+    el('span', { class: 'pr-link-copy' },
+      el('span', { class: 'pr-link-label', text: 'Trades' }),
+      el('span', { class: 'pr-link-sub', text: 'Offers, swaps and completed trades' })),
+    el('span', { class: 'pr-link-chev' }, icon('chevron', '', 1.9)));
+  const linksCard = el('div', { class: 'pr-links' }, tradesLink);
+
   /* ----- collection (pinned characters sort to the front) ----- */
   const colCount = el('span', { class: 'pr-col-count', text: '…' });
   const colHead = el('div', { class: 'pr-col-head' },
@@ -294,6 +307,7 @@ export async function render(container) {
     bioEl,
     stats,
     premiumHost,
+    linksCard,
     colHead,
     collectionHost,
     sentinel,
