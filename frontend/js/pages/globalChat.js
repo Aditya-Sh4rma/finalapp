@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126n';
-import { store } from '../store.js?v=20261126n';
-import { onCleanup, navigate } from '../router.js?v=20261126n';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126n';
-import { haptic } from '../tg.js?v=20261126n';
-import { idText } from '../usernames.js?v=20261126n';
-import { mountCommunityDrawer } from '../community.js?v=20261126n';
-import { badgeEl } from '../badges.js?v=20261126n';
-import { openBadgeSheet } from '../premium.js?v=20261126n';
+import { api } from '../api.js?v=20261126o';
+import { store } from '../store.js?v=20261126o';
+import { onCleanup, navigate } from '../router.js?v=20261126o';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126o';
+import { haptic } from '../tg.js?v=20261126o';
+import { idText } from '../usernames.js?v=20261126o';
+import { mountCommunityDrawer } from '../community.js?v=20261126o';
+import { badgeEl } from '../badges.js?v=20261126o';
+import { openBadgeSheet } from '../premium.js?v=20261126o';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -1091,10 +1091,9 @@ export async function render(container) {
         panel.hidden = true;
         page.style.paddingBottom = '';
       } else {
-        if (keyboardOpen && keyboardInset >= 220) {
-          panelHeight = keyboardInset;
-          layoutPanel();
-        }
+        /* Once the sticker panel owns the bottom area, do NOT follow every
+           keyboard frame. The keyboard simply rises over the panel; the
+           composer stays on the same line. */
         panel.hidden = false;
         page.style.paddingBottom = `${panelHeight}px`;
       }
@@ -1200,13 +1199,14 @@ export async function render(container) {
 
   function openPanel(tab = 'stickers') {
     panelOpen = true;
-    panelReady = true;
     panelTab = tab;
     page.classList.add('gcx-panel-open');
-    const h = lastKeyboardInset >= 220
-      ? Math.min(lastKeyboardInset, Math.round(window.innerHeight * 0.62))
-      : PANEL_DEFAULT_H;
-    panelHeight = h;
+    if (!panelReady) {
+      panelHeight = lastKeyboardInset >= 220
+        ? Math.min(lastKeyboardInset, Math.round(window.innerHeight * 0.62))
+        : PANEL_DEFAULT_H;
+    }
+    panelReady = true;
     panel.hidden = false;
     layoutPanel();
     smileyBtn.classList.add('is-active');
