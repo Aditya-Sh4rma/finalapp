@@ -1,6 +1,6 @@
-import { el } from '../js/ui.js?v=20261126w';
-import { haptic } from '../js/tg.js?v=20261126w';
-import { playChatPop, playTap } from './sounds.js?v=20261126w';
+import { el } from '../js/ui.js?v=20261126x';
+import { haptic } from '../js/tg.js?v=20261126x';
+import { playChatPop, playTap } from './sounds.js?v=20261126x';
 
 export function createChatPanel({ onSend, getChannels, getHeight }) {
   let active = 'day';

@@ -92,8 +92,9 @@
         .coin-track i { display: block; height: 100%; width: 0%; background: #2121ff; }
         .status-row { width: min(94vw, 430px); height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px; margin-top: 6px; }
         .lives { display: flex; align-items: center; gap: 5px; min-width: 30px; }
-        .life-pac { width: 17px; height: 17px; border-radius: 50%; background: conic-gradient(from 35deg, transparent 0 55deg, #ffff00 55deg 360deg); }
+        .life-pac { width: 17px; height: 17px; border-radius: 50%; background: conic-gradient(from 245deg, transparent 0 55deg, #ffff00 55deg 360deg); }
         .level-fruit { display: inline-flex; align-items: center; gap: 6px; color: #fff; font-weight: 700; font-size: 11px; }
+        .fruit { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
         .fruit svg { display: block; }
 
         .dpad { display: none; grid-template-columns: repeat(3, 64px); gap: 6px; padding: 10px 0 20px; }
@@ -329,7 +330,7 @@
 
         function fruitSvg(levelNo) {
             if (levelNo <= 2) {
-                return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="none"><circle cx="8" cy="15" r="5" fill="#ff2b4e"/><circle cx="15" cy="14" r="4.5" fill="#d61f3d"/><path d="M11 10c1-4 4-6 7-6" stroke="#30D158" stroke-width="2" stroke-linecap="round"/></svg>';
+                return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="none"><circle cx="9" cy="15" r="4.8" fill="#ff2b4e"/><circle cx="15" cy="15" r="4.8" fill="#d61f3d"/><path d="M9 10.5C9.8 7.5 11 5.2 12 4c1 1.2 2.2 3.5 3 6.5" stroke="#30D158" stroke-width="2" stroke-linecap="round"/></svg>';
             }
             const colors = ['#ff9f0a', '#ff9f0a', '#ff453a', '#ff453a', '#30d158', '#e5e5ea'];
             const fill = colors[Math.min(colors.length - 1, levelNo - 3)];
@@ -464,7 +465,7 @@
                 pac.queued = null;
                 pac.bufferAt = 0;
             }
-            const tryDirs = [pac.queued, pac.dir];
+            const tryDirs = [pac.queued, pac.dir].filter((d) => !!d);
             for (const d of tryDirs) {
                 const [dx, dy] = DIRS[d];
                 if (walkable(pac.c + dx, pac.r + dy, false)) return setTarget(pac, d);
@@ -724,15 +725,18 @@
             if (fruit) {
                 const fx = fruit.c * S + S / 2, fy = fruit.r * S + S / 2;
                 ctx.fillStyle = '#ff2b4e';
-                ctx.beginPath(); ctx.arc(fx - 4, fy + 3, 6, 0, 7); ctx.fill();
-                ctx.beginPath(); ctx.arc(fx + 4, fy + 3, 6, 0, 7); ctx.fill();
+                ctx.beginPath(); ctx.arc(fx - 4, fy + 2, 5.5, 0, 7); ctx.fill();
+                ctx.beginPath(); ctx.arc(fx + 4, fy + 2, 5.5, 0, 7); ctx.fill();
                 ctx.strokeStyle = '#30D158'; ctx.lineWidth = 2;
-                ctx.beginPath(); ctx.moveTo(fx, fy - 1); ctx.lineTo(fx + 6, fy - 10); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(fx - 4, fy - 4); ctx.quadraticCurveTo(fx, fy - 10, fx + 4, fy - 4); ctx.stroke();
             }
 
             // pac
-            const dirAngle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[pac.dir];
-            let mouth = Math.abs(Math.sin(pac.mouth)) * 0.28 * Math.PI + 0.04;
+            if (pac.dir) pac.facing = pac.dir;
+            const dirAngle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[pac.facing || 'left'];
+            let mouth = pac.dir
+                ? Math.abs(Math.sin(pac.mouth)) * 0.28 * Math.PI + 0.04
+                : 0.18;
             if (state === 'dying') mouth = Math.min(Math.PI, (80 - deathT) / 80 * Math.PI);
             ctx.fillStyle = '#ffff00';
             ctx.beginPath();
@@ -821,18 +825,36 @@
             }
         }
 
+        function armReady() {
+            state = 'ready';
+            draw();
+            clearTimeout(readyTimer);
+            readyTimer = setTimeout(() => {
+                if (state !== 'ready') return;
+                state = 'play';
+                last = 0;
+                acc = 0;
+                requestAnimationFrame(loop);
+            }, 2000);
+        }
+
         function begin() {
-            if (state === 'menu' || state === 'over') newGame();
-            state = 'play';
+            const fresh = state === 'menu' || state === 'over';
+            if (fresh) newGame();
             resultSent = false;
             pac.queued = null;
             pac.bufferAt = 0;
             lastReward = null;
             ovExit.hidden = true;
             overlay.classList.add('hidden');
-            last = 0;
-            acc = 0;
-            requestAnimationFrame(loop);
+            if (state === 'pause') {
+                state = 'play';
+                last = 0;
+                acc = 0;
+                requestAnimationFrame(loop);
+            } else {
+                armReady();
+            }
         }
 
         function post(type, data = {}) {

@@ -1,5 +1,5 @@
-import { initData, isTelegram } from './tg.js?v=20261126w';
-import { currentNavSignal } from './router.js?v=20261126w';
+import { initData, isTelegram } from './tg.js?v=20261126x';
+import { currentNavSignal } from './router.js?v=20261126x';
 
 const BASE = '/api/v1';
 
