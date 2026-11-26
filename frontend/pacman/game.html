@@ -1017,7 +1017,9 @@
                 ovBtn.disabled = !again;
                 ovBtn.textContent = again ? `PLAY AGAIN - ${entryCost}` : 'NOT ENOUGH COINS';
                 ovExit.hidden = false;
-                overlayKind('is-result');
+                overlayKind('is-over');
+                ovTitle.textContent = 'GAME OVER';
+                overlay.classList.remove('hidden');
                 ovSub.innerHTML = overlayRows([
                     ['SCORE', String(score)],
                     ['LEVELS CLEARED', String(levelsCleared)],
@@ -1028,7 +1030,11 @@
                 ]);
             } else if (msg.type === 'pacman:finishError') {
                 ovBtn.disabled = false;
-                ovBtn.textContent = 'Play Again';
+                ovBtn.textContent = `PLAY AGAIN - ${entryCost}`;
+                ovExit.hidden = false;
+                overlayKind('is-over');
+                ovTitle.textContent = 'GAME OVER';
+                overlay.classList.remove('hidden');
                 ovSub.innerHTML = `Score: <b>${score}</b>` +
                     `<br><span class="earning">${safeText(msg.message, 'Reward could not be claimed. Try again.')}</span>`;
             }
