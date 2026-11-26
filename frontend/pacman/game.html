@@ -324,8 +324,13 @@
             overlay.classList.add(kind);
         }
         function safeText(value, fallback) {
-            if (typeof value === 'string' && value) return value;
-            if (typeof value === 'number') return String(value);
+            if (typeof value === 'string') {
+                const clean = value.trim();
+                if (clean && clean !== '[object Object]' && !clean.startsWith('[object ')) {
+                    return clean;
+                }
+            }
+            if (typeof value === 'number' && Number.isFinite(value)) return String(value);
             return fallback;
         }
         function overlayRows(rows) {
