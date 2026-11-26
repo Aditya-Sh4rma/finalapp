@@ -33,3 +33,11 @@ def test_score_bonus_and_breakdown():
     assert out["score"] == 2
     assert out["total"] == 12
     assert engine.calculate_reward(99, 99, 99, 99, 999999) <= settings.PACMAN_MAX_REWARD_PER_GAME
+
+
+def test_current_level_fruit_and_ghost_bonus_are_valid():
+    # Game over on level 1: 1 fruit and one four-ghost bonus can happen
+    # before the level is cleared.
+    assert engine.validate_stats(0, 0, 1, 1)[0] is True
+    assert engine.validate_stats(0, 0, 3, 0)[0] is False
+    assert engine.validate_stats(1, 1, 3, 1)[0] is True

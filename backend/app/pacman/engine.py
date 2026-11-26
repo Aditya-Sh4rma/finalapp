@@ -78,8 +78,10 @@ def validate_stats(levels_cleared: int, perfect_levels: int,
     levels = max(0, min(99, int(levels_cleared or 0)))
     if int(perfect_levels or 0) > levels:
         return False, "perfect levels exceed cleared levels"
-    if int(fruits or 0) > levels * 2:
+    # Fruits and the four-ghost bonus can happen on the *current*, not-yet-
+    # cleared level too, so allow one extra level's worth of each.
+    if int(fruits or 0) > levels * 2 + 2:
         return False, "fruit count exceeds level maximum"
-    if int(ghost4_levels or 0) > levels:
+    if int(ghost4_levels or 0) > levels + 1:
         return False, "ghost bonus exceeds cleared levels"
     return True, ""
