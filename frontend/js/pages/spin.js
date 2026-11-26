@@ -1,13 +1,13 @@
-import { api } from '../api.js?v=20261125y';
-import { store } from '../store.js?v=20261125y';
-import { navigate, onCleanup } from '../router.js?v=20261125y';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125y';
-import { haptic, openInvoice } from '../tg.js?v=20261125y';
-import { telegramStarIcon } from '../telegramStar.js?v=20261125y';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125y';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125y';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125y';
-import { renderStreakCard } from '../../streak/card.js?v=20261125y';
+import { api } from '../api.js?v=20261125z';
+import { store } from '../store.js?v=20261125z';
+import { navigate, onCleanup } from '../router.js?v=20261125z';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125z';
+import { haptic, openInvoice } from '../tg.js?v=20261125z';
+import { telegramStarIcon } from '../telegramStar.js?v=20261125z';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125z';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125z';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125z';
+import { renderStreakCard } from '../../streak/card.js?v=20261125z';
 
 let spinning = false;
 let rotation = 0;
@@ -25,8 +25,6 @@ const SEGMENTS = [
 ];
 const SEG = 360 / SEGMENTS.length;
 const SEG_IDX = Object.fromEntries(SEGMENTS.map((s, i) => [s.outcome, i]));
-const WHEEL = 300;
-const FACE = WHEEL - 10;
 
 function loadingState(label) {
   return el('div', { class: 'jp-loading-state', role: 'status', 'aria-live': 'polite' },
@@ -150,8 +148,8 @@ export async function renderPlay(container) {
     onclick: () => { if (!spinning) navigate('/spin'); },
   }, icon('back'));
 
-  const wheel = el('div', { class: 'wheel', style: `width:${WHEEL}px;height:${WHEEL}px` },
-    el('div', { class: 'wheel-rot' }, wheelLayers(FACE)),
+  const wheel = el('div', { class: 'wheel' },
+    el('div', { class: 'wheel-rot' }, wheelLayers()),
   );
   wheel.append(el('div', { class: 'wheel-hub' }, el('span', { text: 'SPIN' })));
 
@@ -482,15 +480,17 @@ export async function renderPlay(container) {
   const resetTimer = setInterval(updateReset, 1000);
 }
 
-function wheelLayers(size) {
-  const R = size / 2;
+function wheelLayers() {
   const grad = SEGMENTS.map((s, i) => `${s.bg} ${i * SEG}deg ${(i + 1) * SEG}deg`).join(',');
   const parts = [];
   SEGMENTS.forEach((s, i) => {
-    const a = i * SEG + SEG / 2;
+    // percentage radius keeps labels locked to the sector at any wheel size
+    const a = (i * SEG + SEG / 2) * Math.PI / 180;
+    const px = (50 + Math.sin(a) * 34).toFixed(3);
+    const py = (50 - Math.cos(a) * 34).toFixed(3);
     parts.push(el('span', {
       class: 'wheel-label',
-      style: `transform:translate(-50%,-50%) rotate(${a}deg) translateY(-${R * 0.68}px) rotate(${-a}deg);color:${s.fg}`,
+      style: `left:${px}%;top:${py}%;color:${s.fg}`,
     },
       el('i', { class: 'wl-ic' }, s.coin ? coinIcon(12) : rarityGem(s.color, 11)),
       el('b', { class: 'wl-tx wl-strong', text: s.top }),
