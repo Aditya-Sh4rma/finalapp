@@ -1,4 +1,4 @@
-import { el, icon } from './ui.js?v=20261125r';
+import { el, icon } from './ui.js?v=20261125s';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -61,7 +61,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261125r').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261125s').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
