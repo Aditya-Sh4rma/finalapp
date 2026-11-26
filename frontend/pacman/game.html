@@ -106,6 +106,63 @@
         .dpad button:active { background: var(--accent); color: #000; }
         .dpad .blank { visibility: hidden; }
         @media (pointer: coarse) { .dpad { display: grid; } .hint .kb { display: none; } }
+
+        body { background: #1c1c1c; }
+        .game-shell {
+            width: min(calc(100% - 16px), 480px);
+            margin: 0 auto 10px;
+            padding: 10px 10px 12px;
+            background: #000;
+            border: 1px solid #262626;
+            border-radius: 22px;
+            box-shadow: 0 16px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.04);
+        }
+        .hud { justify-content: space-between; padding: 2px 6px 8px; }
+        .stat { flex: 1; min-width: 0; background: #0b0b0b; border-color: #2b2b2b; border-radius: 14px; }
+        .coin-strip { width: 100%; padding: 0 4px 8px; }
+        .stage { width: 100%; border-radius: 20px; }
+        canvas { border: 0; border-radius: 20px; box-shadow: 0 0 0 1px #2121ff, 0 0 30px rgba(33,33,255,.14); }
+        .status-row { width: 100%; padding: 0 4px; }
+        .dpad { justify-content: center; margin: 0 auto; }
+        .overlay {
+            position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            padding: 18px; background: rgba(0,0,0,.72); border-radius: 20px;
+            backdrop-filter: none; -webkit-backdrop-filter: none;
+        }
+        .overlay.hidden { display: none; }
+        .ov-card {
+            width: 100%; max-width: 360px; padding: 22px 18px 18px;
+            background: #0b0b0b; border: 1px solid #2b2b2b; border-radius: 18px;
+            text-align: center; box-shadow: 0 14px 34px rgba(0,0,0,.55);
+        }
+        .ov-brand {
+            display: inline-flex; align-items: center; gap: 7px; margin-bottom: 14px;
+            color: #9a9a9f; font-size: 9px; font-weight: 700; letter-spacing: 2px;
+        }
+        .ov-brand i { width: 6px; height: 6px; border-radius: 50%; background: #2121ff; box-shadow: 0 0 8px #2121ff; }
+        .overlay .big {
+            margin: 0; color: #fff; font-family: "Press Start 2P", monospace;
+            font-size: clamp(20px, 6vw, 30px); line-height: 1.25; letter-spacing: 1px;
+        }
+        .overlay.is-over .big { color: #ff453a; }
+        .overlay.is-pause .big { color: #ffff00; }
+        .overlay .sub { margin: 12px 0 0; color: #b9b9c0; font-size: 12px; line-height: 1.7; }
+        .ov-chips { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 10px 0 2px; }
+        .ov-chips span {
+            flex: 1 1 30%; min-width: 82px; padding: 8px 6px;
+            background: #161616; border: 1px solid #2c2c2c; border-radius: 10px;
+            color: #9a9a9f; font-size: 9px; letter-spacing: .6px;
+        }
+        .ov-chips b { display: block; margin-top: 4px; color: #fff; font-size: 13px; letter-spacing: 0; }
+        .ov-rows { margin-top: 12px; text-align: left; }
+        .ov-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid #242424; font-size: 12px; color: #9a9a9f; }
+        .ov-row b { color: #fff; font-weight: 700; }
+        .ov-row.net b { color: #30d158; }
+        .ov-row.net.loss b { color: #ff453a; }
+        .ov-actions { display: flex; gap: 8px; margin-top: 16px; }
+        .ov-actions .btn { flex: 1; padding: 12px 10px; font-size: 12px; letter-spacing: .4px; }
+        .btn-exit { background: #161616; color: #b9b9c0; border-color: #2c2c2c; }
+        .overlay .sub .earning { color: #ffff00; }
     </style>
 </head>
 <body>
@@ -119,6 +176,7 @@
         </div>
     </header>
 
+    <main class="game-shell">
     <div class="hud">
         <div class="stat"><div class="label">1UP</div><div class="value" id="score">00</div></div>
         <div class="stat" id="best-el"><div class="label">HIGH SCORE</div><div class="value" id="best">0</div></div>
@@ -133,12 +191,15 @@
 
     <div class="stage">
         <canvas id="gameCanvas" width="456" height="504"></canvas>
-        <div class="overlay" id="overlay">
-            <p class="big" id="ov-title">PAC-MAN</p>
-            <p class="sub" id="ov-sub">Eat every dot. Power pellets turn the tables!</p>
-            <div class="ov-actions">
-                <button class="btn" id="ov-btn">Play</button>
-                <button class="btn btn-exit" id="ov-exit" hidden>Exit</button>
+        <div class="overlay is-lobby" id="overlay">
+            <div class="ov-card">
+                <div class="ov-brand"><i></i> WAIFU ARCADE</div>
+                <p class="big" id="ov-title">PAC-MAN</p>
+                <div class="sub" id="ov-sub">Eat every dot. Power pellets turn the tables!</div>
+                <div class="ov-actions">
+                    <button class="btn" id="ov-btn">Play</button>
+                    <button class="btn btn-exit" id="ov-exit" hidden>Exit</button>
+                </div>
             </div>
         </div>
     </div>
@@ -154,6 +215,7 @@
         <span class="blank"></span><button data-d="up" aria-label="Up"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button><span class="blank"></span>
         <button data-d="left" aria-label="Left"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button><button data-d="down" aria-label="Down"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><button data-d="right" aria-label="Right"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>
+    </main>
 
     <script>
 
@@ -257,6 +319,27 @@
         const ovBtn = document.getElementById('ov-btn');
         const ovExit = document.getElementById('ov-exit');
         ovExit.onclick = () => post('back');
+
+        function overlayKind(kind) {
+            overlay.classList.remove('is-lobby', 'is-pause', 'is-over', 'is-result');
+            overlay.classList.add(kind);
+        }
+        function overlayRows(rows) {
+            return '<div class="ov-rows">' + rows.map(([k, v, cls]) =>
+                `<div class="ov-row ${cls || ''}"><span>${k}</span><b>${v}</b></div>`).join('') + '</div>';
+        }
+        function paintLobby() {
+            overlayKind('is-lobby');
+            ovTitle.textContent = 'PAC-MAN';
+            ovSub.innerHTML = `<div class="ov-chips">
+                <span>ENTRY<b>${entryCost}</b></span>
+                <span>BEST<b>${best}</b></span>
+                <span>BALANCE<b>${playerBalance}</b></span>
+            </div><p class="ov-note" style="margin:10px 0 0;font-size:11px;color:#9a9a9f">Clear levels, eat fruit and keep lives for coin bonuses.</p>`;
+            ovBtn.textContent = `PLAY - ${entryCost}`;
+            ovBtn.disabled = false;
+            ovExit.hidden = false;
+        }
 
         function tileAt(c, r) {
             if (r < 0 || r >= ROWS) return '#';
@@ -554,9 +637,10 @@
             resetPositions();
             beep(660, .1, 'triangle', .06); setTimeout(() => beep(880, .1, 'triangle', .06), 110);
             setTimeout(() => beep(1100, .15, 'triangle', .06), 220);
-            ovTitle.textContent = `LEVEL ${level}`+'';
-            ovSub.textContent = 'The maze refills. Ghosts get faster and braver.';
-            ovBtn.textContent = 'Continue';
+            overlayKind('is-pause');
+            ovTitle.textContent = `LEVEL ${level}`;
+            ovSub.innerHTML = 'Maze cleared. Ghosts get faster.';
+            ovBtn.textContent = 'CONTINUE';
             ovExit.hidden = true;
             overlay.classList.remove('hidden');
         }
@@ -579,10 +663,14 @@
         function gameOver() {
             state = 'over';
             resultSent = false;
+            overlayKind('is-over');
             ovTitle.textContent = 'GAME OVER';
-            ovSub.innerHTML = `Score: <b>${score}</b> · Levels cleared ${levelsCleared}` +
-                '<br><span class="earning">Calculating reward...</span>';
-            ovBtn.textContent = 'Play Again';
+            ovSub.innerHTML = overlayRows([
+                ['SCORE', String(score)],
+                ['LEVELS', String(levelsCleared)],
+                ['REWARD', 'Calculating...'],
+            ]);
+            ovBtn.textContent = 'PLAY AGAIN';
             ovBtn.disabled = true;
             overlay.classList.remove('hidden');
             post('finish', {
@@ -894,12 +982,11 @@
                 scoreCoinRate = Number(msg.score_coin_rate) || 1000;
                 updateHud();
                 if (state === 'menu') {
-                    ovSub.innerHTML = `Entry fee: <b>${entryCost}</b> coins · ` +
-                        `Balance: ${playerBalance}<br>` +
-                        (playerBalance >= entryCost
-                          ? 'Eat every dot. Power pellets turn the tables!'
-                          : 'Not enough coins to play.');
-                    ovBtn.textContent = `Play · ${entryCost} coins`;
+                    paintLobby();
+                    if (playerBalance < entryCost) {
+                        ovBtn.disabled = true;
+                        ovBtn.textContent = 'NOT ENOUGH COINS';
+                    }
                 }
             } else if (msg.type === 'pacman:started') {
                 starting = false;
@@ -923,13 +1010,17 @@
                 updateCoinStrip();
                 const again = playerBalance >= entryCost;
                 ovBtn.disabled = !again;
-                ovBtn.textContent = again ? `Play Again · ${entryCost}` : 'Not enough coins';
+                ovBtn.textContent = again ? `PLAY AGAIN - ${entryCost}` : 'NOT ENOUGH COINS';
                 ovExit.hidden = false;
-                ovSub.innerHTML = `Score: <b>${score}</b> · Levels cleared ${levelsCleared}<br>` +
-                    `Entry -${entryCost} · Rewards <span class="earning">+${won}</span> · Net ${won - entryCost}` +
-                    '<br>' + `Balance ${playerBalance}` +
-                    (msg.capped ? ' · daily cap reached' : '') +
-                    (msg.new_best ? ' · New best!' : '');
+                overlayKind('is-result');
+                ovSub.innerHTML = overlayRows([
+                    ['SCORE', String(score)],
+                    ['LEVELS CLEARED', String(levelsCleared)],
+                    ['ENTRY', `-${entryCost}`],
+                    ['REWARDS', `+${won}`],
+                    ['NET', `${won - entryCost >= 0 ? '+' : ''}${won - entryCost}`, `net${won - entryCost < 0 ? ' loss' : ''}`],
+                    ['BALANCE', String(playerBalance)],
+                ]);
             } else if (msg.type === 'pacman:finishError') {
                 ovBtn.disabled = false;
                 ovBtn.textContent = 'Play Again';
@@ -963,9 +1054,10 @@
             else if (e.key === 'p' || e.key === 'P') {
                 if (state === 'play') {
                     state = 'pause';
-                    ovTitle.textContent = '⏸️ Paused';
-                    ovSub.textContent = '';
-                    ovBtn.textContent = 'Resume';
+                    overlayKind('is-pause');
+                    ovTitle.textContent = 'PAUSED';
+                    ovSub.textContent = 'Your run is safe.';
+                    ovBtn.textContent = 'RESUME';
                     ovExit.hidden = true;
                     overlay.classList.remove('hidden');
                 } else if (state === 'pause') begin();
@@ -1053,9 +1145,11 @@
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && state === 'play') {
                 state = 'pause';
-                ovTitle.textContent = '⏸️ Paused';
-                ovSub.textContent = '';
-                ovBtn.textContent = 'Resume';
+                overlayKind('is-pause');
+                ovTitle.textContent = 'PAUSED';
+                ovSub.textContent = 'Your run is safe.';
+                ovBtn.textContent = 'RESUME';
+                ovExit.hidden = true;
                 overlay.classList.remove('hidden');
             }
         });

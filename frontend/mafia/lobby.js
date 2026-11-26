@@ -1,9 +1,9 @@
-import { api } from '../js/api.js?v=20261126z';
-import { store } from '../js/store.js?v=20261126z';
-import { el, icon, fmt, toast } from '../js/ui.js?v=20261126z';
-import { navigate, onCleanup } from '../js/router.js?v=20261126z';
-import { haptic } from '../js/tg.js?v=20261126z';
-import { playTap, toggleMute, isMuted } from './sounds.js?v=20261126z';
+import { api } from '../js/api.js?v=20261126aa';
+import { store } from '../js/store.js?v=20261126aa';
+import { el, icon, fmt, toast } from '../js/ui.js?v=20261126aa';
+import { navigate, onCleanup } from '../js/router.js?v=20261126aa';
+import { haptic } from '../js/tg.js?v=20261126aa';
+import { playTap, toggleMute, isMuted } from './sounds.js?v=20261126aa';
 
 let viewGen = 0;
 let creating = false;

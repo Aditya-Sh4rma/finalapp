@@ -1,6 +1,6 @@
-import { api } from '../js/api.js?v=20261126z';
-import { store } from '../js/store.js?v=20261126z';
-import { navigate, onCleanup } from '../js/router.js?v=20261126z';
+import { api } from '../js/api.js?v=20261126aa';
+import { store } from '../js/store.js?v=20261126aa';
+import { navigate, onCleanup } from '../js/router.js?v=20261126aa';
 
 export async function render(container) {
   const tg = window.Telegram && window.Telegram.WebApp;
@@ -24,7 +24,7 @@ export async function render(container) {
   const iframe = document.createElement('iframe');
   iframe.className = 'pacman-frame';
   iframe.title = 'Pac-Man';
-  iframe.src = '/pacman/game.html?v=20261126z';
+  iframe.src = '/pacman/game.html?v=20261126aa';
   iframe.setAttribute('allow', 'autoplay; fullscreen');
   container.append(iframe);
 
