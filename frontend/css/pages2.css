@@ -565,7 +565,7 @@ button.game-card:active {
   display: flex; flex-direction: column; align-items: center;
   margin: 2px 0 0;
 }
-.jp-wheel-stage { position: relative; width: 272px; height: 272px; }
+.jp-wheel-stage { position: relative; width: 288px; height: 288px; }
 
 /* restrained radial glow behind everything */
 .jp-wheel-glow {
@@ -1340,3 +1340,75 @@ body.spin-play-shell .jp-machine {
 }
 .spd-action.is-star .spd-action-ic { color: var(--gold); }
 .spd-action.is-star .spd-action-ic svg { width: 20px; height: 20px; }
+
+/* ===== Spin cabinet: header text lives inside the wheel box ===== */
+.spd-cabinet {
+  margin: calc(10px + env(safe-area-inset-top, 0px)) 0 0;
+  padding: 12px 12px 10px;
+  border-radius: 30px;
+}
+.spd-cabinet-top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.spd-cabinet .spd-back {
+  background: rgba(255,255,255,.08);
+  border-color: rgba(255,255,255,.16);
+  color: #FFF3DC;
+}
+.spd-cabinet .spd-star-chip {
+  background: rgba(255,255,255,.09);
+  border: 1px solid rgba(255,255,255,.15);
+  color: #FFF6E2;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.10);
+}
+.spd-cabinet .spd-star-plus { color: #FFD166; }
+.spd-cabinet-title {
+  position: relative;
+  z-index: 3;
+  padding: 8px 4px 12px;
+  text-align: center;
+}
+.spd-cabinet-title .spd-kicker {
+  color: #FFD98A;
+  font-size: 9px;
+  letter-spacing: 2.6px;
+  text-shadow: 0 0 10px rgba(255,196,86,.34);
+}
+.spd-cabinet-title .spd-title {
+  margin: 6px 0 0;
+  font-size: 31px;
+  line-height: 1;
+  letter-spacing: 4px;
+}
+.spd-cabinet-title .jp-title,
+[data-theme="ivory"] .spd-cabinet-title .jp-title,
+[data-theme="light"] .spd-cabinet-title .jp-title,
+[data-theme="soda"] .spd-cabinet-title .jp-title,
+[data-theme="kitsune"] .spd-cabinet-title .jp-title {
+  background: linear-gradient(92deg, #8FF2FF 4%, #BCA4FF 52%, #FF7ED4 96%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 12px rgba(146,124,255,.45));
+}
+.spd-cabinet-title .spd-tagline {
+  margin: 8px 0 0;
+  color: rgba(243,235,255,.62);
+  font-size: 8.5px;
+  letter-spacing: 2.5px;
+}
+.spd-cabinet .jp-console-top { padding-top: 0; }
+.spd-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 12px 0 0;
+}
+body.spin-play-shell .jp-machine .spk-status {
+  margin-top: 8px;
+  padding-top: 0;
+}

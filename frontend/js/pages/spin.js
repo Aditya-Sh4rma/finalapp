@@ -1,13 +1,13 @@
-import { api } from '../api.js?v=20261125v';
-import { store } from '../store.js?v=20261125v';
-import { navigate, onCleanup } from '../router.js?v=20261125v';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125v';
-import { haptic, openInvoice } from '../tg.js?v=20261125v';
-import { telegramStarIcon } from '../telegramStar.js?v=20261125v';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125v';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125v';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125v';
-import { renderStreakCard } from '../../streak/card.js?v=20261125v';
+import { api } from '../api.js?v=20261125w';
+import { store } from '../store.js?v=20261125w';
+import { navigate, onCleanup } from '../router.js?v=20261125w';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125w';
+import { haptic, openInvoice } from '../tg.js?v=20261125w';
+import { telegramStarIcon } from '../telegramStar.js?v=20261125w';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125w';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125w';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125w';
+import { renderStreakCard } from '../../streak/card.js?v=20261125w';
 
 let spinning = false;
 let rotation = 0;
@@ -25,7 +25,7 @@ const SEGMENTS = [
 ];
 const SEG = 360 / SEGMENTS.length;
 const SEG_IDX = Object.fromEntries(SEGMENTS.map((s, i) => [s.outcome, i]));
-const WHEEL = 272;
+const WHEEL = 288;
 const FACE = WHEEL - 10;
 
 function loadingState(label) {
@@ -144,18 +144,11 @@ export async function renderPlay(container) {
     onclick: () => { haptic('light'); openStarsSheet(); },
   }, telegramStarIcon(15), starBalanceText, el('span', { class: 'spd-star-plus', text: '+' }));
 
-  container.append(
-    el('header', { class: 'spd-head' },
-      el('div', { class: 'spd-head-top' },
-        el('button', { class: 'spk-back spd-back', 'aria-label': 'Back', onclick: () => {
-          if (!spinning) navigate('/spin');
-        } }, icon('back')),
-        starChip),
-      el('div', { class: 'spd-head-copy' },
-        el('span', { class: 'spd-kicker', text: 'WHEEL OF FORTUNE' }),
-        el('h1', { class: 'spd-title jp-title', text: 'JACKPOT SPIN' }),
-        el('p', { class: 'spd-tagline', text: 'SPIN • WIN • COLLECT' }))),
-  );
+  const backBtn = el('button', {
+    class: 'spk-back spd-back',
+    'aria-label': 'Back',
+    onclick: () => { if (!spinning) navigate('/spin'); },
+  }, icon('back'));
 
   const wheel = el('div', { class: 'wheel', style: `width:${WHEEL}px;height:${WHEEL}px` },
     el('div', { class: 'wheel-rot' }, wheelLayers(FACE)),
@@ -176,7 +169,12 @@ export async function renderPlay(container) {
       }))),
   );
 
-  const consoleEl = el('div', { class: 'jp-console' },
+  const consoleEl = el('div', { class: 'jp-console spd-cabinet' },
+    el('div', { class: 'spd-cabinet-top' }, backBtn, starChip),
+    el('div', { class: 'spd-cabinet-title' },
+      el('span', { class: 'spd-kicker', text: 'WHEEL OF FORTUNE' }),
+      el('h1', { class: 'spd-title jp-title', text: 'JACKPOT SPIN' }),
+      el('p', { class: 'spd-tagline', text: 'SPIN • WIN • COLLECT' })),
     el('div', { class: 'jp-console-rail jp-console-top' },
       el('span', { class: 'jp-console-label' },
         el('i', { class: 'jp-console-spark', text: '✦' }),
@@ -245,7 +243,7 @@ export async function renderPlay(container) {
       ? '1 free today'
       : paidMaxed
         ? 'Limit reached'
-        : `${paid}★${info.star_balance < paid ? ' · add Stars' : ''}`;
+        : `${paid} Star${paid > 1 ? 's' : ''}${info.star_balance < paid ? ' · Add' : ''}`;
     const primary = actionCard({
       iconNode: freeAvailable ? icon('gift', '', 1.9) : telegramStarIcon(19),
       title: freeAvailable ? 'Free spin' : 'New spin',
