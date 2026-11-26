@@ -615,6 +615,7 @@
 
             pac.mouth += dt * 0.25;
             if (stepEntity(pac, dt)) pacArrived();
+            else if (!pac.dir) pacArrived();  // stopped: consume buffered input every step
 
             ghosts.forEach(g => {
                 if (g.state === 'housed') {
@@ -630,6 +631,7 @@
                 const sp = g.state === 'frightened' ? g.speed * 0.5 : g.speed;
                 const saved = g.speed; g.speed = sp;
                 if (stepEntity(g, dt)) ghostArrived(g);
+                else if (!g.dir) ghostArrived(g);
                 g.speed = saved;
             });
 
