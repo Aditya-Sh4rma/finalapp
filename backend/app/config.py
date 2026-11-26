@@ -77,6 +77,8 @@ class Settings:
     SPIN_RESET_TZ = os.getenv("SPIN_RESET_TZ", "Asia/Kolkata")
     STAR_TOPUP_MIN = _int("STAR_TOPUP_MIN", 10)
     STAR_TOPUP_MAX = _int("STAR_TOPUP_MAX", 1000000)
+    # Server-owned exchange rate: 1 Star = 50 coins.
+    STAR_TO_COIN_RATE = _int("STAR_TO_COIN_RATE", 50)
 
     B2_KEY_ID = os.getenv("B2_KEY_ID", "")
     B2_APPLICATION_KEY = os.getenv("B2_APPLICATION_KEY", "")

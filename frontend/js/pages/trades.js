@@ -1,8 +1,8 @@
-import { api } from '../api.js?v=20261125z';
-import { store } from '../store.js?v=20261125z';
-import { navigate } from '../router.js?v=20261125z';
-import { el, icon, fmt, toast, confirmDialog, emptyState, timeAgo, artImg, rarityGem } from '../ui.js?v=20261125z';
-import { haptic } from '../tg.js?v=20261125z';
+import { api } from '../api.js?v=20261126a';
+import { store } from '../store.js?v=20261126a';
+import { navigate } from '../router.js?v=20261126a';
+import { el, icon, fmt, toast, confirmDialog, emptyState, timeAgo, artImg, rarityGem } from '../ui.js?v=20261126a';
+import { haptic } from '../tg.js?v=20261126a';
 
 export async function render(container) {
   let box = 'incoming';
@@ -39,7 +39,7 @@ export async function render(container) {
   const fab = el('button', { class: 'fab', title: 'New trade' }, icon('plus'));
   fab.addEventListener('click', () => { haptic(); navigate('/trades/new'); });
   container.append(fab);
-  import('../router.js?v=20261125z').then(({ onCleanup }) => onCleanup(() => fab.remove()));
+  import('../router.js?v=20261126a').then(({ onCleanup }) => onCleanup(() => fab.remove()));
 
   async function load() {
     list.innerHTML = '';

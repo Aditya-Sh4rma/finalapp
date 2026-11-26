@@ -44,3 +44,21 @@ def test_star_topup_minimum_and_upper_guard():
         star_wallet._clean_amount(0)
     with pytest.raises(ApiError):
         star_wallet._clean_amount(True)
+
+
+def test_star_to_coin_rate_and_amount_validation():
+    from backend.app.config import settings
+
+    assert int(settings.STAR_TO_COIN_RATE) == 50
+    assert star_wallet._clean_stars(1) == 1
+    assert star_wallet._clean_stars('25') == 25
+    for bad in (0, -3, True, 'x', None):
+        with pytest.raises(ApiError):
+            star_wallet._clean_stars(bad)
+
+
+def test_conversion_request_id_validation():
+    assert star_wallet._clean_request_id('6d0d8c2e-3ec4-4a2a') == '6d0d8c2e-3ec4-4a2a'
+    for bad in ('', 'short', 'has spaces here', 'x' * 90, None):
+        with pytest.raises(ApiError):
+            star_wallet._clean_request_id(bad)

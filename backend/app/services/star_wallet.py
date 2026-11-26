@@ -13,7 +13,9 @@ from pymongo.errors import DuplicateKeyError
 
 from backend.app.config import settings
 from backend.app.db import (
+    coin_transactions,
     miniapp_users,
+    star_conversions,
     star_ledger,
     star_topup_orders,
     star_topup_payments,
@@ -147,6 +149,171 @@ async def debit(uid: int, amount: int, kind: str, reference: str) -> int:
     now_balance = int(doc.get("star_balance") or 0)
     await _record_ledger(uid, -amount, kind, reference, now_balance)
     return now_balance
+
+
+CONVERT_RATE_LIMIT = 30
+CONVERT_RATE_WINDOW = 3600
+
+
+def _clean_stars(stars) -> int:
+    if isinstance(stars, bool):
+        raise ApiError(400, "INVALID_STAR_AMOUNT", "Enter a Star amount")
+    try:
+        value = int(stars)
+    except (TypeError, ValueError):
+        raise ApiError(400, "INVALID_STAR_AMOUNT", "Enter a Star amount")
+    if value < 1:
+        raise ApiError(400, "INVALID_STAR_AMOUNT", "Enter at least 1 Star")
+    if value > int(settings.STAR_TOPUP_MAX):
+        raise ApiError(400, "STAR_AMOUNT_TOO_HIGH", "That amount is too large")
+    return value
+
+
+def _clean_request_id(request_id) -> str:
+    value = str(request_id or "").strip()
+    if not 8 <= len(value) <= 80:
+        raise ApiError(400, "INVALID_REQUEST_ID", "Invalid conversion request")
+    if not all(c.isalnum() or c in "-_:" for c in value):
+        raise ApiError(400, "INVALID_REQUEST_ID", "Invalid conversion request")
+    return value
+
+
+async def summary(uid: int) -> dict:
+    doc = await miniapp_users.find_one(
+        {"telegram_id": int(uid)},
+        {"star_balance": 1, "coins": 1},
+    ) or {}
+    stars = max(0, int(doc.get("star_balance") or 0))
+    coins = max(0, int(doc.get("coins") or 0))
+    return {
+        # ``balance`` is kept for the existing spin page contract.
+        "balance": stars,
+        "star_balance": stars,
+        "coin_balance": coins,
+        "rate": int(settings.STAR_TO_COIN_RATE),
+        "min_topup": int(settings.STAR_TOPUP_MIN),
+    }
+
+
+async def convert_to_coins(uid: int, stars, request_id) -> dict:
+    """Atomically swap Stars for coins at the server-owned rate.
+
+    The Stars debit and the coin credit happen in one document update, so a
+    failure can never leave the user with one side applied. ``request_id``
+    makes a retried tap idempotent.
+    """
+    uid = int(uid)
+    stars = _clean_stars(stars)
+    request = _clean_request_id(request_id)
+    rate = int(settings.STAR_TO_COIN_RATE)
+    ref = f"convert:{uid}:{request}"
+
+    rate_hit("star_convert", uid, CONVERT_RATE_LIMIT, CONVERT_RATE_WINDOW)
+
+    try:
+        await star_conversions.insert_one({
+            "_id": ref,
+            "user_id": uid,
+            "stars": stars,
+            "coins": stars * rate,
+            "status": "pending",
+            "created_at": utcnow(),
+        })
+    except DuplicateKeyError:
+        existing = await star_conversions.find_one({"_id": ref})
+        if (not existing or int(existing.get("user_id") or 0) != uid
+                or int(existing.get("stars") or 0) != stars):
+            raise ApiError(409, "DUPLICATE_REQUEST",
+                           "This conversion was already submitted")
+        return await summary(uid)
+
+    doc = await miniapp_users.find_one_and_update(
+        {
+            "telegram_id": uid,
+            "star_balance": {"$gte": stars},
+        },
+        {"$inc": {"star_balance": -stars, "coins": stars * rate}},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not doc:
+        await star_conversions.delete_one({"_id": ref})
+        current = await balance(uid)
+        raise ApiError(
+            402, "INSUFFICIENT_STARS",
+            f"Not enough Stars. You need {stars} and have {current}.",
+        )
+
+    coins_added = stars * rate
+    now = utcnow()
+    await _record_ledger(
+        uid, -stars, "convert", f"convert_star:{ref}",
+        int(doc.get("star_balance") or 0))
+    await coin_transactions.insert_one({
+        "user_id": uid,
+        "amount": coins_added,
+        "transaction_type": "star_convert",
+        "source": f"{stars} Stars",
+        "related_character_id": None,
+        "related_auction_id": None,
+        "related_trade_id": None,
+        "balance_after": int(doc.get("coins") or 0),
+        "created_at": now,
+    })
+    await star_conversions.update_one(
+        {"_id": ref},
+        {"$set": {"status": "done", "completed_at": now}},
+    )
+    result = await summary(uid)
+    result.update({"converted_stars": stars, "coins_added": coins_added})
+    return result
+
+
+async def combined_history(uid: int, page: int = 1, limit: int = 20,
+                           kind: str | None = None) -> dict:
+    """Star and coin ledger entries merged newest-first."""
+    uid = int(uid)
+    page = max(1, int(page))
+    limit = max(1, int(limit))
+    take = page * limit
+    want_star = kind in (None, "", "all", "star")
+    want_coin = kind in (None, "", "all", "coin")
+    merged: list[dict] = []
+    total = 0
+
+    if want_star:
+        total += await star_ledger.count_documents({"user_id": uid})
+        cursor = star_ledger.find({"user_id": uid}).sort("created_at", -1).limit(take)
+        async for row in cursor:
+            merged.append({
+                "currency": "star",
+                "amount": int(row.get("amount") or 0),
+                "kind": row.get("kind") or "star",
+                "balance_after": row.get("balance_after"),
+                "created_at": row.get("created_at").isoformat() if row.get("created_at") else None,
+            })
+
+    if want_coin:
+        total += await coin_transactions.count_documents({"user_id": uid})
+        cursor = coin_transactions.find({"user_id": uid}).sort("created_at", -1).limit(take)
+        async for row in cursor:
+            merged.append({
+                "currency": "coin",
+                "amount": int(row.get("amount") or 0),
+                "kind": row.get("transaction_type") or "coin",
+                "source": row.get("source") or "",
+                "balance_after": row.get("balance_after"),
+                "created_at": row.get("created_at").isoformat() if row.get("created_at") else None,
+            })
+
+    merged.sort(key=lambda item: item.get("created_at") or "", reverse=True)
+    start = (page - 1) * limit
+    return {
+        "items": merged[start:start + limit],
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "rate": int(settings.STAR_TO_COIN_RATE),
+    }
 
 
 async def create_invoice(uid: int, amount) -> str:

@@ -1,4 +1,4 @@
-import { el, icon } from './ui.js?v=20261125z';
+import { el, icon } from './ui.js?v=20261126a';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -61,7 +61,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261125z').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261126a').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
@@ -156,20 +156,21 @@ function setChrome(path) {
   const inPremium = path === '/premium';
   const inAdmin = path.startsWith('/admin');
   const inTransactions = path === '/transactions';
+  const inWallet = path === '/wallet';
   const inUpdates = path === '/updates';
   const hideTopbar = inMusic || inProfile || inProfileEdit || inPublicProfile
     || inCharDetail || inSpinPlay || inSettings || inPremium || inAdmin
-    || inTransactions || inUpdates;
+    || inTransactions || inWallet || inUpdates;
 
   document.body.classList.toggle('immersive-page', inRoom);
   document.body.classList.toggle('profile-shell',
     inProfile || inProfileEdit || inPublicProfile);
-  document.body.classList.toggle('settings-shell', inSettings || inPremium);
+  document.body.classList.toggle('settings-shell', inSettings || inPremium || inWallet);
   document.body.classList.toggle('char-detail-shell', inCharDetail);
   document.body.classList.toggle('spin-play-shell', inSpinPlay);
   document.body.classList.toggle('no-topbar',
     inProfile || inProfileEdit || inPublicProfile || inSettings || inAdmin
-    || inTransactions || inUpdates);
+    || inTransactions || inWallet || inUpdates);
 
   const tabbar = document.getElementById('tabbar');
   if (tabbar) tabbar.style.display = (inRoom || inPremium) ? 'none' : '';

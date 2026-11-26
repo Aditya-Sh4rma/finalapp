@@ -11,7 +11,7 @@ TX_TYPES = {
     "trade_payment_in", "trade_payment_out",
     "brickstacker", "brickstacker_refund",
     "mines", "mines_win",
-    "streak",
+    "streak", "star_convert",
 }
 
 
