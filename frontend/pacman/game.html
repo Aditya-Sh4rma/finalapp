@@ -672,16 +672,12 @@
         function gameOver() {
             state = 'over';
             resultSent = false;
-            overlayKind('is-over');
-            ovTitle.textContent = 'GAME OVER';
-            ovSub.innerHTML = overlayRows([
-                ['SCORE', String(score)],
-                ['LEVELS', String(levelsCleared)],
-                ['REWARD', 'Calculating...'],
-            ]);
-            ovBtn.textContent = 'PLAY AGAIN';
+            /* Keep the board frozen but do not paint an interim GAME OVER
+               card. The final sheet appears once, when the server reply
+               arrives, so an old panel never flashes and gets replaced. */
+            overlay.classList.add('hidden');
             ovBtn.disabled = true;
-            overlay.classList.remove('hidden');
+            ovExit.hidden = true;
             post('finish', {
                 level: levelsCleared,
                 score,
