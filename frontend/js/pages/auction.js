@@ -1,11 +1,11 @@
-import { api } from '../api.js?v=20261125u';
-import { store } from '../store.js?v=20261125u';
-import { navigate, onCleanup } from '../router.js?v=20261125u';
+import { api } from '../api.js?v=20261125v';
+import { store } from '../store.js?v=20261125v';
+import { navigate, onCleanup } from '../router.js?v=20261125v';
 import {
   el, icon, fmt, toast, emptyState, coinDot, artImg, rarityGem,
-} from '../ui.js?v=20261125u';
-import { haptic } from '../tg.js?v=20261125u';
-import { badgeEl } from '../badges.js?v=20261125u';
+} from '../ui.js?v=20261125v';
+import { haptic } from '../tg.js?v=20261125v';
+import { badgeEl } from '../badges.js?v=20261125v';
 
 const TABS = [
   ['browse', 'Browse'],
