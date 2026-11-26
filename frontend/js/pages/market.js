@@ -1,15 +1,17 @@
-import { el } from '../ui.js?v=20261126c';
-import { onCleanup } from '../router.js?v=20261126c';
-import { haptic } from '../tg.js?v=20261126c';
-import * as harem from './harem.js?v=20261126c';
-import * as auction from './auction.js?v=20261126c';
+import { el } from '../ui.js?v=20261126d';
+import { onCleanup } from '../router.js?v=20261126d';
+import { haptic } from '../tg.js?v=20261126d';
+import * as harem from './harem.js?v=20261126d';
+import * as auction from './auction.js?v=20261126d';
+import * as trades from './trades.js?v=20261126d';
 
 const AUCTION_SUBS = new Set(['browse', 'mine', 'bids']);
 
 export async function render(container, params, query = {}) {
   container.classList.add('lg-page', 'market-page');
 
-  let active = query.tab === 'auction' ? 'auction' : 'harem';
+  let active = ['harem', 'auction', 'trades'].includes(query.tab)
+    ? query.tab : 'harem';
   let auctionSub = AUCTION_SUBS.has(query.sub) ? query.sub : 'browse';
 
   const topbar = document.getElementById('topbar');
@@ -31,16 +33,25 @@ export async function render(container, params, query = {}) {
     onclick: () => { haptic('light'); switchTab('auction'); },
   }, el('span', { text: 'AUCTION' }));
 
-  const tabBar = el('div', { class: 'lg-tabs' }, haremTab, auctionTab);
+  const tradesTab = el('button', {
+    class: 'lg-tab' + (active === 'trades' ? ' active' : ''),
+    'aria-label': 'Trades',
+    onclick: () => { haptic('light'); switchTab('trades'); },
+  }, el('span', { text: 'TRADES' }));
+
+  const tabBar = el('div', { class: 'lg-tabs' }, haremTab, auctionTab, tradesTab);
 
   const haremPane = el('div', { class: 'hub-pane', hidden: active !== 'harem' });
   const auctionPane = el('div', { class: 'hub-pane', hidden: active !== 'auction' });
-  const mounted = { harem: false, auction: false };
+  const tradesPane = el('div', { class: 'hub-pane', hidden: active !== 'trades' });
+  const mounted = { harem: false, auction: false, trades: false };
 
   function syncUrl() {
     const hash = active === 'auction'
       ? '#/market?tab=auction' + (auctionSub !== 'browse' ? '&sub=' + auctionSub : '')
-      : '#/market';
+      : active === 'trades'
+        ? '#/market?tab=trades'
+        : '#/market';
     try {
       history.replaceState(null, '', location.pathname + location.search + hash);
     } catch (_) {}
@@ -55,6 +66,10 @@ export async function render(container, params, query = {}) {
       mounted.auction = true;
       await auction.render(auctionPane, {}, { tab: auctionSub });
     }
+    if (tab === 'trades' && !mounted.trades) {
+      mounted.trades = true;
+      await trades.render(tradesPane, {}, { embedded: true });
+    }
   }
 
   async function switchTab(tab) {
@@ -62,8 +77,10 @@ export async function render(container, params, query = {}) {
     active = tab;
     haremTab.classList.toggle('active', tab === 'harem');
     auctionTab.classList.toggle('active', tab === 'auction');
+    tradesTab.classList.toggle('active', tab === 'trades');
     haremPane.hidden = tab !== 'harem';
     auctionPane.hidden = tab !== 'auction';
+    tradesPane.hidden = tab !== 'trades';
     syncUrl();
     await ensurePane(tab);
   }
@@ -74,7 +91,7 @@ export async function render(container, params, query = {}) {
     if (active === 'auction') syncUrl();
   });
 
-  container.append(tabBar, haremPane, auctionPane);
+  container.append(tabBar, haremPane, auctionPane, tradesPane);
 
   function syncTabsHeight() {
     const h = Math.ceil(tabBar.getBoundingClientRect().height);

@@ -1,11 +1,12 @@
-import { api } from '../api.js?v=20261126c';
-import { store } from '../store.js?v=20261126c';
-import { navigate, onCleanup } from '../router.js?v=20261126c';
+import { api } from '../api.js?v=20261126d';
+import { store } from '../store.js?v=20261126d';
+import { navigate, onCleanup } from '../router.js?v=20261126d';
 import {
   el, icon, fmt, toast, charCard, skeletonGrid, emptyState,
   openSheet, artImg, rarityGem,
-} from '../ui.js?v=20261126c';
-import { haptic } from '../tg.js?v=20261126c';
+} from '../ui.js?v=20261126d';
+import { haptic } from '../tg.js?v=20261126d';
+import { openOptionSheet } from '../filterSheet.js?v=20261126d';
 
 const RARITIES = [
   { v: null, label: 'All rarities', color: '#9691AE' },
@@ -132,10 +133,13 @@ export async function render(container) {
 
   const countEl = el('span', { class: 'hm-count', text: 'Loading…' });
 
-  const sortSel = el('select', {
-    class: 'sort-select hm-sort',
+  const sortLabel = el('span', { class: 'hm-sort-label', text: 'Sort · Recent' });
+  const sortBtn = el('button', {
+    class: 'hm-sort-btn',
+    type: 'button',
     'aria-label': 'Sort harem',
-  }, SORTS.map(([v, label]) => el('option', { value: v, text: 'Sort: ' + label })));
+    onclick: () => openSortSheet(),
+  }, sortLabel, icon('chevron', '', 1.9));
 
   const toolbar = el('div', { class: 'hm-toolbar' },
     el('div', { class: 'hm-searchrow' },
@@ -144,7 +148,7 @@ export async function render(container) {
       el('div', { class: 'hm-view' }, gridBtn, listBtn),
     ),
     scopeRow,
-    el('div', { class: 'hm-meta' }, countEl, sortSel),
+    el('div', { class: 'hm-meta' }, countEl, sortBtn),
   );
 
   /* ---------- results ---------- */
@@ -160,7 +164,7 @@ export async function render(container) {
   /* ---------- rendering ---------- */
   function heartFor(c) {
     return c.favorited
-      ? el('span', { class: 'fav-heart' }, icon('heart'))
+      ? el('span', { class: 'fav-heart' }, icon('heart-filled'))
       : null;
   }
 
@@ -478,7 +482,7 @@ export async function render(container) {
     sort = 'recent';
     input.value = '';
     clearBtn.hidden = true;
-    sortSel.value = 'recent';
+    sortLabel.textContent = 'Sort · Recent';
     scopeRow.querySelectorAll('.hm-scope').forEach((b) => {
       b.classList.toggle('active', b.dataset.scope === 'all');
     });
@@ -487,34 +491,44 @@ export async function render(container) {
   }
 
   function openRaritySheet() {
-    const grid = el('div', { class: 'hm-rarity-grid' });
-    const content = el('div', { class: 'hm-filter-sheet' },
-      el('div', { class: 'sheet-title', text: 'Filter by rarity' }),
-      el('div', { class: 'sheet-sub', text: 'Choose one rarity, or show everything.' }),
-      grid,
-    );
-    RARITIES.forEach((r) => {
-      grid.append(el('button', {
-        class: 'hm-rarity-option' + (rarity === r.v ? ' active' : ''),
-        type: 'button',
-        style: `--rc:${r.color}`,
-        onclick: () => {
-          setRarity(r.v);
-          ov.close();
-        },
-      },
-        el('span', { class: 'hm-rarity-dot' }),
-        el('span', { class: 'hm-rarity-name', text: r.label }),
-        rarity === r.v ? el('span', { class: 'hm-rarity-check' }, icon('check')) : null,
-      ));
+    openOptionSheet({
+      title: 'Filter by rarity',
+      subtitle: 'Show one rarity, or keep the full collection.',
+      value: rarity,
+      options: RARITIES.map((r) => ({
+        value: r.v,
+        label: r.label,
+        color: r.color,
+        sub: r.v === null ? 'Every character in your harem' : undefined,
+      })),
+      onSelect: (v) => setRarity(v),
+      clearLabel: rarity === null ? '' : 'Clear rarity filter',
     });
-    content.append(el('button', {
-      class: 'btn btn-ghost btn-block mt-12',
-      type: 'button',
-      onclick: () => { setRarity(null); ov.close(); },
-      text: 'Clear rarity filter',
-    }));
-    const ov = openSheet(content, { sheetClass: 'hm-filter-sheet-wrap' });
+  }
+
+  function openSortSheet() {
+    openOptionSheet({
+      title: 'Sort by',
+      subtitle: 'Choose how your collection is ordered.',
+      value: sort,
+      options: SORTS.map(([v, label]) => ({
+        value: v,
+        label,
+        sub: v === 'rarity' ? 'Highest rarity first' : undefined,
+      })),
+      onSelect: (v) => {
+        if (v === sort) return;
+        haptic('light');
+        sort = v;
+        sortLabel.textContent = 'Sort · ' + labelForSort(v);
+        reload();
+        scrollToResults();
+      },
+    });
+  }
+
+  function labelForSort(v) {
+    return (SORTS.find(([key]) => key === v) || [null, 'Recent'])[1];
   }
 
   /* ---------- events ---------- */
@@ -534,13 +548,6 @@ export async function render(container) {
       e.preventDefault();
       input.blur();
     }
-  });
-
-  sortSel.addEventListener('change', () => {
-    haptic('light');
-    sort = sortSel.value;
-    reload();
-    scrollToResults();
   });
 
   updateFilterBtn();

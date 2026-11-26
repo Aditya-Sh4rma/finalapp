@@ -1,16 +1,16 @@
-import { coin } from '../coin.js?v=20261126c';
-import { api } from '../api.js?v=20261126c';
-import { store } from '../store.js?v=20261126c';
-import { navigate } from '../router.js?v=20261126c';
-import { el, icon, fmt, toast, confirmDialog, openSheet } from '../ui.js?v=20261126c';
-import { haptic } from '../tg.js?v=20261126c';
-import { openUserSearch } from '../userDirectory.js?v=20261126c';
+import { coin } from '../coin.js?v=20261126d';
+import { api } from '../api.js?v=20261126d';
+import { store } from '../store.js?v=20261126d';
+import { navigate } from '../router.js?v=20261126d';
+import { el, icon, fmt, toast, confirmDialog, openSheet } from '../ui.js?v=20261126d';
+import { haptic } from '../tg.js?v=20261126d';
+import { openUserSearch } from '../userDirectory.js?v=20261126d';
 import {
   copiesLabel,
   lockedCopiesMessage,
   normalizeSeries,
   rarityColorFor,
-} from '../characterDetailMeta.js?v=20261126c';
+} from '../characterDetailMeta.js?v=20261126d';
 
 const P_FAVORITE = '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/>';
 const P_SELL = '<circle cx="7.5" cy="7.5" r="1"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z"/>';
@@ -317,38 +317,56 @@ function goBack() {
 /* ---------- Existing fixed-price sell flow ---------- */
 function sellSheet(c) {
   let qty = 1;
-  const totalEl = el('b', { class: 'gold fs-18', text: fmt(c.value) });
-
+  const totalEl = el('b', { text: fmt(c.value) });
   const qtyVal = el('span', { class: 'qty-val', text: String(qty) });
-  const content = el('div', {},
+  const breakdown = el('small', { text: `1 × ${fmt(c.value)} coins` });
+
+  const content = el('div', { class: 'sell-sheet' },
     el('div', { class: 'sheet-title', text: `Sell ${c.name}` }),
     el('p', {
       class: 'sheet-sub',
-      text: `You have ${c.available} available to sell. You get ${fmt(c.value)} coins for each.`,
+      text: 'Choose how many spare copies to sell at the fixed value.',
     }),
+
+    el('div', { class: 'sell-summary' },
+      el('div', { class: 'sell-summary-col' },
+        el('span', { class: 'sell-k', text: 'Available' }),
+        el('b', { class: 'sell-v', text: `${fmt(c.available)} ${c.available === 1 ? 'copy' : 'copies'}` })),
+      el('span', { class: 'sell-summary-sep' }),
+      el('div', { class: 'sell-summary-col' },
+        el('span', { class: 'sell-k', text: 'Value each' }),
+        el('b', { class: 'sell-v' }, coin(15), fmt(c.value)))),
 
     el('div', { class: 'form-label', text: 'Quantity' }),
     el('div', { class: 'qty-picker' },
       el('button', {
         class: 'qty-btn',
+        type: 'button',
         onclick: () => { qty = Math.max(1, qty - 1); sync(); },
         text: '−',
       }),
       qtyVal,
       el('button', {
         class: 'qty-btn',
+        type: 'button',
         onclick: () => { qty = Math.min(c.available, qty + 1); sync(); },
         text: '+',
       }),
       el('span', { class: 'grow' }),
-      el('span', { class: 'muted fs-13', text: `max ${c.available}` }),
-    ),
+      el('button', {
+        class: 'sell-max',
+        type: 'button',
+        text: 'Max',
+        onclick: () => { qty = c.available; sync(); },
+      })),
 
-    el('div', { class: 'form-label', text: 'You receive' }),
-    el('div', { class: 'row-between card card-2' },
-      el('span', { class: 'fs-14 muted fw-700', text: `${qty} × ${fmt(c.value)} coins` }),
-      totalEl,
-    ),
+    el('div', { class: 'sell-receive' },
+      el('div', { class: 'sell-receive-copy' },
+        el('span', { text: 'You receive' }),
+        breakdown),
+      el('span', { class: 'sell-total' }, coin(22), totalEl)),
+
+    el('p', { class: 'sell-note', text: 'Sold copies leave your harem immediately.' }),
 
     el('button', {
       class: 'btn btn-gold btn-block mt-16',
@@ -379,6 +397,7 @@ function sellSheet(c) {
   function sync() {
     qtyVal.textContent = String(qty);
     totalEl.textContent = fmt(c.value * qty);
+    breakdown.textContent = `${qty} × ${fmt(c.value)} coins`;
   }
 
   const ov = openSheet(content);

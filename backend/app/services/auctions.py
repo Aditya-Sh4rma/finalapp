@@ -62,6 +62,12 @@ def serialize_auction(doc: dict, seller_doc: dict | None = None,
         "created_at": iso(doc["created_at"]) if doc.get("created_at") else None,
         "winner_id": doc.get("winner_id"),
         "sale_price": doc.get("sale_price"),
+        # Server-owned minimum keeps the client's input in sync with the
+        # same rule the bid endpoint enforces.
+        "min_next_bid": (
+            min_bid_for(doc.get("current_bid"), doc.get("starting_bid"))
+            if doc.get("status") == ACTIVE else None
+        ),
     }
 
 

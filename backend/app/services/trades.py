@@ -7,7 +7,7 @@ from backend.app.db import trades, users, miniapp_users
 from backend.app.services import coins
 from backend.app.services.characters import get_character, serialize_character
 from backend.app.services.harem import create_notification
-from backend.app.services.locks import acquire_lock, release_reference
+from backend.app.services.locks import acquire_lock, available_qty, release_reference
 from backend.app.services.ownership import grant_copy, owned_count, remove_copies
 from backend.app.services.users import display_name, find_user_by_identifier
 from backend.app.utils import ApiError, clean_username, iso, utcnow
@@ -65,6 +65,11 @@ async def attach_details(trade_docs):
                 item["character"] = details.get(item["character_id"])
         out.append(t)
     return out
+
+
+def partner_name_hint(partner: dict) -> str:
+    return (partner.get("first_name") or partner.get("username")
+            or f"Player {partner.get('id')}")
 
 
 async def create_trade(tg_user, partner_ref: dict, offered: list, requested: list,
@@ -125,6 +130,19 @@ async def create_trade(tg_user, partner_ref: dict, offered: list, requested: lis
         if not await get_character(item["character_id"]):
             raise ApiError(404, "CHARACTER_NOT_FOUND",
                            f"Character #{item['character_id']} does not exist")
+
+    # The requested side must belong to the partner right now. Without this,
+    # the offer looks fine but the accept step fails because the recipient
+    # never had the copy.
+    for item in requested:
+        qty = int(item.get("quantity", 1))
+        have = await available_qty(partner["id"], item["character_id"])
+        if have < qty:
+            raise ApiError(
+                409, "PARTNER_COPIES_UNAVAILABLE",
+                f"{partner_name_hint(partner)} has only {have} available "
+                f"of character #{item['character_id']}",
+            )
 
     seq = await next_trade_id()
     reference = f"trade:{seq}"

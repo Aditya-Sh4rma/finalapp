@@ -1,11 +1,12 @@
-import { api } from '../api.js?v=20261126c';
-import { store } from '../store.js?v=20261126c';
-import { navigate, onCleanup } from '../router.js?v=20261126c';
+import { api } from '../api.js?v=20261126d';
+import { store } from '../store.js?v=20261126d';
+import { navigate, onCleanup } from '../router.js?v=20261126d';
 import {
   el, icon, fmt, toast, emptyState, coinDot, artImg, rarityGem,
-} from '../ui.js?v=20261126c';
-import { haptic } from '../tg.js?v=20261126c';
-import { badgeEl } from '../badges.js?v=20261126c';
+} from '../ui.js?v=20261126d';
+import { haptic } from '../tg.js?v=20261126d';
+import { openOptionSheet } from '../filterSheet.js?v=20261126d';
+import { badgeEl } from '../badges.js?v=20261126d';
 
 const TABS = [
   ['browse', 'Browse'],
@@ -14,7 +15,7 @@ const TABS = [
 ];
 
 const SORTS = [
-  ['ending', 'Ending'],
+  ['ending', 'Ending soon'],
   ['newest', 'Newest'],
   ['price_low', 'Low price'],
   ['price_high', 'High price'],
@@ -108,11 +109,13 @@ export async function render(container, params, query = {}) {
     },
   }, icon('x'));
 
-  const sortSel = el('select', {
-    class: 'sort-select au-sort',
+  const sortLabel = el('span', { class: 'au-sort-label', text: labelForSort(sort) });
+  const sortBtn = el('button', {
+    class: 'au-sort-btn',
+    type: 'button',
     'aria-label': 'Sort auctions',
-  }, SORTS.map(([v, label]) => el('option', { value: v, text: label })));
-  sortSel.value = sort;
+    onclick: () => openSortSheet(),
+  }, sortLabel, icon('chevron', '', 1.8));
 
   const countEl = el('span', { class: 'au-count', text: 'Loading…' });
 
@@ -130,7 +133,7 @@ export async function render(container, params, query = {}) {
 
   const toolbar = el('div', { class: 'au-toolbar' },
     el('div', { class: 'search-bar au-search' }, icon('search'), input, clearBtn),
-    el('div', { class: 'au-meta' }, countEl, sortSel),
+    el('div', { class: 'au-meta' }, countEl, sortBtn),
     rarityRow,
   );
 
@@ -238,7 +241,7 @@ export async function render(container, params, query = {}) {
           ),
           el('span', { class: 'au-cta' },
             el('span', { text: active ? (mine ? 'Manage' : 'Bid') : 'Details' }),
-            icon('back')),
+            icon('chevron', '', 2)),
         ),
       ),
     );
@@ -419,7 +422,7 @@ export async function render(container, params, query = {}) {
     haptic('light');
     tab = next;
     sort = TAB_SORT[tab] || 'ending';
-    sortSel.value = sort;
+    sortLabel.textContent = labelForSort(sort);
     Object.entries(tabBtns).forEach(([k, btn]) => {
       btn.classList.toggle('active', k === tab);
       btn.setAttribute('aria-selected', String(k === tab));
@@ -459,13 +462,31 @@ export async function render(container, params, query = {}) {
     }
   });
 
-  sortSel.addEventListener('change', () => {
-    haptic('light');
-    sort = sortSel.value;
-    TAB_SORT[tab] = sort;
-    reload();
-    scrollToResults();
-  });
+  function labelForSort(v) {
+    return (SORTS.find(([key]) => key === v) || [null, 'Ending soon'])[1];
+  }
+
+  function openSortSheet() {
+    openOptionSheet({
+      title: 'Sort auctions',
+      subtitle: 'Choose what appears first in the list.',
+      value: sort,
+      options: SORTS.map(([v, label]) => ({
+        value: v,
+        label,
+        sub: v === 'ending' ? 'Auctions closing soonest first' : undefined,
+      })),
+      onSelect: (v) => {
+        if (v === sort) return;
+        haptic('light');
+        sort = v;
+        TAB_SORT[tab] = sort;
+        sortLabel.textContent = labelForSort(sort);
+        reload();
+        scrollToResults();
+      },
+    });
+  }
 
   const io = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting) load(false);

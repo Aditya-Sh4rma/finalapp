@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126c';
-import { store } from '../store.js?v=20261126c';
-import { navigate } from '../router.js?v=20261126c';
-import { onCleanup } from '../router.js?v=20261126c';
+import { api } from '../api.js?v=20261126d';
+import { store } from '../store.js?v=20261126d';
+import { navigate } from '../router.js?v=20261126d';
+import { onCleanup } from '../router.js?v=20261126d';
 import {
   el, icon, fmt, toast, confirmDialog, rarityBadge,
   cdTimer, coinDot, avatarEl, artImg,
-} from '../ui.js?v=20261126c';
-import { haptic } from '../tg.js?v=20261126c';
+} from '../ui.js?v=20261126d';
+import { haptic } from '../tg.js?v=20261126d';
 
 const STATUS = {
   active: { label: 'Live', cls: 'is-live', icon: 'clock', note: '' },
@@ -221,14 +221,14 @@ export async function render(container, params) {
     }
 
     const minNext = a.min_next_bid
-      ?? minBid(a.current_bid ?? a.starting_bid - 1, a.starting_bid);
+      ?? minBid(a.current_bid ?? a.starting_bid, a.starting_bid);
 
     const input = el('input', {
       type: 'number', min: String(minNext), value: String(minNext),
       inputmode: 'numeric', placeholder: 'Bid amount',
       'aria-label': 'Your bid',
     });
-    const inputAffix = el('div', { class: 'input-affix' }, input);
+    const inputAffix = el('div', { class: 'input-affix cd-bid-input' }, input);
     inputAffix.append(el('span', { class: 'affix', text: 'coins' }));
 
     const placeBtn = el('button', {
@@ -236,12 +236,34 @@ export async function render(container, params) {
       onclick: () => placeBid(parseInt(input.value, 10)),
     }, icon('gavel'), 'Place bid');
 
+    const quickAmounts = [...new Set([
+      minNext,
+      Math.ceil(minNext * 1.05),
+      Math.ceil(minNext * 1.1),
+    ])];
+    const quickRow = el('div', { class: 'cd-bid-quick' },
+      quickAmounts.map((n) => el('button', {
+        class: 'cd-bid-chip',
+        type: 'button',
+        text: fmt(n),
+        onclick: () => {
+          haptic('light');
+          input.value = String(n);
+          input.focus();
+        },
+      })));
+
     const panel = el('section', { class: 'cd-panel cd-bid-panel' },
       el('div', { class: 'cd-panel-head' },
         el('span', { class: 'cd-panel-title', text: 'Place a bid' }),
-        el('span', { class: 'cd-panel-note', text: `Min ${fmt(minNext)}` }),
+        el('span', { class: 'cd-panel-note', text: `${a.bid_count} bid${a.bid_count !== 1 ? 's' : ''}` }),
       ),
-      el('div', { class: 'cd-bid-form' }, inputAffix, placeBtn),
+      el('div', { class: 'cd-bid-form' },
+        el('label', { class: 'form-label', text: 'Your bid' }),
+        inputAffix,
+        el('p', { class: 'cd-min-note', text: `Minimum next bid: ${fmt(minNext)} coins` }),
+        quickRow,
+        placeBtn),
     );
 
     if (a.buy_now_price && a.buy_now_price > (a.current_bid ?? 0)) {

@@ -1,10 +1,11 @@
-import { api } from '../api.js?v=20261126c';
-import { navigate, onCleanup } from '../router.js?v=20261126c';
+import { api } from '../api.js?v=20261126d';
+import { navigate, onCleanup } from '../router.js?v=20261126d';
 import {
   el, icon, fmt, toast, confirmDialog, emptyState, openSheet,
   buildCharArt, artImg, rarityGem,
-} from '../ui.js?v=20261126c';
-import { haptic } from '../tg.js?v=20261126c';
+} from '../ui.js?v=20261126d';
+import { haptic } from '../tg.js?v=20261126d';
+import { openOptionSheet } from '../filterSheet.js?v=20261126d';
 
 const DURATIONS = [
   { h: 3, label: '3h' },
@@ -77,7 +78,7 @@ export async function render(container, params, query) {
       }, icon('back')),
       el('div', { class: 'ca-head-copy' },
         el('h2', { class: 'ca-title', text: 'Create Auction' }),
-        el('p', { class: 'ca-sub', text: 'Pick a character, set the terms, publish. No endless scrolling.' }),
+        el('p', { class: 'ca-sub', text: 'Choose a character, set the price and duration.' }),
       ),
     ),
   );
@@ -97,7 +98,7 @@ export async function render(container, params, query) {
     el('div', { class: 'ca-step-head' },
       el('div', {},
         el('h3', { class: 'ca-step-title', text: 'Choose character' }),
-        el('p', { class: 'ca-step-sub', text: 'Search instead of scrolling through thousands of cards.' }),
+        el('p', { class: 'ca-step-sub', text: 'Search by name, anime or ID.' }),
       ),
     ),
     selectedSlot,
@@ -192,7 +193,7 @@ export async function render(container, params, query) {
     el('div', { class: 'ca-step-head' },
       el('div', {},
         el('h3', { class: 'ca-step-title', text: 'Set the price' }),
-        el('p', { class: 'ca-step-sub', text: 'Start low to attract bids, or add a Buy Now price.' }),
+        el('p', { class: 'ca-step-sub', text: 'Set a starting bid and an optional Buy Now price.' }),
       ),
     ),
     el('div', { class: 'form-label', text: 'Starting bid' }),
@@ -211,7 +212,7 @@ export async function render(container, params, query) {
     el('div', { class: 'ca-step-head' },
       el('div', {},
         el('h3', { class: 'ca-step-title', text: 'Duration' }),
-        el('p', { class: 'ca-step-sub', text: 'Short auctions move faster. Longer ones get more eyes.' }),
+        el('p', { class: 'ca-step-sub', text: 'Choose how long the listing stays live.' }),
       ),
     ),
     durGrid,
@@ -242,7 +243,7 @@ export async function render(container, params, query) {
     el('div', { class: 'ca-step-head' },
       el('div', {},
         el('h3', { class: 'ca-step-title', text: 'Review' }),
-        el('p', { class: 'ca-step-sub', text: 'Check the details before your auction goes live.' }),
+        el('p', { class: 'ca-step-sub', text: 'Confirm the details before listing.' }),
       ),
     ),
     summary,
@@ -398,11 +399,28 @@ export async function render(container, params, query) {
       },
     }, icon('x'));
 
-    const pSort = el('select', {
-      class: 'sort-select ca-pick-sort',
+    const pSortLabel = el('span', {
+      text: (PICKER_SORTS.find(([v]) => v === psort) || [null, 'Value'])[1],
+    });
+    const pSort = el('button', {
+      class: 'au-sort-btn ca-pick-sort',
+      type: 'button',
       'aria-label': 'Sort characters',
-    }, PICKER_SORTS.map(([v, l]) => el('option', { value: v, text: l })));
-    pSort.value = psort;
+      onclick: () => {
+        openOptionSheet({
+          title: 'Sort characters',
+          value: psort,
+          options: PICKER_SORTS.map(([v, l]) => ({ value: v, label: l })),
+          onSelect: (v) => {
+            if (v === psort) return;
+            haptic('light');
+            psort = v;
+            pSortLabel.textContent = (PICKER_SORTS.find(([key]) => key === v) || [null, 'Value'])[1];
+            reload();
+          },
+        });
+      },
+    }, pSortLabel, icon('chevron', '', 1.8));
 
     const pRarities = el('div', { class: 'chips-row ca-pick-rarities' },
       RARITIES.map((r) => el('button', {
@@ -635,12 +653,6 @@ export async function render(container, params, query) {
     pInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); pInput.blur(); }
     });
-    pSort.addEventListener('change', () => {
-      haptic('light');
-      psort = pSort.value;
-      reload();
-    });
-
     io = new IntersectionObserver((entries) => {
       if (entries[0].isIntersecting) load(false);
     }, { root: list, rootMargin: '380px' });

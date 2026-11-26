@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261126c';
-import { store } from '../store.js?v=20261126c';
-import { navigate, onCleanup } from '../router.js?v=20261126c';
-import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt, rarityGem } from '../ui.js?v=20261126c';
-import { haptic } from '../tg.js?v=20261126c';
-import { idText } from '../usernames.js?v=20261126c';
+import { api } from '../api.js?v=20261126d';
+import { store } from '../store.js?v=20261126d';
+import { navigate, onCleanup } from '../router.js?v=20261126d';
+import { el, icon, fmt, toast, emptyState, avatarEl, openSheet, artImg, buildCharArt, rarityGem } from '../ui.js?v=20261126d';
+import { haptic } from '../tg.js?v=20261126d';
+import { idText } from '../usernames.js?v=20261126d';
 
 export async function render(container, params, query = {}) {
   let picked = null; // selected offered char entries [{character_id, quantity, character}]
@@ -15,7 +15,7 @@ export async function render(container, params, query = {}) {
   container.append(
     el('button', { class: 'btn btn-ghost btn-sm mb-12', onclick: () => history.back() }, icon('back'), 'Back'),
     el('div', { class: 'sheet-title', text: 'New Trade' }),
-    el('p', { class: 'sheet-sub', text: 'Offer character copies and/or coins. Your items are locked until the trade is resolved.' }),
+    el('p', { class: 'sheet-sub', text: 'Offer characters and coins. Your items stay locked until the trade is resolved.' }),
   );
 
   /* Partner */
@@ -140,12 +140,22 @@ export async function render(container, params, query = {}) {
   }, picked));
 
   const addWantBtn = el('button', { class: 'btn btn-ghost btn-sm' }, icon('plus'), "Add their character");
-  addWantBtn.addEventListener('click', () => pickCharacter((c) => {
-    const entry = wanted.find((p) => p.character_id === c.id);
-    if (entry) entry.quantity += 1;
-    else wanted.push({ character_id: c.id, quantity: 1, character: c });
-    renderSlots();
-  }, wanted));
+  addWantBtn.addEventListener('click', () => {
+    if (!partner) return toast('Choose a trading partner first', 'error');
+    pickCharacter((c) => {
+      const entry = wanted.find((p) => p.character_id === c.id);
+      const cap = Number(c.available ?? c.owned ?? 1);
+      if (entry) {
+        if (entry.quantity >= cap) {
+          return toast(`Only ${cap} available from ${partner.name || 'them'}`, 'error');
+        }
+        entry.quantity += 1;
+      } else {
+        wanted.push({ character_id: c.id, quantity: 1, character: c });
+      }
+      renderSlots();
+    }, wanted, true);
+  });
 
   function renderSlots() {
     offerSlot.innerHTML = '';
@@ -194,19 +204,25 @@ export async function render(container, params, query = {}) {
     el('button', { class: 'btn btn-primary btn-block mt-20', onclick: submit }, icon('send'), 'Send Trade Offer'),
   );
 
-  async function pickCharacter(onPick, excludeList) {
-    // Load harem fresh
+  async function pickCharacter(onPick, excludeList, fromPartner = false) {
+    // Your own offer comes from your harem. The requested side must come from
+    // the partner's public collection, otherwise the accept step asks the
+    // wrong player for a character and fails.
     try {
-      const res = await api.get('/harem', { sort: 'value', limit: 60 });
-      const avail = res.items.filter((c) => c.available > 0);
+      const path = fromPartner
+        ? `/users/${partner.id}/collection`
+        : '/harem';
+      const res = await api.get(path, { sort: 'value', limit: 60 });
+      const avail = res.items.filter((c) => Number(c.available ?? c.owned ?? 0) > 0);
       const grid = el('div', { class: 'char-grid' });
       avail.forEach((c) => {
         const extraOwned = (excludeList || [])
           .filter((p) => p.character_id === c.id)
           .reduce((s, p) => s + p.quantity, 0);
         const art = buildCharArt(c);
-        art.append(el('span', { class: 'count-chip', text: `x${Math.max(0, c.available - extraOwned)}` }));
-        grid.append(el('div', { class: 'char-card', onclick: () => { ov.close(); onPick({ ...c, available: Math.max(0, c.available - extraOwned) }); } },
+        const have = Number(c.available ?? c.owned ?? 1);
+        art.append(el('span', { class: 'count-chip', text: `x${Math.max(0, have - extraOwned)}` }));
+        grid.append(el('div', { class: 'char-card', onclick: () => { ov.close(); onPick({ ...c, available: Math.max(0, have - extraOwned) }); } },
           art,
           el('div', { class: 'char-info' },
             el('div', { class: 'char-name', text: c.name }),
@@ -221,7 +237,9 @@ export async function render(container, params, query = {}) {
         ));
       });
       const content = el('div', {},
-        el('div', { class: 'sheet-title', text: 'Pick a character' }),
+        el('div', { class: 'sheet-title', text: fromPartner
+          ? `Pick from ${partner.name || partner.display_name || 'their collection'}`
+          : 'Pick your character' }),
         avail.length
           ? grid
           : el('p', { class: 'muted center', text: 'No unlocked copies available' }),

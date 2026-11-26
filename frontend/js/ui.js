@@ -1,4 +1,4 @@
-import { Coin } from './coin.js?v=20261126c';
+import { Coin } from './coin.js?v=20261126d';
 
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -44,6 +44,7 @@ const I = {
   bell: '<path d="M18 9a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   heart: '<path d="M12 21C7 16.6 3 13.3 3 9.3 3 6.4 5.2 4 8 4c1.6 0 3 .8 4 2 1-1.2 2.4-2 4-2 2.8 0 5 2.4 5 5.3 0 4-4 7.3-9 11.7z"/>',
+  'heart-filled': '<path fill="currentColor" stroke="none" d="M12 21C7 16.6 3 13.3 3 9.3 3 6.4 5.2 4 8 4c1.6 0 3 .8 4 2 1-1.2 2.4-2 4-2 2.8 0 5 2.4 5 5.3 0 4-4 7.3-9 11.7z"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   back: '<path d="M15 18l-6-6 6-6"/>',
   chevron: '<path d="m9 18 6-6-6-6"/>',
@@ -265,13 +266,15 @@ export function buildCharArt(c, { aspect = null } = {}) {
   const initial = (c.name || '?').trim()[0] || '?';
 
   const fallback = () => {
-    art.innerHTML = '';
-    art.append(el('div', { class: 'art-fallback' },
+    const fb = el('div', { class: 'art-fallback' },
       el('div', { class: 'af-glyph', text: initial }),
       el('div', { class: 'af-name', text: c.name || '' }),
       el('div', { class: 'af-anime', text: c.anime || '' }),
-    ));
-    return;
+    );
+    /* Replace only the image. Clearing the whole frame used to wipe the
+       count chip, favourite heart and locked/ready badges. */
+    if (img.isConnected && img.parentNode === art) img.replaceWith(fb);
+    else if (!art.querySelector('.art-fallback')) art.prepend(fb);
   };
 
   const ver = window.__IMG_VER || '1';
