@@ -1,7 +1,7 @@
-import { api } from '../js/api.js?v=20261125m';
-import { el } from '../js/ui.js?v=20261125m';
-import { navigate } from '../js/router.js?v=20261125m';
-import { haptic } from '../js/tg.js?v=20261125m';
+import { api } from '../js/api.js?v=20261125n';
+import { el } from '../js/ui.js?v=20261125n';
+import { navigate } from '../js/router.js?v=20261125n';
+import { haptic } from '../js/tg.js?v=20261125n';
 
 export function renderEntry() {
   const metaEl = el('div', { class: 'mf-entry-meta' });

@@ -1,10 +1,10 @@
-import { api } from '../js/api.js?v=20261125m';
-import { store } from '../js/store.js?v=20261125m';
-import { el, icon, fmt, toast } from '../js/ui.js?v=20261125m';
-import { navigate, onCleanup } from '../js/router.js?v=20261125m';
-import { haptic } from '../js/tg.js?v=20261125m';
+import { api } from '../js/api.js?v=20261125n';
+import { store } from '../js/store.js?v=20261125n';
+import { el, icon, fmt, toast } from '../js/ui.js?v=20261125n';
+import { navigate, onCleanup } from '../js/router.js?v=20261125n';
+import { haptic } from '../js/tg.js?v=20261125n';
 import { playPlace, playPerfect, playMiss, playCombo, playDrop, playGameOver,
-         toggleMute, isMuted } from './sounds.js?v=20261125m';
+         toggleMute, isMuted } from './sounds.js?v=20261125n';
 
 /* ------------------------------------------------------------------ *
  * BRICK STACKER — night-shift skyline builder

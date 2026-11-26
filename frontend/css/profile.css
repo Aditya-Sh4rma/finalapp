@@ -918,7 +918,7 @@ button.pr-stat:active { opacity: .65; }
   --pt-pattern-size: auto;
 }
 
-:is(.pr-page[data-profile-theme], .pt-swatch[data-pt-theme], .pr-custom-theme[data-pt-theme]) {
+:is(.pt-swatch[data-pt-theme], .pr-custom-theme[data-pt-theme]) {
   background-color: var(--pt-base);
   background-image: var(--pt-glow);
 }
@@ -929,10 +929,20 @@ button.pr-stat:active { opacity: .65; }
 .pr-page[data-profile-theme] {
   position: relative;
   isolation: isolate;
+  background-color: var(--pt-base);
 }
+/* The stage is pinned to the viewport; only the profile content scrolls. */
 .pr-page[data-profile-theme]::before {
   content: '';
-  position: absolute;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--pt-glow);
+}
+.pr-page[data-profile-theme]::after {
+  content: '';
+  position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
