@@ -25,3 +25,11 @@ def test_stats_caps():
     assert engine.validate_stats(2, 1, 4, 1)[0] is True
     assert engine.validate_stats(2, 3, 0, 0)[0] is False
     assert engine.validate_stats(2, 0, 9, 0)[0] is False
+
+
+def test_score_bonus_and_breakdown():
+    out = engine.reward_breakdown(1, 0, 0, 0, 2500)
+    assert out["levels"] == 10
+    assert out["score"] == 2
+    assert out["total"] == 12
+    assert engine.calculate_reward(99, 99, 99, 99, 999999) <= settings.PACMAN_MAX_REWARD_PER_GAME

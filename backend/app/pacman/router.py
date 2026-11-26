@@ -50,6 +50,7 @@ class FinishResponse(BaseModel):
     new_best: bool
     best_score: int
     capped: bool = False
+    breakdown: dict | None = None
 
 
 @router.get("/config")
@@ -63,6 +64,7 @@ async def config(tg: TgUser = Depends(get_current_user)):
         "max_reward_per_day": settings.PACMAN_MAX_REWARD_PER_DAY,
         "level_bonuses": list(settings.PACMAN_LEVEL_BONUSES),
         "perfect_bonus_pct": settings.PACMAN_PERFECT_BONUS_PCT,
+        "score_coin_rate": settings.PACMAN_SCORE_COIN_RATE,
         "fruit_coin": settings.PACMAN_FRUIT_COIN,
         "ghost4_coin": settings.PACMAN_GHOST4_COIN,
         "balance": await coins.get_balance(tg.id),
@@ -204,7 +206,7 @@ async def finish(body: FinishBody,
             return _finish_response(fresh)
         raise ApiError(409, "SESSION_NOT_ACTIVE", "This game has already ended")
 
-    calculated = engine.calculate_reward(level, perfect, fruits, ghost4)
+    calculated = engine.calculate_reward(level, perfect, fruits, ghost4, score)
     reward = await _reserve_daily_reward(tg.id, calculated)
     capped = reward < calculated
     if reward > 0:
@@ -246,6 +248,8 @@ async def finish(body: FinishBody,
         "new_best": new_best,
         "best_score": score if new_best else best["score"],
         "capped": capped,
+        "breakdown": engine.reward_breakdown(
+            level, perfect, fruits, ghost4, score),
     }
     await pacman_sessions.update_one(
         {"session_id": body.session_id, "user_id": tg.id},
@@ -304,7 +308,7 @@ async def _settle_session(doc: dict, abandoned: bool = False):
     perfect = int(cp.get("perfect_levels") or 0)
     fruits = int(cp.get("fruits") or 0)
     ghost4 = int(cp.get("ghost4_levels") or 0)
-    calculated = engine.calculate_reward(level, perfect, fruits, ghost4)
+    calculated = engine.calculate_reward(level, perfect, fruits, ghost4, score)
     reward = await _reserve_daily_reward(claimed["user_id"], calculated)
     if reward > 0:
         balance = await coins.credit(
@@ -336,6 +340,7 @@ def _finish_response(doc: dict) -> FinishResponse:
         new_best=bool(result.get("new_best")),
         best_score=int(result.get("best_score") or 0),
         capped=bool(result.get("capped")),
+        breakdown=result.get("breakdown"),
     )
 
 

@@ -12,7 +12,15 @@ def level_bonus(level: int) -> int:
 
 
 def calculate_reward(levels_cleared: int = 0, perfect_levels: int = 0,
-                     fruits: int = 0, ghost4_levels: int = 0) -> int:
+                     fruits: int = 0, ghost4_levels: int = 0,
+                     score: int = 0) -> int:
+    return reward_breakdown(levels_cleared, perfect_levels, fruits,
+                            ghost4_levels, score)["total"]
+
+
+def reward_breakdown(levels_cleared: int = 0, perfect_levels: int = 0,
+                     fruits: int = 0, ghost4_levels: int = 0,
+                     score: int = 0) -> dict:
     levels = max(0, min(99, int(levels_cleared or 0)))
     perfects = max(0, min(levels, int(perfect_levels or 0)))
     fruits = max(0, min(levels * 2, int(fruits or 0)))
@@ -24,8 +32,18 @@ def calculate_reward(levels_cleared: int = 0, perfect_levels: int = 0,
         int(level_bonus(i) * pct / 100) for i in range(1, perfects + 1))
     fruit_coins = fruits * max(0, int(settings.PACMAN_FRUIT_COIN))
     ghost_coins = ghost4 * max(0, int(settings.PACMAN_GHOST4_COIN))
-    total = base + perfect + fruit_coins + ghost_coins
-    return min(int(settings.PACMAN_MAX_REWARD_PER_GAME), total)
+    rate = max(1, int(settings.PACMAN_SCORE_COIN_RATE))
+    score_bonus = max(0, int(score or 0)) // rate
+    total = base + perfect + fruit_coins + ghost_coins + score_bonus
+    capped = min(int(settings.PACMAN_MAX_REWARD_PER_GAME), total)
+    return {
+        "levels": base,
+        "perfect": perfect,
+        "fruit": fruit_coins,
+        "ghosts": ghost_coins,
+        "score": score_bonus,
+        "total": capped,
+    }
 
 
 def max_score_for_level(level: int) -> int:

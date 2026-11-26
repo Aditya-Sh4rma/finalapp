@@ -1,8 +1,13 @@
-import { api } from '../js/api.js?v=20261126v';
-import { store } from '../js/store.js?v=20261126v';
-import { navigate, onCleanup } from '../js/router.js?v=20261126v';
+import { api } from '../js/api.js?v=20261126w';
+import { store } from '../js/store.js?v=20261126w';
+import { navigate, onCleanup } from '../js/router.js?v=20261126w';
 
 export async function render(container) {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  try {
+    tg?.expand?.();
+    tg?.disableVerticalSwipes?.();
+  } catch (_) {}
   let config = { fee: 40, cost: 40, balance: 0, best_score: 0 };
   let sessionId = null;
   let starting = false;
@@ -19,7 +24,7 @@ export async function render(container) {
   const iframe = document.createElement('iframe');
   iframe.className = 'pacman-frame';
   iframe.title = 'Pac-Man';
-  iframe.src = '/pacman/game.html?v=20261126v';
+  iframe.src = '/pacman/game.html?v=20261126w';
   iframe.setAttribute('allow', 'autoplay; fullscreen');
   container.append(iframe);
 
@@ -42,6 +47,7 @@ export async function render(container) {
         best_score: cfg.best_score || 0,
         level_bonuses: cfg.level_bonuses || [],
         max_reward: cfg.max_reward_per_game || 600,
+        score_coin_rate: cfg.score_coin_rate || 1000,
       });
       return;
     }
@@ -55,6 +61,7 @@ export async function render(container) {
         sessionId = res.session_id;
         config.balance = res.balance;
         config.fee = res.fee;
+        try { tg?.enableClosingConfirmation?.(); } catch (_) {}
         send('started', {
           session_id: res.session_id,
           seed: res.seed,
@@ -102,6 +109,7 @@ export async function render(container) {
         }, { timeout: 15000 });
         if (disposed) return;
         sessionId = null;
+        try { tg?.disableClosingConfirmation?.(); } catch (_) {}
         config.balance = res.balance;
         config.best_score = res.best_score;
         send('finishResult', {
@@ -126,6 +134,7 @@ export async function render(container) {
   window.addEventListener('message', onMessage);
   onCleanup(() => {
     disposed = true;
+    try { tg?.disableClosingConfirmation?.(); } catch (_) {}
     window.removeEventListener('message', onMessage);
   });
 }
