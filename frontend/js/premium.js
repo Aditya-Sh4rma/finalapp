@@ -1,10 +1,10 @@
-import { api } from './api.js?v=20261126f';
-import { store } from './store.js?v=20261126f';
-import { navigate, onCleanup } from './router.js?v=20261126f';
-import { openInvoice, haptic } from './tg.js?v=20261126f';
-import { getTheme } from './theme.js?v=20261126f';
-import { avatarEl, el, icon, openSheet, toast } from './ui.js?v=20261126f';
-import { badgeEl, badgeLabel } from './badges.js?v=20261126f';
+import { api } from './api.js?v=20261126g';
+import { store } from './store.js?v=20261126g';
+import { navigate, onCleanup } from './router.js?v=20261126g';
+import { openInvoice, haptic } from './tg.js?v=20261126g';
+import { getTheme } from './theme.js?v=20261126g';
+import { avatarEl, el, icon, openSheet, toast } from './ui.js?v=20261126g';
+import { badgeEl, badgeLabel } from './badges.js?v=20261126g';
 
 const POLL_INTERVAL_MS = 1200;
 const POLL_TIMEOUT_MS = 10000;

@@ -66,8 +66,30 @@ def _check_rate(user_id: int) -> None:
     bucket.append(now)
 
 
+REACTION_EMOJIS = ("❤️", "👍", "😂", "😮", "😢", "🔥")
+
+
+def serialize_reactions(doc: dict, viewer_id: int | None = None) -> list[dict]:
+    counts: dict[str, int] = {}
+    mine: set[str] = set()
+    for row in doc.get("reactions") or []:
+        emoji = row.get("emoji")
+        if not emoji:
+            continue
+        counts[emoji] = counts.get(emoji, 0) + 1
+        if viewer_id is not None and row.get("user_id") == viewer_id:
+            mine.add(emoji)
+    ordered = [e for e in REACTION_EMOJIS if e in counts]
+    ordered += [e for e in counts if e not in ordered]
+    return [
+        {"emoji": e, "count": counts[e], "mine": e in mine}
+        for e in ordered
+    ]
+
+
 def serialize_message(doc: dict, style: dict | None = None,
-                      badge: str | None = None) -> dict:
+                      badge: str | None = None,
+                      viewer_id: int | None = None) -> dict:
     return {
         "id": str(doc["_id"]),
         "user_id": doc["user_id"],
@@ -85,6 +107,8 @@ def serialize_message(doc: dict, style: dict | None = None,
         "reply_to_message_id": doc.get("reply_to_message_id"),
         "reply_preview": doc.get("reply_preview"),
         "deleted": bool(doc.get("deleted")),
+        "edited_at": iso(doc.get("edited_at")) if doc.get("edited_at") else None,
+        "reactions": serialize_reactions(doc, viewer_id),
         "style": style or effective_style(None),
         "created_at": iso(doc.get("created_at")),
     }
@@ -227,12 +251,13 @@ async def send_global(me, msg_type: str | None = None, text: str | None = None, 
     doc["photo_url"] = card["photo_url"]
     doc["_id"] = res.inserted_id
     return serialize_message(doc, card.get("premium_style"),
-                             card.get("badge"))
+                             card.get("badge"), viewer_id=me.id)
 
 
 async def list_global(after_iso: str | None = None,
                       before_iso: str | None = None,
-                      limit: int = 20) -> list[dict]:
+                      limit: int = 20,
+                      viewer_id: int | None = None) -> list[dict]:
     flt = {}
 
     def parse(v):
@@ -256,7 +281,7 @@ async def list_global(after_iso: str | None = None,
         .sort("created_at", -1 if newest_first else 1)
         .limit(lim)
     )
-    rows = [serialize_message(d) async for d in cursor]
+    rows = [serialize_message(d, viewer_id=viewer_id) async for d in cursor]
     if newest_first:
         rows.reverse()
     if rows:
@@ -279,6 +304,74 @@ async def list_global(after_iso: str | None = None,
                 row["style"] = card.get("premium_style") or effective_style(None)
                 row["badge"] = card.get("badge")
     return rows
+
+
+async def toggle_reaction(me, message_id: str, emoji: str) -> dict:
+    oid = _parse_message_id(message_id)
+    if not oid:
+        raise ApiError(400, "INVALID_MESSAGE_ID", "Invalid message id")
+    emoji = (emoji or "").strip()
+    if emoji not in REACTION_EMOJIS:
+        raise ApiError(400, "INVALID_REACTION", "Unsupported reaction")
+    doc = await global_messages.find_one({"_id": oid})
+    if not doc or doc.get("deleted"):
+        raise ApiError(404, "MESSAGE_NOT_FOUND", "Message not found")
+
+    reactions = list(doc.get("reactions") or [])
+    already = any(
+        row.get("user_id") == me.id and row.get("emoji") == emoji
+        for row in reactions
+    )
+    if already:
+        reactions = [
+            row for row in reactions
+            if not (row.get("user_id") == me.id and row.get("emoji") == emoji)
+        ]
+    else:
+        # One reaction per player per message keeps counts readable.
+        reactions = [row for row in reactions if row.get("user_id") != me.id]
+        reactions.append({"emoji": emoji, "user_id": me.id})
+
+    await global_messages.update_one(
+        {"_id": oid}, {"$set": {"reactions": reactions}})
+    return {"reactions": serialize_reactions(
+        {"reactions": reactions}, viewer_id=me.id)}
+
+
+async def edit_message(me, message_id: str, text: str) -> dict:
+    oid = _parse_message_id(message_id)
+    if not oid:
+        raise ApiError(400, "INVALID_MESSAGE_ID", "Invalid message id")
+    doc = await global_messages.find_one({"_id": oid})
+    if not doc or doc.get("deleted"):
+        raise ApiError(404, "MESSAGE_NOT_FOUND", "Message not found")
+    if doc.get("user_id") != me.id:
+        raise ApiError(403, "NOT_YOUR_MESSAGE", "You can only edit your own messages")
+    if doc.get("message_type") != "text":
+        raise ApiError(400, "NOT_EDITABLE", "Only text messages can be edited")
+
+    udoc = await miniapp_users.find_one(
+        {"telegram_id": me.id},
+        {"premium_active": 1, "premium_expires_at": 1, "premium_until": 1},
+    ) or {}
+    if not (is_premium(udoc) or is_staff_doc(me.id, udoc)):
+        raise ApiError(403, "PREMIUM_REQUIRED", "Editing messages requires Premium")
+
+    if not isinstance(text, str) or not text.strip():
+        raise ApiError(400, "EMPTY_MESSAGE", "Message cannot be empty")
+    limit = max(1, int(settings.CHAT_TEXT_LIMIT_PREMIUM))
+    if len(text) > limit:
+        raise ApiError(400, "MESSAGE_TOO_LONG", f"Max {limit} characters")
+
+    now = utcnow()
+    clean = text.strip()
+    await global_messages.update_one(
+        {"_id": oid}, {"$set": {"text": clean, "edited_at": now}})
+    return {
+        "id": str(oid),
+        "text": clean,
+        "edited_at": iso(now),
+    }
 
 
 async def delete_message(me, message_id: str) -> dict:

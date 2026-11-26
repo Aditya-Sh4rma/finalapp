@@ -70,6 +70,18 @@ class GlobalSendBody(BaseModel):
     reply_to_message_id: str | None = None
 
 
+class EditMessageBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+
+
+class ReactionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    emoji: str
+
+
 class PremiumStyleBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -89,7 +101,8 @@ async def global_messages(
     from backend.app.services import global_chat
 
     return {
-        "items": await global_chat.list_global(after, before, limit),
+        "items": await global_chat.list_global(
+            after, before, limit, viewer_id=tg.id),
         # Server clock anchor: an empty chat still needs a cursor so polling
         # picks up the first incoming message even if the phone clock is off.
         "now": iso(utcnow()),
@@ -113,6 +126,22 @@ async def delete_global(message_id: str,
     from backend.app.services import global_chat
 
     return await global_chat.delete_message(tg, message_id)
+
+
+@router.post("/global/{message_id}/edit")
+async def edit_global(message_id: str, body: EditMessageBody,
+                      tg: TgUser = Depends(get_current_user)):
+    from backend.app.services import global_chat
+
+    return await global_chat.edit_message(tg, message_id, body.text)
+
+
+@router.post("/global/{message_id}/reaction")
+async def react_global(message_id: str, body: ReactionBody,
+                       tg: TgUser = Depends(get_current_user)):
+    from backend.app.services import global_chat
+
+    return await global_chat.toggle_reaction(tg, message_id, body.emoji)
 
 
 @router.post("/global/{message_id}/report")
@@ -223,7 +252,7 @@ async def list_sticker_packs(tg: TgUser = Depends(get_current_user)):
     return {"packs": packs_out}
 
 _LEGACY_MEDIA_PATH = re.compile(
-    r"^(?:photos|stickers|videos|animations|documents)/"
+    r"^(?:photos|stickers|thumbnails|videos|animations|documents)/"
     r"[A-Za-z0-9][A-Za-z0-9._-]*\.(?:webp|png|jpe?g|gif|webm|mp4|tgs)$",
     re.IGNORECASE,
 )

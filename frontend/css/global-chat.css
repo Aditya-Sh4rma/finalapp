@@ -1252,3 +1252,97 @@ body.gcx-active .page { padding: 0; }
   font-size: 12.5px;
   font-weight: 600;
 }
+
+/* Smooth keyboard ⇄ sticker transition */
+.gcx-panel:not([hidden]) {
+  animation: gcxPanelIn .18s cubic-bezier(.2,.9,.3,1) both;
+}
+.gcx-panel.is-closing {
+  animation: gcxPanelOut .16s ease-in both;
+  pointer-events: none;
+}
+@keyframes gcxPanelIn {
+  from { opacity: .4; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes gcxPanelOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(18px); }
+}
+.gcx-smiley svg { animation: gcxIconSwap .16s ease both; }
+@keyframes gcxIconSwap {
+  from { opacity: .35; transform: scale(.82) rotate(-8deg); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Message reactions */
+.gcx-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.gcx-msg.own .gcx-reactions { justify-content: flex-end; }
+.gcx-reaction {
+  height: 24px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1;
+}
+.gcx-reaction b { font-size: 10px; font-weight: 600; color: var(--text-2); }
+.gcx-reaction.is-mine {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.gcx-reaction.is-mine b { color: var(--accent); }
+.gcx-react-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.gcx-react-pick {
+  flex: 1;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 20px;
+  line-height: 1;
+}
+.gcx-react-pick:active { transform: scale(.92); background: var(--hover-soft); }
+
+/* Premium message editing */
+.gcx-edit-input {
+  width: 100%;
+  min-height: 104px;
+  margin-top: 10px;
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+  resize: none;
+  outline: none;
+}
+.gcx-edit-input:focus,
+.gcx-edit-input:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: none;
+  outline: none;
+}

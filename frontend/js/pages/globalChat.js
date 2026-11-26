@@ -1,17 +1,18 @@
-import { api } from '../api.js?v=20261126f';
-import { store } from '../store.js?v=20261126f';
-import { onCleanup, navigate } from '../router.js?v=20261126f';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126f';
-import { haptic } from '../tg.js?v=20261126f';
-import { idText } from '../usernames.js?v=20261126f';
-import { mountCommunityDrawer } from '../community.js?v=20261126f';
-import { badgeEl } from '../badges.js?v=20261126f';
-import { openBadgeSheet } from '../premium.js?v=20261126f';
+import { api } from '../api.js?v=20261126g';
+import { store } from '../store.js?v=20261126g';
+import { onCleanup, navigate } from '../router.js?v=20261126g';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126g';
+import { haptic } from '../tg.js?v=20261126g';
+import { idText } from '../usernames.js?v=20261126g';
+import { mountCommunityDrawer } from '../community.js?v=20261126g';
+import { badgeEl } from '../badges.js?v=20261126g';
+import { openBadgeSheet } from '../premium.js?v=20261126g';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
 const DATE_GAP_MS = 15 * 60 * 1000;
 const RECENT_KEY = 'wr_gc_recent_stickers';
+const REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🔥'];
 const REDUCED_MOTION = (() => {
   try {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -144,6 +145,7 @@ export async function render(container) {
   let activePackId = null;
   let panelOpen = false;
   let panelTab = 'stickers';
+  let panelCloseTimer = null;
   let keyboardOpen = false;
 
   let recent = readRecent();
@@ -617,6 +619,22 @@ export async function render(container) {
     }
     node.append(line);
 
+    if (m.reactions?.length) {
+      const row = el('div', { class: 'gcx-reactions' });
+      m.reactions.forEach((r) => {
+        row.append(el('button', {
+          class: `gcx-reaction${r.mine ? ' is-mine' : ''}`,
+          type: 'button',
+          'aria-label': `${r.emoji} ${r.count}`,
+          onclick: (e) => {
+            e.stopPropagation();
+            reactTo(m, r.emoji);
+          },
+        }, el('span', { text: r.emoji }), el('b', { text: String(r.count) })));
+      });
+      node.append(row);
+    }
+
     if (!String(m.id).startsWith('local-')) bindLongPress(node, m);
     return node;
   }
@@ -893,11 +911,86 @@ export async function render(container) {
     }, icon(iconName, '', 1.8), el('span', { text: label }));
   }
 
+  function editMessage(m) {
+    const input = el('textarea', {
+      class: 'gcx-edit-input',
+      maxlength: String(textLimit),
+      rows: '4',
+      'aria-label': 'Edit message',
+    });
+    input.value = m.text || '';
+    const save = el('button', {
+      class: 'btn btn-primary grow',
+      type: 'button',
+      text: 'Save',
+      onclick: async () => {
+        const text = input.value.trim();
+        if (!text) return toast('Message cannot be empty', 'error');
+        if (text === m.text) { ov.close(); return; }
+        save.disabled = true;
+        save.textContent = 'Saving…';
+        try {
+          const res = await api.post(`/chat/global/${m.id}/edit`, { text });
+          m.text = res.text;
+          m.edited_at = res.edited_at;
+          renderMessages('preserve');
+          ov.close();
+          toast('Message updated');
+        } catch (e) {
+          toast(e.message || 'Could not edit message', 'error');
+          save.disabled = false;
+          save.textContent = 'Save';
+        }
+      },
+    });
+    const ov = openSheet(el('div', { class: 'gcx-edit-sheet' },
+      el('h2', { class: 'sheet-title', text: 'Edit message' }),
+      input,
+      el('div', { class: 'row mt-12' },
+        el('button', {
+          class: 'btn btn-ghost grow', type: 'button', text: 'Cancel',
+          onclick: () => ov.close(),
+        }),
+        save),
+    ), { sheetClass: 'gcx-edit-wrap' });
+    setTimeout(() => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }, 60);
+  }
+
+  async function reactTo(m, emoji) {
+    if (String(m.id).startsWith('local-')) return;
+    try {
+      haptic('light');
+      const res = await api.post(`/chat/global/${m.id}/reaction`, { emoji });
+      m.reactions = res.reactions || [];
+      renderMessages('preserve');
+    } catch (e) {
+      toast(e.message || 'Could not add reaction', 'error');
+    }
+  }
+
   function openMessageMenu(m) {
     if (String(m.id).startsWith('local-')) return;
+    const reactionRow = el('div', { class: 'gcx-react-row' },
+      REACTIONS.map((emoji) => el('button', {
+        class: 'gcx-react-pick',
+        type: 'button',
+        'aria-label': `React ${emoji}`,
+        text: emoji,
+        onclick: async () => {
+          ov.close();
+          await reactTo(m, emoji);
+        },
+      })));
     const ov = openSheet(el('div', { class: 'gcx-menu' },
-      el('div', { class: 'gcx-menu-time', text: exactTime(m) }),
+      reactionRow,
+      el('div', { class: 'gcx-menu-time', text: exactTime(m) + (m.edited_at ? ' · edited' : '') }),
       !m.deleted ? menuAction('reply', 'Reply', () => { ov.close(); startReply(m); }) : null,
+      !m.deleted && m.text && m.user_id === meId
+        && (store.me?.is_premium || store.me?.is_staff)
+        ? menuAction('edit', 'Edit', () => { ov.close(); editMessage(m); }) : null,
       !m.deleted && m.text ? menuAction('copy', 'Copy', () => { ov.close(); copyText(m.text, 'Copied'); }) : null,
       menuAction('info', 'Report', () => { ov.close(); reportMessage(m); }),
       m.user_id === meId ? menuAction('trash', 'Delete', async () => {
@@ -1046,6 +1139,11 @@ export async function render(container) {
   function openPanel(tab = 'stickers') {
     panelOpen = true;
     panelTab = tab;
+    if (panelCloseTimer) {
+      clearTimeout(panelCloseTimer);
+      panelCloseTimer = null;
+    }
+    panel.classList.remove('is-closing');
     panel.hidden = false;
     smileyBtn.classList.add('is-active');
     smileyBtn.setAttribute('aria-expanded', 'true');
@@ -1058,9 +1156,23 @@ export async function render(container) {
     if (keepBottom) setTimeout(() => scrollToBottom(true), 80);
   }
 
-  function closePanel() {
+  function closePanel({ instant = false } = {}) {
     panelOpen = false;
-    panel.hidden = true;
+    if (panelCloseTimer) {
+      clearTimeout(panelCloseTimer);
+      panelCloseTimer = null;
+    }
+    if (instant || panel.hidden) {
+      panel.classList.remove('is-closing');
+      panel.hidden = true;
+    } else {
+      panel.classList.add('is-closing');
+      panelCloseTimer = setTimeout(() => {
+        panelCloseTimer = null;
+        panel.classList.remove('is-closing');
+        panel.hidden = true;
+      }, 170);
+    }
     smileyBtn.classList.remove('is-active');
     smileyBtn.setAttribute('aria-expanded', 'false');
     paintSmileyBtn();
