@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126m';
-import { store } from '../store.js?v=20261126m';
-import { onCleanup, navigate } from '../router.js?v=20261126m';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126m';
-import { haptic } from '../tg.js?v=20261126m';
-import { idText } from '../usernames.js?v=20261126m';
-import { mountCommunityDrawer } from '../community.js?v=20261126m';
-import { badgeEl } from '../badges.js?v=20261126m';
-import { openBadgeSheet } from '../premium.js?v=20261126m';
+import { api } from '../api.js?v=20261126n';
+import { store } from '../store.js?v=20261126n';
+import { onCleanup, navigate } from '../router.js?v=20261126n';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126n';
+import { haptic } from '../tg.js?v=20261126n';
+import { idText } from '../usernames.js?v=20261126n';
+import { mountCommunityDrawer } from '../community.js?v=20261126n';
+import { badgeEl } from '../badges.js?v=20261126n';
+import { openBadgeSheet } from '../premium.js?v=20261126n';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -143,9 +143,10 @@ export async function render(container) {
   let stickerError = null;
   let stickerLoad = null;
   let activePackId = null;
-  let panelOpen = false;
+  let panelOpen = false;      // sticker mode (composer shows keyboard icon)
+  let panelReady = false;     // panel has been opened at least once
   let panelTab = 'stickers';
-  let panelCloseTimer = null;
+  let panelHeight = 318;
   let lastKeyboardInset = 0;
   let chatBaseHeight = window.innerHeight;
   let baseHeightTimer = null;
@@ -1060,59 +1061,63 @@ export async function render(container) {
     const vv = window.visualViewport;
     if (!vv || disposed) return;
 
-    /* Keep the chat page itself full height. Only the composer area moves:
-       the keyboard raises it with bottom padding, and the sticker panel takes
-       exactly that same space. Resizing the whole fixed page was what made
-       the surface flash across half the screen. */
     page.style.height = '';
     page.style.top = '';
     page.style.bottom = '';
 
-    if (panelOpen) {
-      page.style.paddingBottom = '';
-      updateJumpPosition();
-      return;
-    }
+    const viewportH = window.innerHeight || document.documentElement.clientHeight;
+    const raw = Math.round(vv.height || 0);
+    const minUsable = Math.max(280, Math.round(viewportH * 0.35));
+    let keyboardInset = 0;
+    let layoutMode = false;
 
-    if (keyboardOpen) {
-      const viewportH = window.innerHeight || document.documentElement.clientHeight;
-      const raw = Math.round(vv.height || 0);
-      const minUsable = Math.max(280, Math.round(viewportH * 0.35));
-      if (raw < minUsable) return;
-
-      /* Two WebView keyboard modes exist:
-         1. layout viewport resizes (innerHeight shrinks),
-         2. only the visual viewport shrinks (innerHeight stays).
-         Applying padding in mode 1 doubled the offset and threw the
-         composer near the top of the screen. */
+    if (keyboardOpen && raw >= minUsable) {
       const layoutInset = chatBaseHeight - viewportH;
       if (layoutInset > 80) {
-        lastKeyboardInset = layoutInset;
-        page.style.paddingBottom = '';
+        // The WebView itself already shrank; adding padding would double-lift.
+        keyboardInset = layoutInset;
+        layoutMode = true;
       } else {
         const height = Math.min(raw, viewportH);
-        const inset = Math.max(0, viewportH - height);
-        lastKeyboardInset = inset;
-        page.style.paddingBottom = inset ? `${inset}px` : '';
+        keyboardInset = Math.max(0, viewportH - height);
       }
+      lastKeyboardInset = keyboardInset;
+    }
+
+    if (panelReady) {
+      if (keyboardOpen && layoutMode) {
+        /* Layout-resize WebViews put a fixed bottom element above the
+           keyboard, so hide the panel while the keyboard owns that space. */
+        panel.hidden = true;
+        page.style.paddingBottom = '';
+      } else {
+        if (keyboardOpen && keyboardInset >= 220) {
+          panelHeight = keyboardInset;
+          layoutPanel();
+        }
+        panel.hidden = false;
+        page.style.paddingBottom = `${panelHeight}px`;
+      }
+    } else if (keyboardOpen) {
+      page.style.paddingBottom = keyboardInset ? `${keyboardInset}px` : '';
     } else {
       page.style.paddingBottom = '';
-      /* Remember the true full height only after the keyboard has settled. */
-      if (!panelOpen) {
-        if (baseHeightTimer) clearTimeout(baseHeightTimer);
-        baseHeightTimer = setTimeout(() => {
-          baseHeightTimer = null;
-          if (!keyboardOpen && !panelOpen && !disposed) {
-            chatBaseHeight = window.innerHeight;
-          }
-        }, 280);
-      }
+    }
+
+    if (!keyboardOpen && !panelOpen) {
+      if (baseHeightTimer) clearTimeout(baseHeightTimer);
+      baseHeightTimer = setTimeout(() => {
+        baseHeightTimer = null;
+        if (!keyboardOpen && !panelOpen && !disposed) {
+          chatBaseHeight = window.innerHeight;
+        }
+      }, 280);
     }
     updateJumpPosition();
   }
 
   function syncBottomChrome() {
-    const expanded = keyboardOpen || panelOpen;
+    const expanded = keyboardOpen || panelOpen || panelReady;
     page.classList.toggle('gcx-expanded', expanded);
     /* Global Chat is a full-screen surface: the tab bar never comes back
        until we leave this route. */
@@ -1170,43 +1175,40 @@ export async function render(container) {
   }
 
   function togglePanel() {
+    haptic('light');
     if (panelOpen) {
-      haptic('light');
-      // Collapse before the keyboard resizes the viewport; otherwise the
-      // still-open panel briefly pushes the composer up the screen.
-      closePanel();
+      switchToKeyboard();
       composerInput.focus({ preventScroll: true });
     } else {
       openPanel();
     }
   }
 
+  function layoutPanel() {
+    if (!panelReady) return;
+    panel.style.position = 'fixed';
+    panel.style.left = '0';
+    panel.style.right = '0';
+    panel.style.bottom = '0';
+    panel.style.width = '100%';
+    panel.style.maxWidth = '520px';
+    panel.style.margin = '0 auto';
+    panel.style.zIndex = '60';
+    panel.style.flex = '0 0 auto';
+    panel.style.height = `${panelHeight}px`;
+  }
+
   function openPanel(tab = 'stickers') {
     panelOpen = true;
-    page.classList.add('gcx-panel-open');
+    panelReady = true;
     panelTab = tab;
-    if (panelCloseTimer) {
-      clearTimeout(panelCloseTimer);
-      panelCloseTimer = null;
-    }
-    panel.classList.remove('is-closing');
-    panel.style.position = '';
-    panel.style.left = '';
-    panel.style.right = '';
-    panel.style.bottom = '';
-    panel.style.width = '';
-    panel.style.transform = '';
-    panel.style.opacity = '';
-    panel.style.zIndex = '';
-    /* The sticker panel replaces the keyboard, so it should occupy exactly
-       the keyboard's height. That keeps the composer on the same line when
-       the user switches between keyboard and stickers. */
-    const panelH = lastKeyboardInset >= 220
+    page.classList.add('gcx-panel-open');
+    const h = lastKeyboardInset >= 220
       ? Math.min(lastKeyboardInset, Math.round(window.innerHeight * 0.62))
       : PANEL_DEFAULT_H;
-    panel.style.height = `${panelH}px`;
-    panel.style.flex = `0 0 ${panelH}px`;
+    panelHeight = h;
     panel.hidden = false;
+    layoutPanel();
     smileyBtn.classList.add('is-active');
     smileyBtn.setAttribute('aria-expanded', 'true');
     if (document.activeElement === composerInput) composerInput.blur();
@@ -1218,62 +1220,26 @@ export async function render(container) {
     if (keepBottom) setTimeout(() => scrollToBottom(true), 80);
   }
 
-  function closePanel({ instant = false } = {}) {
+  /* Switching to the keyboard never hides the sticker panel. The native
+     keyboard slides up over it and, when dismissed, reveals it again. */
+  function switchToKeyboard() {
     panelOpen = false;
     page.classList.remove('gcx-panel-open');
-    if (panelCloseTimer) {
-      clearTimeout(panelCloseTimer);
-      panelCloseTimer = null;
-    }
-    if (instant || panel.hidden) {
-      panel.classList.remove('is-closing');
-      panel.style.height = '';
-      panel.style.flex = '';
-      panel.hidden = true;
-    } else {
-      /* Take the panel out of the flex layout in the same frame, then slide
-         the fixed copy down over the keyboard area. The composer is never
-         pushed upward, but the panel still closes smoothly. */
-      const height = panel.getBoundingClientRect().height;
-      panel.style.position = 'fixed';
-      panel.style.left = '50%';
-      panel.style.right = 'auto';
-      panel.style.bottom = '0';
-      panel.style.width = 'min(100%, 520px)';
-      panel.style.height = `${height}px`;
-      panel.style.flex = '0 0 auto';
-      panel.style.zIndex = '60';
-      panel.style.transform = 'translate(-50%, 0)';
-      panel.style.opacity = '1';
-      panel.classList.add('is-closing');
-      requestAnimationFrame(() => {
-        if (panel.classList.contains('is-closing')) {
-          panel.style.transform = 'translate(-50%, 100%)';
-          panel.style.opacity = '0';
-        }
-      });
-      panelCloseTimer = setTimeout(() => {
-        panelCloseTimer = null;
-        panel.classList.remove('is-closing');
-        panel.style.position = '';
-        panel.style.left = '';
-        panel.style.right = '';
-        panel.style.bottom = '';
-        panel.style.width = '';
-        panel.style.height = '';
-        panel.style.flex = '';
-        panel.style.transform = '';
-        panel.style.opacity = '';
-        panel.style.zIndex = '';
-        panel.hidden = true;
-      }, 230);
-    }
     smileyBtn.classList.remove('is-active');
     smileyBtn.setAttribute('aria-expanded', 'false');
     paintSmileyBtn();
-    if (!keyboardOpen) syncBottomChrome();
-    else syncViewport();
-    updateJumpPosition();
+  }
+
+  function closePanel() {
+    panelOpen = false;
+    panelReady = false;
+    panel.hidden = true;
+    panel.removeAttribute('style');
+    page.classList.remove('gcx-panel-open');
+    smileyBtn.classList.remove('is-active');
+    smileyBtn.setAttribute('aria-expanded', 'false');
+    paintSmileyBtn();
+    syncBottomChrome();
   }
 
   function setPanelTab(tab) {
@@ -1679,7 +1645,6 @@ export async function render(container) {
     rememberRecent(sticker, pack);
     haptic('light');
     closeReplyBar();
-    if (panelOpen) closePanel();
     renderMessages('bottom');
     dispatchSend(local, body);
   }
@@ -1804,7 +1769,7 @@ export async function render(container) {
 
   composerInput.addEventListener('input', updateComposer);
   composerInput.addEventListener('focus', () => {
-    if (panelOpen) closePanel();
+    if (panelOpen) switchToKeyboard();
     keyboardOpen = true;
     syncBottomChrome();
     setTimeout(() => { if (!userScrolledUp) scrollToBottom(false); }, 250);
