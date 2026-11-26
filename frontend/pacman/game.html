@@ -6,27 +6,27 @@
     <title>Pac-Man — Mini-Game Hub</title>
     <style>
         :root {
-            --bg: #0f1117; --panel: #171a23; --panel-2: #1e2230; --border: #2a2f3f;
-            --text: #e8eaf2; --muted: #9aa1b5; --accent: #8b5cf6; --accent-2: #22d3ee;
-            --good: #34d399; --bad: #f87171; --gold: #fbbf24; --shadow: 0 10px 30px rgba(0,0,0,.35);
-        }
-        body.light-mode {
-            --bg: #eef1f7; --panel: #ffffff; --panel-2: #f3f5fa; --border: #d8dce8;
-            --text: #232735; --muted: #5b6274; --shadow: 0 10px 30px rgba(35,39,53,.12);
+            --bg: #0A0A0A; --panel: #161616; --panel-2: #232323; --border: #2C2C2C;
+            --text: #FFFFFF; --muted: #9A9A9F; --accent: #E5E5EA; --accent-2: #D4D4D9;
+            --good: #30D158; --bad: #FF453A; --gold: #F5C453; --shadow: 0 10px 30px rgba(0,0,0,.45);
+            color-scheme: dark;
         }
         * { box-sizing: border-box; }
         body {
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif;
             margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
-            background: radial-gradient(900px 450px at 80% -10%, rgba(251,191,36,.1), transparent 60%), var(--bg);
-            color: var(--text); transition: background-color .3s, color .3s;
+            background: radial-gradient(900px 450px at 80% -10%, rgba(245,196,83,.06), transparent 60%), var(--bg);
+            color: var(--text); overscroll-behavior: none;
         }
         .topbar {
             width: 100%; max-width: 560px; display: flex; align-items: center;
             justify-content: space-between; gap: 10px; padding: 14px 16px;
         }
-        .back { color: var(--muted); text-decoration: none; font-weight: 600; padding: 8px 12px; border-radius: 10px; }
-        .back:hover { color: var(--text); background: var(--panel); }
+        .back {
+            color: var(--muted); background: var(--panel); border: 1px solid var(--border);
+            font: inherit; font-weight: 600; padding: 8px 12px; border-radius: 10px;
+        }
+        .back:hover { color: var(--text); border-color: var(--accent); }
         h1 { font-size: 1.5rem; margin: 0; }
         .top-actions { display: flex; gap: 8px; }
         .icon-btn {
@@ -61,11 +61,14 @@
         .overlay .sub { color: #cbd2e0; margin: 0; line-height: 1.7; }
         .overlay .new-best { color: var(--gold); font-weight: 800; }
         .btn {
-            padding: 12px 26px; font-size: 1rem; font-weight: 700; color: #fff;
-            background: linear-gradient(135deg, var(--accent), var(--accent-2));
-            border: none; border-radius: 12px; cursor: pointer;
-            box-shadow: 0 6px 18px rgba(139,92,246,.35); transition: transform .15s;
+            padding: 12px 26px; font-size: 1rem; font-weight: 700; color: #000;
+            background: #ECECF0;
+            border: 1px solid #8E8E93; border-radius: 12px; cursor: pointer;
+            transition: transform .15s, background .15s;
         }
+        .btn:active { background: #D4D4D9; transform: scale(.98); }
+        .btn:disabled { opacity: .65; }
+        .earning { color: var(--gold); font-weight: 800; }
         .btn:hover { transform: translateY(-2px); }
         .hint { color: var(--muted); font-size: .88rem; padding: 12px 16px; text-align: center; }
 
@@ -75,18 +78,17 @@
             border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer;
             -webkit-tap-highlight-color: transparent;
         }
-        .dpad button:active { background: var(--accent); }
+        .dpad button:active { background: var(--accent); color: #000; }
         .dpad .blank { visibility: hidden; }
         @media (pointer: coarse) { .dpad { display: grid; } .hint .kb { display: none; } }
     </style>
 </head>
 <body>
     <header class="topbar">
-        <a class="back" href="index.html">← Hub</a>
-        <h1>👻 Pac-Man</h1>
+        <button class="back" id="back-btn" type="button">← Arcade</button>
+        <h1>PAC-MAN</h1>
         <div class="top-actions">
-            <button id="sound-btn" class="icon-btn" title="Toggle sound">🔊</button>
-            <button id="theme-btn" class="icon-btn" title="Toggle theme">☀️</button>
+            <button id="sound-btn" class="icon-btn" type="button" title="Toggle sound">🔊</button>
         </div>
     </header>
 
@@ -100,7 +102,7 @@
     <div class="stage">
         <canvas id="gameCanvas" width="456" height="504"></canvas>
         <div class="overlay" id="overlay">
-            <p class="big" id="ov-title">👻 Pac-Man</p>
+            <p class="big" id="ov-title">PAC-MAN</p>
             <p class="sub" id="ov-sub">Eat every dot. Power pellets turn the tables!</p>
             <button class="btn" id="ov-btn">Play</button>
         </div>
@@ -114,25 +116,6 @@
     </div>
 
     <script>
-        const themeBtn = document.getElementById('theme-btn');
-        function applyTheme() {
-            const light = localStorage.getItem('theme') === 'light';
-            document.body.classList.toggle('light-mode', light);
-            themeBtn.textContent = light ? '🌙' : '☀️';
-        }
-        themeBtn.onclick = () => { localStorage.setItem('theme', localStorage.getItem('theme') === 'light' ? 'dark' : 'light'); applyTheme(); };
-        applyTheme();
-        // Apply saved accent theme (shared with the hub via 'mg-accent')
-        (function () {
-            try {
-                var _a = JSON.parse(localStorage.getItem('mg-accent'));
-                if (_a && _a.length === 2) {
-                    var _r = document.documentElement.style;
-                    _r.setProperty('--accent', _a[0]);
-                    _r.setProperty('--accent-2', _a[1]);
-                }
-            } catch (e) {}
-        })();
 
         let muted = localStorage.getItem('mg-muted') === '1', actx;
         const soundBtn = document.getElementById('sound-btn');
@@ -186,7 +169,13 @@
 
         let pac, ghosts, pellets, powers, score, lives, level, frightT, ghostCombo, modeT;
         let state = 'menu', last = 0, animT = 0, deathT = 0;
-        let best = +localStorage.getItem(BEST_KEY) || 0;
+        let best = 0;
+        let entryCost = 40;
+        let playerBalance = 0;
+        let sessionToken = null;
+        let starting = false;
+        let resultSent = false;
+        let lastReward = null;
         document.getElementById('best').textContent = best;
 
         const overlay = document.getElementById('overlay');
@@ -263,7 +252,7 @@
 
         function addScore(n) {
             score += n;
-            if (score > best) { best = score; localStorage.setItem(BEST_KEY, best); }
+            if (score > best) best = score;
             updateHud();
         }
 
@@ -405,12 +394,16 @@
 
         function gameOver() {
             state = 'over';
+            resultSent = false;
             const isBest = score >= best && score > 0;
-            ovTitle.textContent = '💀 Game Over';
+            ovTitle.textContent = 'GAME OVER';
             ovSub.innerHTML = `Score: <b>${score}</b> · Level ${level}` +
-                (isBest ? ' · <span class="new-best">🏆 New best!</span>' : ` · Best: ${best}`);
+                (isBest ? ' · <span class="new-best">New best!</span>' : ` · Best: ${best}`) +
+                '<br><span class="earning">Calculating reward…</span>';
             ovBtn.textContent = 'Play Again';
+            ovBtn.disabled = true;
             overlay.classList.remove('hidden');
+            post('result', { score, level });
         }
 
         function update(dtMs, dt) {
@@ -583,11 +576,81 @@
         function begin() {
             if (state === 'menu' || state === 'over') newGame();
             state = 'play';
+            resultSent = false;
+            lastReward = null;
             overlay.classList.add('hidden');
             last = 0;
             requestAnimationFrame(loop);
         }
-        ovBtn.onclick = begin;
+
+        function post(type, data = {}) {
+            try {
+                window.parent.postMessage({ type: 'pacman:' + type, ...data }, '*');
+            } catch (_) {}
+        }
+
+        function requestStart() {
+            if (starting) return;
+            if (state === 'pause' || state === 'level') { begin(); return; }
+            if (playerBalance < entryCost) {
+                ovSub.innerHTML = `You need <b>${entryCost}</b> coins to play.<br>` +
+                    `Balance: ${playerBalance}`;
+                return;
+            }
+            starting = true;
+            ovBtn.disabled = true;
+            ovBtn.textContent = 'Starting…';
+            post('start');
+        }
+        ovBtn.onclick = requestStart;
+        document.getElementById('back-btn').onclick = () => post('back');
+
+        window.addEventListener('message', (event) => {
+            const msg = event.data || {};
+            if (msg.type === 'pacman:init') {
+                entryCost = Number(msg.cost) || 40;
+                playerBalance = Number(msg.balance) || 0;
+                best = Number(msg.best_score) || 0;
+                updateHud();
+                if (state === 'menu') {
+                    ovSub.innerHTML = `Entry fee: <b>${entryCost}</b> coins · ` +
+                        `Balance: ${playerBalance}<br>` +
+                        (playerBalance >= entryCost
+                          ? 'Eat every dot. Power pellets turn the tables!'
+                          : 'Not enough coins to play.');
+                    ovBtn.textContent = `Play · ${entryCost} coins`;
+                }
+            } else if (msg.type === 'pacman:started') {
+                starting = false;
+                sessionToken = msg.token || null;
+                playerBalance = Number(msg.balance) || playerBalance;
+                ovBtn.disabled = false;
+                begin();
+            } else if (msg.type === 'pacman:startError') {
+                starting = false;
+                ovBtn.disabled = false;
+                ovBtn.textContent = `Play · ${entryCost} coins`;
+                ovSub.innerHTML = msg.message || 'Could not start the game.';
+                overlay.classList.remove('hidden');
+            } else if (msg.type === 'pacman:reward') {
+                const won = Number(msg.coins_won) || 0;
+                if (Number.isFinite(Number(msg.balance_after))) playerBalance = Number(msg.balance_after);
+                best = Number(msg.best_score) || best;
+                updateHud();
+                ovBtn.disabled = false;
+                ovBtn.textContent = 'Play Again';
+                ovSub.innerHTML = `Score: <b>${score}</b> · Level ${level}<br>` +
+                    `<span class="earning">+${won} coins</span>` +
+                    (msg.capped ? ' · daily cap reached' : '') +
+                    (msg.is_new_best ? ' · New best!' : '');
+            } else if (msg.type === 'pacman:rewardError') {
+                ovBtn.disabled = false;
+                ovBtn.textContent = 'Play Again';
+                ovSub.innerHTML = `Score: <b>${score}</b>` +
+                    `<br><span class="earning">${msg.message || 'Reward could not be claimed.'}</span>`;
+            }
+        });
+        post('ready');
 
         function queueDir(d) { if (pac) pac.queued = d; }
 

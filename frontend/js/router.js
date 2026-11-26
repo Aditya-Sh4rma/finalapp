@@ -1,5 +1,5 @@
-import { el, icon } from './ui.js?v=20261126t';
-import { setBackButton } from './tg.js?v=20261126t';
+import { el, icon } from './ui.js?v=20261126u';
+import { setBackButton } from './tg.js?v=20261126u';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -28,7 +28,7 @@ export function registerRoutes(defs) {
 }
 
 function isGameRoute(path) {
-  return path === '/brickstacker' || path === '/mines'
+  return path === '/brickstacker' || path === '/mines' || path === '/pacman'
     || path.startsWith('/spin/play') || path.startsWith('/music/room/');
 }
 
@@ -83,7 +83,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261126t').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261126u').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
@@ -178,6 +178,7 @@ function setChrome(path) {
   const inPublicProfile = path.startsWith('/user/');
   const inCharDetail = path.startsWith('/char/');
   const inSpinPlay = path === '/spin/play';
+  const inPacman = path === '/pacman';
   const inSettings = path.startsWith('/settings');
   const inPremium = path === '/premium';
   const inAdmin = path.startsWith('/admin');
@@ -185,7 +186,7 @@ function setChrome(path) {
   const inWallet = path === '/wallet';
   const inUpdates = path === '/updates';
   const hideTopbar = inMusic || inProfile || inProfileEdit || inPublicProfile
-    || inCharDetail || inSpinPlay || inSettings || inPremium || inAdmin
+    || inCharDetail || inSpinPlay || inPacman || inSettings || inPremium || inAdmin
     || inTransactions || inWallet || inUpdates;
 
   document.body.classList.toggle('immersive-page', inRoom);
@@ -194,12 +195,13 @@ function setChrome(path) {
   document.body.classList.toggle('settings-shell', inSettings || inPremium || inWallet);
   document.body.classList.toggle('char-detail-shell', inCharDetail);
   document.body.classList.toggle('spin-play-shell', inSpinPlay);
+  document.body.classList.toggle('pacman-shell', inPacman);
   document.body.classList.toggle('no-topbar',
     inProfile || inProfileEdit || inPublicProfile || inSettings || inAdmin
     || inTransactions || inWallet || inUpdates);
 
   const tabbar = document.getElementById('tabbar');
-  if (tabbar) tabbar.style.display = (inRoom || inPremium) ? 'none' : '';
+  if (tabbar) tabbar.style.display = (inRoom || inPremium || inPacman) ? 'none' : '';
 
   const topbar = document.getElementById('topbar');
   if (topbar) topbar.style.display = hideTopbar ? 'none' : '';

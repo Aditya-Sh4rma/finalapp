@@ -1,14 +1,15 @@
-import { coin } from '../coin.js?v=20261126t';
-import { api } from '../api.js?v=20261126t';
-import { store } from '../store.js?v=20261126t';
-import { navigate, onCleanup } from '../router.js?v=20261126t';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261126t';
-import { haptic, openInvoice } from '../tg.js?v=20261126t';
-import { telegramStarIcon } from '../telegramStar.js?v=20261126t';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261126t';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261126t';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261126t';
-import { renderStreakCard } from '../../streak/card.js?v=20261126t';
+import { coin } from '../coin.js?v=20261126u';
+import { api } from '../api.js?v=20261126u';
+import { store } from '../store.js?v=20261126u';
+import { navigate, onCleanup } from '../router.js?v=20261126u';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261126u';
+import { haptic, openInvoice } from '../tg.js?v=20261126u';
+import { telegramStarIcon } from '../telegramStar.js?v=20261126u';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261126u';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261126u';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261126u';
+import { renderEntry as renderPmEntry } from '../../pacman/entry.js?v=20261126u';
+import { renderStreakCard } from '../../streak/card.js?v=20261126u';
 
 let spinning = false;
 let rotation = 0;
@@ -87,7 +88,7 @@ export async function render(container, params, query = {}) {
     return;
   }
   store.refreshMe();
-  gameStack.replaceChildren(jackpotPost(info), renderBsEntry(), renderMnEntry());
+  gameStack.replaceChildren(jackpotPost(info), renderBsEntry(), renderMnEntry(), renderPmEntry());
 
   function jackpotPost(info) {
     return el('button', { class: 'jp-post game-card', onclick: () => {

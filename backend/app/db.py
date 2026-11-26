@@ -66,6 +66,8 @@ reps = LazyCollection("reps", miniapp=True)
 brickstacker_sessions = LazyCollection("brickstacker_sessions", miniapp=True)
 brickstacker_scores = LazyCollection("brickstacker_scores", miniapp=True)
 mines_sessions = LazyCollection("mines_sessions", miniapp=True)
+pacman_sessions = LazyCollection("pacman_sessions", miniapp=True)
+pacman_scores = LazyCollection("pacman_scores", miniapp=True)
 initdata_seen = LazyCollection("initdata_seen", miniapp=True)
 
 
@@ -224,6 +226,11 @@ async def ensure_indexes():
     await mines_sessions.create_index([("token", 1)])
     await mines_sessions.create_index([("user_id", 1), ("status", 1), ("created_at", -1)])
     await mines_sessions.create_index([("created_at", 1)], expireAfterSeconds=86400)
+
+    await pacman_sessions.create_index([("token", 1)], unique=True)
+    await pacman_sessions.create_index(
+        [("created_at", 1)], expireAfterSeconds=86400)
+    await pacman_scores.create_index([("user_id", 1)], unique=True)
 
 
 async def next_sequence(name: str) -> int:

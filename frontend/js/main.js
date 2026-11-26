@@ -1,39 +1,40 @@
-import { el, icon, brandMark, toast } from './ui.js?v=20261126t';
-import { store } from './store.js?v=20261126t';
-import { navigate, startRouter, registerRoutes } from './router.js?v=20261126t';
-import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome, startParam } from './tg.js?v=20261126t';
-import { initTheme, syncFromServer } from './theme.js?v=20261126t';
-import { api, devAuth } from './api.js?v=20261126t';
-import { openUserSearch } from './userDirectory.js?v=20261126t';
-import { initMediaShield } from './mediaShield.js?v=20261126t';
+import { el, icon, brandMark, toast } from './ui.js?v=20261126u';
+import { store } from './store.js?v=20261126u';
+import { navigate, startRouter, registerRoutes } from './router.js?v=20261126u';
+import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome, startParam } from './tg.js?v=20261126u';
+import { initTheme, syncFromServer } from './theme.js?v=20261126u';
+import { api, devAuth } from './api.js?v=20261126u';
+import { openUserSearch } from './userDirectory.js?v=20261126u';
+import { initMediaShield } from './mediaShield.js?v=20261126u';
 
-import * as home from './pages/home.js?v=20261126t';
-import * as lounge from './pages/lounge.js?v=20261126t';
-import * as market from './pages/market.js?v=20261126t';
-import * as character from './pages/character.js?v=20261126t';
-import * as search from './pages/search.js?v=20261126t';
-import * as spin from './pages/spin.js?v=20261126t';
-import * as auction from './pages/auction.js?v=20261126t';
-import * as auctionDetail from './pages/auctionDetail.js?v=20261126t';
-import * as createAuction from './pages/createAuction.js?v=20261126t';
-import * as trades from './pages/trades.js?v=20261126t';
-import * as tradeNew from './pages/tradeNew.js?v=20261126t';
-import * as globalChat from './pages/globalChat.js?v=20261126t';
-import * as announcements from './pages/announcements.js?v=20261126t';
-import * as notifications from './pages/notifications.js?v=20261126t';
-import * as profile from './pages/profile.js?v=20261126t';
-import * as editProfile from './pages/editProfile.js?v=20261126t';
-import * as userProfile from './pages/userProfile.js?v=20261126t';
-import * as leaderboard from './pages/leaderboard.js?v=20261126t';
-import * as transactions from './pages/transactions.js?v=20261126t';
-import * as wallet from './pages/wallet.js?v=20261126t';
-import * as settings from './pages/settings.js?v=20261126t';
-import * as premium from './premium.js?v=20261126t';
-import * as admin from './pages/admin.js?v=20261126t';
-import * as brickStacker from '../brickstacker/game.js?v=20261126t';
-import * as mines from '../mines/game.js?v=20261126t';
-import * as musicLobby from '../music/lobby.js?v=20261126t';
-import * as musicRoom from '../music/room.js?v=20261126t';
+import * as home from './pages/home.js?v=20261126u';
+import * as lounge from './pages/lounge.js?v=20261126u';
+import * as market from './pages/market.js?v=20261126u';
+import * as character from './pages/character.js?v=20261126u';
+import * as search from './pages/search.js?v=20261126u';
+import * as spin from './pages/spin.js?v=20261126u';
+import * as auction from './pages/auction.js?v=20261126u';
+import * as auctionDetail from './pages/auctionDetail.js?v=20261126u';
+import * as createAuction from './pages/createAuction.js?v=20261126u';
+import * as trades from './pages/trades.js?v=20261126u';
+import * as tradeNew from './pages/tradeNew.js?v=20261126u';
+import * as globalChat from './pages/globalChat.js?v=20261126u';
+import * as announcements from './pages/announcements.js?v=20261126u';
+import * as notifications from './pages/notifications.js?v=20261126u';
+import * as profile from './pages/profile.js?v=20261126u';
+import * as editProfile from './pages/editProfile.js?v=20261126u';
+import * as userProfile from './pages/userProfile.js?v=20261126u';
+import * as leaderboard from './pages/leaderboard.js?v=20261126u';
+import * as transactions from './pages/transactions.js?v=20261126u';
+import * as wallet from './pages/wallet.js?v=20261126u';
+import * as settings from './pages/settings.js?v=20261126u';
+import * as premium from './premium.js?v=20261126u';
+import * as admin from './pages/admin.js?v=20261126u';
+import * as brickStacker from '../brickstacker/game.js?v=20261126u';
+import * as mines from '../mines/game.js?v=20261126u';
+import * as pacman from '../pacman/page.js?v=20261126u';
+import * as musicLobby from '../music/lobby.js?v=20261126u';
+import * as musicRoom from '../music/room.js?v=20261126u';
 
 /* Keep native copy/save menus out of the app. Text fields stay editable so
    paste and normal keyboard editing still work. */
@@ -307,6 +308,7 @@ async function bootstrap() {
     { pattern: '/admin', page: admin },
     { pattern: '/brickstacker', page: brickStacker },
     { pattern: '/mines', page: mines },
+    { pattern: '/pacman', page: pacman },
   ]);
 
   if (!isTelegram()) {

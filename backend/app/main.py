@@ -297,6 +297,7 @@ from backend.app.routers import telegram as telegram_router  # noqa: E402
 from backend.app.routers.announcements import router as announcements_router  # noqa: E402
 from backend.app.brickstacker.router import router as brickstacker_router  # noqa: E402
 from backend.app.mines.router import router as mines_router  # noqa: E402
+from backend.app.pacman.router import router as pacman_router  # noqa: E402
 from backend.app.routers.streak import router as streak_router  # noqa: E402
 from backend.app.music.router import router as music_router  # noqa: E402
 
@@ -316,6 +317,7 @@ for router in (
     social.router,
     brickstacker_router,
     mines_router,
+    pacman_router,
     streak_router,
     music_router,
     admin_router.router,
