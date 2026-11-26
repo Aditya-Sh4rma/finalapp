@@ -68,6 +68,8 @@
         }
         .btn:active { background: #D4D4D9; transform: scale(.98); }
         .btn:disabled { opacity: .65; }
+        .btn-exit { background: var(--panel-2); color: var(--text); border-color: var(--border); }
+        .ov-actions { display: flex; gap: 8px; align-items: center; justify-content: center; }
         .earning { color: var(--gold); font-weight: 800; }
         .btn:hover { transform: translateY(-2px); }
         .hint { color: var(--muted); font-size: .88rem; padding: 12px 16px; text-align: center; }
@@ -93,8 +95,8 @@
     </header>
 
     <div class="hud">
-        <div class="stat"><div class="label">Score</div><div class="value" id="score">0</div></div>
-        <div class="stat" id="best-el"><div class="label">Best</div><div class="value" id="best">0</div></div>
+        <div class="stat"><div class="label">1UP</div><div class="value" id="score">00</div></div>
+        <div class="stat" id="best-el"><div class="label">HIGH SCORE</div><div class="value" id="best">0</div></div>
         <div class="stat"><div class="label">Level</div><div class="value" id="level">1</div></div>
         <div class="stat" id="lives-el"><div class="label">Lives</div><div class="value" id="lives">3</div></div>
     </div>
@@ -104,7 +106,10 @@
         <div class="overlay" id="overlay">
             <p class="big" id="ov-title">PAC-MAN</p>
             <p class="sub" id="ov-sub">Eat every dot. Power pellets turn the tables!</p>
-            <button class="btn" id="ov-btn">Play</button>
+            <div class="ov-actions">
+                <button class="btn" id="ov-btn">Play</button>
+                <button class="btn btn-exit" id="ov-exit" hidden>Exit</button>
+            </div>
         </div>
     </div>
 
@@ -135,53 +140,76 @@
 
         // # wall · . pellet · o power · - ghost door · G ghost spawn · P pac spawn · T tunnel
         const MAP = [
-            '###################',
-            '#........#........#',
-            '#o##.###.#.###.##o#',
-            '#.................#',
-            '#.##.#.#####.#.##.#',
-            '#....#...#...#....#',
-            '####.###.#.###.####',
-            '####.#.......#.####',
-            '####.#.##-##.#.####',
-            'T....#.#GGG#.#....T',
-            '####.#.#####.#.####',
-            '####.#.......#.####',
-            '####.#.#####.#.####',
-            '#........#........#',
-            '#.##.###.#.###.##.#',
-            '#o.#.....P.....#.o#',
-            '##.#.#.#####.#.#.##',
-            '#....#...#...#....#',
-            '#.######.#.######.#',
-            '#.................#',
-            '###################',
+            '........#........',
+            'o##.###.#.###.##o',
+            '.................',
+            '.##.#.#####.#.##.',
+            '....#...#...#....',
+            '###.###.#.###.###',
+            '###.#I..K..C#.###',
+            '###.#.##-##.#.###',
+            '   ...#HBH#...   ',
+            '###.#.#####.#.###',
+            '###.#.     .#.###',
+            '###.#.#####.#.###',
+            '........#........',
+            '.##.###.#.###.##.',
+            'o.......#.......o',
+            '.##.#.#####.#.##.',
+            '....#.......#....',
+            '.##.#.#####.#.##.',
+            '........@........',
         ];
-        const COLS = 19, ROWS = 21, S = 24;
+        const COLS = 17, ROWS = 19, S = 24;
         const BEST_KEY = 'mg-best-pacman';
         const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
         const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
-        const GHOST_COLORS = ['#f87171', '#f9a8d4', '#22d3ee'];
-        const SCATTER = [[1, 1], [COLS - 2, 1], [1, ROWS - 2]];
+        const GHOST_COLORS = ['#ff0000', '#ffb8ff', '#00ffff', '#ffb852'];
+        const SCATTER = [[COLS - 2, 1], [1, 1], [COLS - 2, ROWS - 2], [1, ROWS - 2]];
+
+        let rng = Math.random;
+        function seedRng(seed) {
+            let a = (Number(seed) >>> 0) || 1;
+            rng = function () {
+                a |= 0; a = (a + 0x6D2B79F5) | 0;
+                let t = Math.imul(a ^ (a >>> 15), 1 | a);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
 
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
+        const DPR = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = COLS * S * DPR;
+        canvas.height = ROWS * S * DPR;
+        canvas.style.aspectRatio = `${COLS} / ${ROWS}`;
+        ctx.scale(DPR, DPR);
 
         let pac, ghosts, pellets, powers, score, lives, level, frightT, ghostCombo, modeT;
-        let state = 'menu', last = 0, animT = 0, deathT = 0;
+        let state = 'menu', last = 0, animT = 0, deathT = 0, acc = 0;
         let best = 0;
+        let fruit = null, dotsEaten = 0, fruitSpawns = 0;
         let entryCost = 40;
         let playerBalance = 0;
-        let sessionToken = null;
         let starting = false;
         let resultSent = false;
         let lastReward = null;
+        let elapsedMs = 0;
+        let levelsCleared = 0;
+        let perfectLevels = 0;
+        let levelDeaths = 0;
+        let fruitsEaten = 0;
+        let ghost4Levels = 0;
+        let ghost4ThisLevel = false;
         document.getElementById('best').textContent = best;
 
         const overlay = document.getElementById('overlay');
         const ovTitle = document.getElementById('ov-title');
         const ovSub = document.getElementById('ov-sub');
         const ovBtn = document.getElementById('ov-btn');
+        const ovExit = document.getElementById('ov-exit');
+        ovExit.onclick = () => post('back');
 
         function tileAt(c, r) {
             if (r < 0 || r >= ROWS) return '#';
@@ -192,11 +220,11 @@
         function walkable(c, r, isGhost) {
             const t = tileAt(c, r);
             if (t === '#') return false;
-            if ((t === '-' || t === 'G') && !isGhost) return false;
+            if ((t === '-' || t === 'H' || 'BKIC'.includes(t)) && !isGhost) return false;
             return true;
         }
         function idx(c, r) { return r * COLS + c; }
-        function speedMult() { return 1 + (level - 1) * 0.08; }
+        function speedMult() { return 1 + (level - 1) * 0.06; }
 
         function findTiles(ch) {
             const out = [];
@@ -211,16 +239,21 @@
         }
 
         function resetPositions() {
-            const [pc, pr] = findTiles('P')[0];
-            pac = makeEntity(pc, pr, 'left', 2.2);
+            const [pc, pr] = findTiles('@')[0];
+            pac = makeEntity(pc, pr, 'left', 2.4);
             pac.queued = 'left';
             pac.mouth = 0;
-            const homes = findTiles('G');
+            const homes = ['B', 'K', 'I', 'C']
+                .map((ch) => {
+                    const [c, r] = findTiles(ch)[0] || [8, 6];
+                    return ch === 'B' ? [8, 6] : [c, r];
+                })
+                .filter(Boolean);
             ghosts = homes.map(([c, r], i) => {
-                const g = makeEntity(c, r, 'up', 1.85);
+                const g = makeEntity(c, r, i === 0 ? 'left' : 'up', 1.92);
                 g.id = i;
-                g.state = 'housed'; // housed | exiting | roam | frightened | dead
-                g.releaseAt = i * 2600 + 800;
+                g.state = 'roam';
+                g.releaseAt = 0;
                 g.exitStep = 0;
                 g.home = [c, r];
                 return g;
@@ -230,6 +263,7 @@
 
         function newLevelPellets() {
             pellets = new Set(); powers = new Set();
+            dotsEaten = 0; fruitSpawns = 0; fruit = null; ghost4ThisLevel = false;
             for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
                 if (MAP[r][c] === '.') pellets.add(idx(c, r));
                 if (MAP[r][c] === 'o') powers.add(idx(c, r));
@@ -238,6 +272,8 @@
 
         function newGame() {
             score = 0; lives = 3; level = 1;
+            elapsedMs = 0; levelsCleared = 0; perfectLevels = 0;
+            levelDeaths = 0; fruitsEaten = 0; ghost4Levels = 0;
             newLevelPellets();
             resetPositions();
             updateHud();
@@ -285,8 +321,13 @@
             const i = idx(pac.c, pac.r);
             if (pellets.has(i)) {
                 pellets.delete(i);
+                dotsEaten++;
                 addScore(10);
                 beep(520 + (pellets.size % 2) * 60, .03, 'square', .02);
+                if ((dotsEaten === 70 || dotsEaten === 170) && fruitSpawns < 2) {
+                    fruitSpawns++;
+                    fruit = { c: 8, r: 10, t: 9000 };
+                }
             }
             if (powers.has(i)) {
                 powers.delete(i);
@@ -297,6 +338,13 @@
                     if (g.state === 'roam') { g.state = 'frightened'; }
                 });
                 beep(220, .25, 'triangle', .06, 120);
+            }
+            if (fruit && pac.c === fruit.c && pac.r === fruit.r) {
+                const pts = [100, 100, 300, 300, 500, 500, 700, 700, 1000, 2000][Math.min(9, level - 1)] || 2000;
+                addScore(pts);
+                fruitsEaten++;
+                beep(980, .16, 'triangle', .06, 220);
+                fruit = null;
             }
             if (!pellets.size && !powers.size) return levelCleared();
 
@@ -340,7 +388,7 @@
 
             let choice;
             if (g.state === 'frightened') {
-                choice = opts[Math.floor(Math.random() * opts.length)];
+                choice = opts[Math.floor(rng() * opts.length)];
             } else {
                 // chase/scatter target
                 let target;
@@ -351,7 +399,7 @@
                     const [dx, dy] = DIRS[pac.dir];
                     target = [pac.c + dx * 4, pac.r + dy * 4];
                 } else {
-                    target = Math.random() < 0.25 ? SCATTER[2] : [pac.c, pac.r];
+                    target = rng() < 0.25 ? SCATTER[2] : [pac.c, pac.r];
                 }
                 let bestD = Infinity;
                 choice = opts[0];
@@ -365,9 +413,20 @@
         }
 
         function levelCleared() {
+            levelsCleared = level;
+            if (levelDeaths === 0) perfectLevels++;
+            levelDeaths = 0;
             level++;
             addScore(100);
             state = 'pause';
+            post('checkpoint', {
+                level: levelsCleared,
+                score,
+                elapsed_ms: elapsedMs,
+                perfect_levels: perfectLevels,
+                fruits: fruitsEaten,
+                ghost4_levels: ghost4Levels,
+            });
             newLevelPellets();
             resetPositions();
             beep(660, .1, 'triangle', .06); setTimeout(() => beep(880, .1, 'triangle', .06), 110);
@@ -375,6 +434,7 @@
             ovTitle.textContent = `✨ Level ${level}!`;
             ovSub.textContent = 'The maze refills — ghosts get faster and braver…';
             ovBtn.textContent = 'Continue';
+            ovExit.hidden = true;
             overlay.classList.remove('hidden');
         }
 
@@ -385,6 +445,7 @@
         }
 
         function afterDeath() {
+            levelDeaths++;
             lives--;
             updateHud();
             if (lives <= 0) return gameOver();
@@ -395,18 +456,24 @@
         function gameOver() {
             state = 'over';
             resultSent = false;
-            const isBest = score >= best && score > 0;
             ovTitle.textContent = 'GAME OVER';
-            ovSub.innerHTML = `Score: <b>${score}</b> · Level ${level}` +
-                (isBest ? ' · <span class="new-best">New best!</span>' : ` · Best: ${best}`) +
+            ovSub.innerHTML = `Score: <b>${score}</b> · Levels cleared ${levelsCleared}` +
                 '<br><span class="earning">Calculating reward…</span>';
             ovBtn.textContent = 'Play Again';
             ovBtn.disabled = true;
             overlay.classList.remove('hidden');
-            post('result', { score, level });
+            post('finish', {
+                level: levelsCleared,
+                score,
+                elapsed_ms: elapsedMs,
+                perfect_levels: perfectLevels,
+                fruits: fruitsEaten,
+                ghost4_levels: ghost4Levels,
+            });
         }
 
         function update(dtMs, dt) {
+            if (state === 'play' || state === 'dying') elapsedMs += dtMs;
             animT += dtMs;
             modeT += dtMs;
             if (frightT > 0) {
@@ -416,6 +483,10 @@
                 }
             }
 
+            if (fruit) {
+                fruit.t -= dtMs;
+                if (fruit.t <= 0) fruit = null;
+            }
             if (state === 'dying') {
                 deathT -= dt;
                 if (deathT <= 0) afterDeath();
@@ -436,7 +507,7 @@
                     if (g.reviveT <= 0) { g.state = 'exiting'; g.exitStep = 0; ghostArrived(g); }
                     return;
                 }
-                const sp = g.state === 'frightened' ? 1.15 : g.speed;
+                const sp = g.state === 'frightened' ? g.speed * 0.5 : g.speed;
                 const saved = g.speed; g.speed = sp;
                 if (stepEntity(g, dt)) ghostArrived(g);
                 g.speed = saved;
@@ -449,6 +520,10 @@
                 if (d2 < (S * 0.6) ** 2) {
                     if (g.state === 'frightened') {
                         ghostCombo++;
+                        if (ghostCombo === 4 && !ghost4ThisLevel) {
+                            ghost4ThisLevel = true;
+                            ghost4Levels++;
+                        }
                         addScore(200 * Math.pow(2, ghostCombo - 1));
                         g.state = 'dead';
                         g.reviveT = 2400;
@@ -466,43 +541,81 @@
             ctx.fillStyle = '#05070e';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            // walls
+            // Maze: black fill with blue edge strokes only.
+            const wall = (c, r) => {
+                if (r < 0 || r >= ROWS) return true;
+                if (c < 0) c = COLS - 1;
+                if (c >= COLS) c = 0;
+                return MAP[r][c] === '#';
+            };
+            ctx.strokeStyle = ['#2121ff', '#a335ff', '#00c46a', '#ff6a00'][(level - 1) % 4];
+            ctx.lineWidth = Math.max(1.6, S * 0.085);
+            ctx.lineJoin = 'miter';
+            ctx.lineCap = 'square';
+            ctx.beginPath();
             for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-                const t = MAP[r][c];
-                if (t === '#') {
-                    ctx.fillStyle = '#1b2a5e';
-                    ctx.beginPath();
-                    ctx.roundRect(c * S + 2, r * S + 2, S - 4, S - 4, 5);
-                    ctx.fill();
-                } else if (t === '-') {
-                    ctx.fillStyle = '#f9a8d4';
-                    ctx.fillRect(c * S + 3, r * S + S / 2 - 2, S - 6, 4);
-                }
+                if (!wall(c, r)) continue;
+                const x = c * S, y = r * S;
+                if (!wall(c, r - 1)) { ctx.moveTo(x, y); ctx.lineTo(x + S, y); }
+                if (!wall(c, r + 1)) { ctx.moveTo(x, y + S); ctx.lineTo(x + S, y + S); }
+                if (!wall(c - 1, r)) { ctx.moveTo(x, y); ctx.lineTo(x, y + S); }
+                if (!wall(c + 1, r)) { ctx.moveTo(x + S, y); ctx.lineTo(x + S, y + S); }
             }
-            // pellets
-            ctx.fillStyle = '#fde68a';
+            ctx.stroke();
+            // tunnel edges run to the card edges
+            const ty = 8 * S;
+            ctx.beginPath();
+            ctx.moveTo(0, ty); ctx.lineTo(3 * S, ty);
+            ctx.moveTo(14 * S, ty); ctx.lineTo(COLS * S, ty);
+            ctx.moveTo(0, ty + S); ctx.lineTo(3 * S, ty + S);
+            ctx.moveTo(14 * S, ty + S); ctx.lineTo(COLS * S, ty + S);
+            ctx.stroke();
+            // outer card border
+            ctx.beginPath();
+            ctx.moveTo(0, 0); ctx.lineTo(COLS * S, 0);
+            ctx.moveTo(0, ROWS * S); ctx.lineTo(COLS * S, ROWS * S);
+            ctx.moveTo(0, 0); ctx.lineTo(0, 8 * S);
+            ctx.moveTo(0, 9 * S); ctx.lineTo(0, ROWS * S);
+            ctx.moveTo(COLS * S, 0); ctx.lineTo(COLS * S, 8 * S);
+            ctx.moveTo(COLS * S, 9 * S); ctx.lineTo(COLS * S, ROWS * S);
+            ctx.stroke();
+            // ghost door
+            ctx.fillStyle = '#ffb8ff';
+            ctx.fillRect(8 * S + 2, 7 * S + S / 2 - 2, S - 4, 4);
+
+            // pellets: peach squares
+            ctx.fillStyle = '#ffb8ae';
             pellets.forEach(i => {
                 const c = i % COLS, r = Math.floor(i / COLS);
-                ctx.beginPath();
-                ctx.arc(c * S + S / 2, r * S + S / 2, 2.4, 0, 7);
-                ctx.fill();
+                const d = Math.max(2.5, S * 0.18);
+                ctx.fillRect(c * S + S / 2 - d / 2, r * S + S / 2 - d / 2, d, d);
             });
             // power pellets (blinking)
             if (Math.floor(animT / 250) % 2 === 0) {
-                ctx.fillStyle = '#fde68a';
+                ctx.fillStyle = '#ffb8ae';
                 powers.forEach(i => {
                     const c = i % COLS, r = Math.floor(i / COLS);
                     ctx.beginPath();
-                    ctx.arc(c * S + S / 2, r * S + S / 2, 6.5, 0, 7);
+                    ctx.arc(c * S + S / 2, r * S + S / 2, S * 0.275, 0, 7);
                     ctx.fill();
                 });
+            }
+
+            // fruit
+            if (fruit) {
+                const fx = fruit.c * S + S / 2, fy = fruit.r * S + S / 2;
+                ctx.fillStyle = '#ff2b4e';
+                ctx.beginPath(); ctx.arc(fx - 4, fy + 3, 6, 0, 7); ctx.fill();
+                ctx.beginPath(); ctx.arc(fx + 4, fy + 3, 6, 0, 7); ctx.fill();
+                ctx.strokeStyle = '#30D158'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(fx, fy - 1); ctx.lineTo(fx + 6, fy - 10); ctx.stroke();
             }
 
             // pac
             const dirAngle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[pac.dir];
             let mouth = Math.abs(Math.sin(pac.mouth)) * 0.28 * Math.PI + 0.04;
             if (state === 'dying') mouth = Math.min(Math.PI, (80 - deathT) / 80 * Math.PI);
-            ctx.fillStyle = '#fbbf24';
+            ctx.fillStyle = '#ffff00';
             ctx.beginPath();
             ctx.moveTo(pac.x, pac.y);
             ctx.arc(pac.x, pac.y, S * 0.44, dirAngle + mouth, dirAngle - mouth + Math.PI * 2);
@@ -519,7 +632,7 @@
                     drawEyes(gx, gy, g.dir, true);
                     return;
                 }
-                ctx.fillStyle = fright ? (blink ? '#e8eaf2' : '#3b82f6') : GHOST_COLORS[g.id];
+                ctx.fillStyle = fright ? (blink ? '#e8eaf2' : '#2121ff') : GHOST_COLORS[g.id];
                 ctx.beginPath();
                 ctx.arc(gx, gy - 1, R, Math.PI, 0);
                 const bottom = gy + R - 1;
@@ -565,8 +678,14 @@
             if (state !== 'play' && state !== 'dying') return;
             const dtMs = Math.min(now - (last || now), 100);
             last = now;
-            const dt = dtMs / 16.667;
-            update(dtMs, dt);
+            acc += dtMs;
+            let steps = 0;
+            while (acc >= 16.667 && steps < 6) {
+                update(16.667, 1);
+                acc -= 16.667;
+                steps++;
+            }
+            if (steps === 6) acc = 0;
             if (state === 'play' || state === 'dying') {
                 draw();
                 requestAnimationFrame(loop);
@@ -578,8 +697,10 @@
             state = 'play';
             resultSent = false;
             lastReward = null;
+            ovExit.hidden = true;
             overlay.classList.add('hidden');
             last = 0;
+            acc = 0;
             requestAnimationFrame(loop);
         }
 
@@ -608,7 +729,7 @@
         window.addEventListener('message', (event) => {
             const msg = event.data || {};
             if (msg.type === 'pacman:init') {
-                entryCost = Number(msg.cost) || 40;
+                entryCost = Number(msg.fee || msg.cost) || 40;
                 playerBalance = Number(msg.balance) || 0;
                 best = Number(msg.best_score) || 0;
                 updateHud();
@@ -622,8 +743,9 @@
                 }
             } else if (msg.type === 'pacman:started') {
                 starting = false;
-                sessionToken = msg.token || null;
+                seedRng(msg.seed);
                 playerBalance = Number(msg.balance) || playerBalance;
+                entryCost = Number(msg.fee) || entryCost;
                 ovBtn.disabled = false;
                 begin();
             } else if (msg.type === 'pacman:startError') {
@@ -632,18 +754,21 @@
                 ovBtn.textContent = `Play · ${entryCost} coins`;
                 ovSub.innerHTML = msg.message || 'Could not start the game.';
                 overlay.classList.remove('hidden');
-            } else if (msg.type === 'pacman:reward') {
-                const won = Number(msg.coins_won) || 0;
-                if (Number.isFinite(Number(msg.balance_after))) playerBalance = Number(msg.balance_after);
+            } else if (msg.type === 'pacman:finishResult') {
+                const won = Number(msg.reward) || 0;
+                if (Number.isFinite(Number(msg.balance))) playerBalance = Number(msg.balance);
                 best = Number(msg.best_score) || best;
                 updateHud();
-                ovBtn.disabled = false;
-                ovBtn.textContent = 'Play Again';
-                ovSub.innerHTML = `Score: <b>${score}</b> · Level ${level}<br>` +
-                    `<span class="earning">+${won} coins</span>` +
+                const again = playerBalance >= entryCost;
+                ovBtn.disabled = !again;
+                ovBtn.textContent = again ? `Play Again · ${entryCost}` : 'Not enough coins';
+                ovExit.hidden = false;
+                ovSub.innerHTML = `Score: <b>${score}</b> · Levels cleared ${levelsCleared}<br>` +
+                    `Entry -${entryCost} · Rewards <span class="earning">+${won}</span> · Net ${won - entryCost}` +
+                    '<br>' + `Balance ${playerBalance}` +
                     (msg.capped ? ' · daily cap reached' : '') +
-                    (msg.is_new_best ? ' · New best!' : '');
-            } else if (msg.type === 'pacman:rewardError') {
+                    (msg.new_best ? ' · New best!' : '');
+            } else if (msg.type === 'pacman:finishError') {
                 ovBtn.disabled = false;
                 ovBtn.textContent = 'Play Again';
                 ovSub.innerHTML = `Score: <b>${score}</b>` +
@@ -651,6 +776,7 @@
             }
         });
         post('ready');
+
 
         function queueDir(d) { if (pac) pac.queued = d; }
 
@@ -664,6 +790,7 @@
                     ovTitle.textContent = '⏸️ Paused';
                     ovSub.textContent = '';
                     ovBtn.textContent = 'Resume';
+                    ovExit.hidden = true;
                     overlay.classList.remove('hidden');
                 } else if (state === 'pause') begin();
             } else if ((e.key === ' ' || e.key === 'Enter') && (state === 'menu' || state === 'over')) {

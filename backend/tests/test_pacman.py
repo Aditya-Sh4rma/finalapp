@@ -1,18 +1,27 @@
 from backend.app.config import settings
-from backend.app.pacman.engine import calculate_reward, validate_result
+from backend.app.pacman import engine
 
 
-def test_reward_uses_score_divisor_and_cap():
-    assert calculate_reward(0) == 0
-    assert calculate_reward(199) == 9
-    assert calculate_reward(4000) == 200
-    assert calculate_reward(10_000_000) == settings.PACMAN_MAX_REWARD
+def test_level_bonus_and_rewards_are_server_owned():
+    assert engine.level_bonus(1) == 10
+    assert engine.level_bonus(99) == settings.PACMAN_LEVEL_BONUSES[-1]
+    assert engine.calculate_reward(0) == 0
+    assert engine.calculate_reward(2) == 25
+    # 3 levels = 50 base, one perfect +20%, one fruit, one ghost4
+    val = engine.calculate_reward(3, perfect_levels=1, fruits=1, ghost4_levels=1)
+    assert val == 50 + 2 + 1 + 2
+    assert engine.calculate_reward(99, 99, 99, 99) <= settings.PACMAN_MAX_REWARD_PER_GAME
 
 
-def test_result_validation_blocks_impossible_scores():
-    assert validate_result(0, 1, 10)[0] is True
-    assert validate_result(5000, 3, 120)[0] is True
-    assert validate_result(-1, 1, 10)[0] is False
-    assert validate_result(200000, 99, 1)[0] is False
-    assert validate_result(999999, 1, 60)[0] is False
-    assert validate_result(500, 0, 10)[0] is False
+def test_progress_validation_blocks_impossible_runs():
+    assert engine.validate_progress(1, 1000, 15000)[0] is True
+    assert engine.validate_progress(1, 1000, 1000)[0] is False
+    assert engine.validate_progress(1, 9999999, 15000)[0] is False
+    assert engine.validate_progress(1, 500, 15000, prev_level=2)[0] is False
+    assert engine.validate_progress(1, 500, 15000, prev_score=600)[0] is False
+
+
+def test_stats_caps():
+    assert engine.validate_stats(2, 1, 4, 1)[0] is True
+    assert engine.validate_stats(2, 3, 0, 0)[0] is False
+    assert engine.validate_stats(2, 0, 9, 0)[0] is False

@@ -1,25 +1,67 @@
 from backend.app.config import settings
 
-
-def calculate_reward(score: int) -> int:
-    score = max(0, int(score or 0))
-    divisor = max(1, int(settings.PACMAN_REWARD_DIVISOR))
-    return min(int(settings.PACMAN_MAX_REWARD), score // divisor)
+SCORE_DOT = 10
+SCORE_POWER = 50
+SCORE_GHOSTS = (200, 400, 800, 1600)
 
 
-def validate_result(score: int, level: int, elapsed_seconds: float):
-    if score < 0 or score > settings.PACMAN_MAX_SCORE:
-        return False, "score out of range"
-    if level < 1 or level > 99:
+def level_bonus(level: int) -> int:
+    bonuses = list(settings.PACMAN_LEVEL_BONUSES) or [0]
+    idx = min(max(1, int(level)) - 1, len(bonuses) - 1)
+    return int(bonuses[idx])
+
+
+def calculate_reward(levels_cleared: int = 0, perfect_levels: int = 0,
+                     fruits: int = 0, ghost4_levels: int = 0) -> int:
+    levels = max(0, min(99, int(levels_cleared or 0)))
+    perfects = max(0, min(levels, int(perfect_levels or 0)))
+    fruits = max(0, min(levels * 2, int(fruits or 0)))
+    ghost4 = max(0, min(levels, int(ghost4_levels or 0)))
+
+    base = sum(level_bonus(i) for i in range(1, levels + 1))
+    pct = max(0, int(settings.PACMAN_PERFECT_BONUS_PCT))
+    perfect = sum(
+        int(level_bonus(i) * pct / 100) for i in range(1, perfects + 1))
+    fruit_coins = fruits * max(0, int(settings.PACMAN_FRUIT_COIN))
+    ghost_coins = ghost4 * max(0, int(settings.PACMAN_GHOST4_COIN))
+    total = base + perfect + fruit_coins + ghost_coins
+    return min(int(settings.PACMAN_MAX_REWARD_PER_GAME), total)
+
+
+def max_score_for_level(level: int) -> int:
+    return max(1, int(level)) * int(settings.PACMAN_MAX_SCORE_PER_LEVEL)
+
+
+def validate_progress(level: int, score: int, elapsed_ms: int,
+                      prev_level: int = 0, prev_score: int = 0):
+    if level < 0 or level > 99:
         return False, "level out of range"
-    if elapsed_seconds is None or elapsed_seconds < 0:
-        return False, "session has no valid start time"
-    min_seconds = max(0.0, float(settings.PACMAN_MIN_SECONDS))
-    if elapsed_seconds < min_seconds:
-        return False, "game ended too quickly"
-    # Pac-Man scoring is quick, but not infinite. Keep a generous ceiling so
-    # honest long runs pass while impossible submissions are rejected.
-    ceiling = int(elapsed_seconds * 90) + 2500
-    if score > ceiling:
-        return False, "score is implausible for the elapsed time"
+    if score < 0:
+        return False, "score out of range"
+    if elapsed_ms < 0:
+        return False, "elapsed time is invalid"
+    if level < prev_level:
+        return False, "level went backwards"
+    if score < prev_score:
+        return False, "score went backwards"
+    if level == 0:
+        return True, ""
+    min_seconds = max(0.0, float(settings.PACMAN_MIN_LEVEL_SECONDS))
+    minimum_ms = int(level * min_seconds * 1000)
+    if elapsed_ms + 1500 < minimum_ms:
+        return False, "levels cleared too quickly"
+    if score > max_score_for_level(level) + 5000:
+        return False, "score is implausible for the level"
+    return True, ""
+
+
+def validate_stats(levels_cleared: int, perfect_levels: int,
+                   fruits: int, ghost4_levels: int):
+    levels = max(0, min(99, int(levels_cleared or 0)))
+    if int(perfect_levels or 0) > levels:
+        return False, "perfect levels exceed cleared levels"
+    if int(fruits or 0) > levels * 2:
+        return False, "fruit count exceeds level maximum"
+    if int(ghost4_levels or 0) > levels:
+        return False, "ghost bonus exceeds cleared levels"
     return True, ""

@@ -227,7 +227,16 @@ async def ensure_indexes():
     await mines_sessions.create_index([("user_id", 1), ("status", 1), ("created_at", -1)])
     await mines_sessions.create_index([("created_at", 1)], expireAfterSeconds=86400)
 
-    await pacman_sessions.create_index([("token", 1)], unique=True)
+    # The earlier prototype used a unique token index; new sessions use
+    # session_id. Drop the stale index so multiple new sessions are allowed.
+    try:
+        await pacman_sessions.drop_index("token_1")
+    except Exception:
+        pass
+    await pacman_sessions.create_index(
+        [("session_id", 1)], unique=True,
+        partialFilterExpression={"session_id": {"$exists": True}},
+        name="uniq_pacman_session_id")
     await pacman_sessions.create_index(
         [("created_at", 1)], expireAfterSeconds=86400)
     await pacman_scores.create_index([("user_id", 1)], unique=True)

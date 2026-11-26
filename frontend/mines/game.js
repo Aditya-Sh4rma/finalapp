@@ -1,11 +1,11 @@
-import { coin } from '../js/coin.js?v=20261126u';
-import { api } from '../js/api.js?v=20261126u';
-import { store } from '../js/store.js?v=20261126u';
-import { el, icon, fmt, toast } from '../js/ui.js?v=20261126u';
-import { navigate, onCleanup } from '../js/router.js?v=20261126u';
-import { haptic } from '../js/tg.js?v=20261126u';
+import { coin } from '../js/coin.js?v=20261126v';
+import { api } from '../js/api.js?v=20261126v';
+import { store } from '../js/store.js?v=20261126v';
+import { el, icon, fmt, toast } from '../js/ui.js?v=20261126v';
+import { navigate, onCleanup } from '../js/router.js?v=20261126v';
+import { haptic } from '../js/tg.js?v=20261126v';
 import { playChip, playStart, playReveal, playBoom, playCashout,
-         toggleMute, isMuted } from './sounds.js?v=20261126u';
+         toggleMute, isMuted } from './sounds.js?v=20261126v';
 
 let viewGen = 0;
 let state = 'LOADING';

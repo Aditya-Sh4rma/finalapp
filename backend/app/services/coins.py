@@ -12,6 +12,7 @@ TX_TYPES = {
     "brickstacker", "brickstacker_refund",
     "mines", "mines_win",
     "streak", "star_convert",
+    "pacman_entry", "pacman_reward",
 }
 
 

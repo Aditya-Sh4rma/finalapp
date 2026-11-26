@@ -1,11 +1,12 @@
-import { api } from '../js/api.js?v=20261126u';
-import { store } from '../js/store.js?v=20261126u';
-import { navigate, onCleanup } from '../js/router.js?v=20261126u';
+import { api } from '../js/api.js?v=20261126v';
+import { store } from '../js/store.js?v=20261126v';
+import { navigate, onCleanup } from '../js/router.js?v=20261126v';
 
 export async function render(container) {
-  let config = { cost: 40, balance: 0, best_score: 0 };
-  let token = null;
+  let config = { fee: 40, cost: 40, balance: 0, best_score: 0 };
+  let sessionId = null;
   let starting = false;
+  let finishing = false;
   let disposed = false;
 
   const configPromise = api.get('/pacman/config')
@@ -18,7 +19,7 @@ export async function render(container) {
   const iframe = document.createElement('iframe');
   iframe.className = 'pacman-frame';
   iframe.title = 'Pac-Man';
-  iframe.src = '/pacman/game.html?v=20261126u';
+  iframe.src = '/pacman/game.html?v=20261126v';
   iframe.setAttribute('allow', 'autoplay; fullscreen');
   container.append(iframe);
 
@@ -36,22 +37,30 @@ export async function render(container) {
       const cfg = await configPromise;
       if (disposed) return;
       send('init', {
-        cost: cfg.cost,
+        fee: cfg.fee || cfg.cost || 40,
         balance: cfg.balance,
         best_score: cfg.best_score || 0,
+        level_bonuses: cfg.level_bonuses || [],
+        max_reward: cfg.max_reward_per_game || 600,
       });
       return;
     }
 
     if (msg.type === 'pacman:start') {
-      if (starting) return;
+      if (starting || finishing) return;
       starting = true;
       try {
         const res = await api.post('/pacman/start', {}, { timeout: 15000 });
         if (disposed) return;
-        token = res.token;
+        sessionId = res.session_id;
         config.balance = res.balance;
-        send('started', { token: res.token, balance: res.balance });
+        config.fee = res.fee;
+        send('started', {
+          session_id: res.session_id,
+          seed: res.seed,
+          balance: res.balance,
+          fee: res.fee,
+        });
         store.refreshMe();
       } catch (e) {
         send('startError', { message: e.message || 'Could not start the game.' });
@@ -61,26 +70,50 @@ export async function render(container) {
       return;
     }
 
-    if (msg.type === 'pacman:result') {
-      if (!token) {
-        send('rewardError', { message: 'Game session is missing.' });
-        return;
-      }
-      const session = token;
-      token = null;
+    if (msg.type === 'pacman:checkpoint') {
+      if (!sessionId) return;
       try {
-        const res = await api.post('/pacman/result', {
-          token: session,
+        await api.post('/pacman/checkpoint', {
+          session_id: sessionId,
+          level: Number(msg.level) || 0,
           score: Number(msg.score) || 0,
-          level: Number(msg.level) || 1,
+          elapsed_ms: Number(msg.elapsed_ms) || 0,
+          perfect_levels: Number(msg.perfect_levels) || 0,
+          fruits: Number(msg.fruits) || 0,
+          ghost4_levels: Number(msg.ghost4_levels) || 0,
+        }, { timeout: 15000 });
+      } catch (_) { /* the finish call re-sends the same stats */ }
+      return;
+    }
+
+    if (msg.type === 'pacman:finish') {
+      if (!sessionId || finishing) return;
+      finishing = true;
+      const current = sessionId;
+      try {
+        const res = await api.post('/pacman/finish', {
+          session_id: current,
+          level: Number(msg.level) || 0,
+          score: Number(msg.score) || 0,
+          elapsed_ms: Number(msg.elapsed_ms) || 0,
+          perfect_levels: Number(msg.perfect_levels) || 0,
+          fruits: Number(msg.fruits) || 0,
+          ghost4_levels: Number(msg.ghost4_levels) || 0,
         }, { timeout: 15000 });
         if (disposed) return;
-        config.balance = res.balance_after;
+        sessionId = null;
+        config.balance = res.balance;
         config.best_score = res.best_score;
-        send('reward', res);
+        send('finishResult', {
+          ...res,
+          fee: config.fee,
+          balance: res.balance,
+        });
         store.refreshMe();
       } catch (e) {
-        send('rewardError', { message: e.message || 'Reward could not be claimed.' });
+        send('finishError', { message: e.message || 'Reward could not be claimed.' });
+      } finally {
+        finishing = false;
       }
       return;
     }

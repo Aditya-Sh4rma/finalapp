@@ -1,8 +1,8 @@
-import { coin } from '../coin.js?v=20261126u';
-import { api } from '../api.js?v=20261126u';
-import { store } from '../store.js?v=20261126u';
-import { onCleanup } from '../router.js?v=20261126u';
-import { el, icon, fmt, emptyState, coinDot, timeAgo } from '../ui.js?v=20261126u';
+import { coin } from '../coin.js?v=20261126v';
+import { api } from '../api.js?v=20261126v';
+import { store } from '../store.js?v=20261126v';
+import { onCleanup } from '../router.js?v=20261126v';
+import { el, icon, fmt, emptyState, coinDot, timeAgo } from '../ui.js?v=20261126v';
 
 const FILTERS = [
   [null, 'All'],
