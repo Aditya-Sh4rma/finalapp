@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261126k';
-import { store } from '../store.js?v=20261126k';
-import { navigate, onCleanup } from '../router.js?v=20261126k';
-import { haptic } from '../tg.js?v=20261126k';
-import { el, icon, toast, openSheet } from '../ui.js?v=20261126k';
-import { badgeEl, badgeLabel } from '../badges.js?v=20261126k';
-import { openBadgePicker } from '../premium.js?v=20261126k';
+import { api } from '../api.js?v=20261126l';
+import { store } from '../store.js?v=20261126l';
+import { navigate, onCleanup } from '../router.js?v=20261126l';
+import { haptic } from '../tg.js?v=20261126l';
+import { el, icon, toast, openSheet } from '../ui.js?v=20261126l';
+import { badgeEl, badgeLabel } from '../badges.js?v=20261126l';
+import { openBadgePicker } from '../premium.js?v=20261126l';
 
 const NAME_MAX = 32;
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];

@@ -1347,13 +1347,13 @@ body.gcx-active .page { padding: 0; }
   outline: none;
 }
 
-/* Closing panel collapses its layout height instead of holding 318px for a
-   frame, which used to shove the composer to mid-screen as the keyboard
-   animated in. */
+/* Closing panel is fixed-positioned while it slides down, so it never
+   affects composer layout. */
 .gcx-panel.is-closing {
   overflow: hidden;
   animation: none;
-  transition: height .16s ease, opacity .16s ease;
+  transition: transform .21s ease, opacity .21s ease;
+  pointer-events: none;
 }
 
 /* Smooth keyboard lift; disabled while the sticker panel owns the space so

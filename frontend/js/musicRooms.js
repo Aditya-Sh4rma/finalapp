@@ -1,7 +1,7 @@
-import { api } from './api.js?v=20261126k';
-import { el, icon, openSheet, toast, avatarEl } from './ui.js?v=20261126k';
-import { haptic } from './tg.js?v=20261126k';
-import { idText } from './usernames.js?v=20261126k';
+import { api } from './api.js?v=20261126l';
+import { el, icon, openSheet, toast, avatarEl } from './ui.js?v=20261126l';
+import { haptic } from './tg.js?v=20261126l';
+import { idText } from './usernames.js?v=20261126l';
 
 const MAX_INVITES = 20;
 

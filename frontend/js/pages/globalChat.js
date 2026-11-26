@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126k';
-import { store } from '../store.js?v=20261126k';
-import { onCleanup, navigate } from '../router.js?v=20261126k';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126k';
-import { haptic } from '../tg.js?v=20261126k';
-import { idText } from '../usernames.js?v=20261126k';
-import { mountCommunityDrawer } from '../community.js?v=20261126k';
-import { badgeEl } from '../badges.js?v=20261126k';
-import { openBadgeSheet } from '../premium.js?v=20261126k';
+import { api } from '../api.js?v=20261126l';
+import { store } from '../store.js?v=20261126l';
+import { onCleanup, navigate } from '../router.js?v=20261126l';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126l';
+import { haptic } from '../tg.js?v=20261126l';
+import { idText } from '../usernames.js?v=20261126l';
+import { mountCommunityDrawer } from '../community.js?v=20261126l';
+import { badgeEl } from '../badges.js?v=20261126l';
+import { openBadgeSheet } from '../premium.js?v=20261126l';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -1150,7 +1150,7 @@ export async function render(container) {
       haptic('light');
       // Collapse before the keyboard resizes the viewport; otherwise the
       // still-open panel briefly pushes the composer up the screen.
-      closePanel({ instant: true });
+      closePanel();
       composerInput.focus({ preventScroll: true });
     } else {
       openPanel();
@@ -1166,6 +1166,14 @@ export async function render(container) {
       panelCloseTimer = null;
     }
     panel.classList.remove('is-closing');
+    panel.style.position = '';
+    panel.style.left = '';
+    panel.style.right = '';
+    panel.style.bottom = '';
+    panel.style.width = '';
+    panel.style.transform = '';
+    panel.style.opacity = '';
+    panel.style.zIndex = '';
     /* The sticker panel replaces the keyboard, so it should occupy exactly
        the keyboard's height. That keeps the composer on the same line when
        the user switches between keyboard and stickers. */
@@ -1199,25 +1207,42 @@ export async function render(container) {
       panel.style.flex = '';
       panel.hidden = true;
     } else {
-      /* Collapse the panel in flow while it slides away. Keeping it at its
-         full 318px for a frame pushed the composer up to mid-screen when the
-         keyboard opened at the same time. */
+      /* Take the panel out of the flex layout in the same frame, then slide
+         the fixed copy down over the keyboard area. The composer is never
+         pushed upward, but the panel still closes smoothly. */
       const height = panel.getBoundingClientRect().height;
+      panel.style.position = 'fixed';
+      panel.style.left = '50%';
+      panel.style.right = 'auto';
+      panel.style.bottom = '0';
+      panel.style.width = 'min(100%, 520px)';
       panel.style.height = `${height}px`;
       panel.style.flex = '0 0 auto';
+      panel.style.zIndex = '60';
+      panel.style.transform = 'translate(-50%, 0)';
+      panel.style.opacity = '1';
       panel.classList.add('is-closing');
       requestAnimationFrame(() => {
         if (panel.classList.contains('is-closing')) {
-          panel.style.height = '0px';
+          panel.style.transform = 'translate(-50%, 100%)';
+          panel.style.opacity = '0';
         }
       });
       panelCloseTimer = setTimeout(() => {
         panelCloseTimer = null;
         panel.classList.remove('is-closing');
+        panel.style.position = '';
+        panel.style.left = '';
+        panel.style.right = '';
+        panel.style.bottom = '';
+        panel.style.width = '';
         panel.style.height = '';
         panel.style.flex = '';
+        panel.style.transform = '';
+        panel.style.opacity = '';
+        panel.style.zIndex = '';
         panel.hidden = true;
-      }, 180);
+      }, 230);
     }
     smileyBtn.classList.remove('is-active');
     smileyBtn.setAttribute('aria-expanded', 'false');
@@ -1755,7 +1780,7 @@ export async function render(container) {
 
   composerInput.addEventListener('input', updateComposer);
   composerInput.addEventListener('focus', () => {
-    if (panelOpen) closePanel({ instant: true });
+    if (panelOpen) closePanel();
     keyboardOpen = true;
     syncBottomChrome();
     setTimeout(() => { if (!userScrolledUp) scrollToBottom(false); }, 250);

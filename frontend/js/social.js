@@ -1,8 +1,8 @@
-import { api } from './api.js?v=20261126k';
-import { navigate } from './router.js?v=20261126k';
-import { el, icon, emptyState, openSheet } from './ui.js?v=20261126k';
-import { idText } from './usernames.js?v=20261126k';
-import { badgeEl } from './badges.js?v=20261126k';
+import { api } from './api.js?v=20261126l';
+import { navigate } from './router.js?v=20261126l';
+import { el, icon, emptyState, openSheet } from './ui.js?v=20261126l';
+import { idText } from './usernames.js?v=20261126l';
+import { badgeEl } from './badges.js?v=20261126l';
 
 export function formatPercent(value) {
   const n = Number(value);
