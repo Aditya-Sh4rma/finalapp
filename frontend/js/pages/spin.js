@@ -1,14 +1,14 @@
-import { coin } from '../coin.js?v=20261126p';
-import { api } from '../api.js?v=20261126p';
-import { store } from '../store.js?v=20261126p';
-import { navigate, onCleanup } from '../router.js?v=20261126p';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261126p';
-import { haptic, openInvoice } from '../tg.js?v=20261126p';
-import { telegramStarIcon } from '../telegramStar.js?v=20261126p';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261126p';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261126p';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261126p';
-import { renderStreakCard } from '../../streak/card.js?v=20261126p';
+import { coin } from '../coin.js?v=20261126q';
+import { api } from '../api.js?v=20261126q';
+import { store } from '../store.js?v=20261126q';
+import { navigate, onCleanup } from '../router.js?v=20261126q';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261126q';
+import { haptic, openInvoice } from '../tg.js?v=20261126q';
+import { telegramStarIcon } from '../telegramStar.js?v=20261126q';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261126q';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261126q';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261126q';
+import { renderStreakCard } from '../../streak/card.js?v=20261126q';
 
 let spinning = false;
 let rotation = 0;

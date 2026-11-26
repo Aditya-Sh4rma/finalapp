@@ -1371,6 +1371,9 @@ body.gcx-active .page { padding: 0; }
   height: var(--gcx-vh, 100dvh);
   transition: none;
 }
+.gcx-page.dock-none {
+  height: calc(var(--gcx-vh, 100dvh) - var(--tabbar-h, 56px) - env(safe-area-inset-bottom, 0px));
+}
 .gcx-page.gcx-expanded { bottom: auto; }
 
 .gcx-panel {

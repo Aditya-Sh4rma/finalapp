@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126p';
-import { store } from '../store.js?v=20261126p';
-import { onCleanup, navigate } from '../router.js?v=20261126p';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126p';
-import { haptic } from '../tg.js?v=20261126p';
-import { idText } from '../usernames.js?v=20261126p';
-import { mountCommunityDrawer } from '../community.js?v=20261126p';
-import { badgeEl } from '../badges.js?v=20261126p';
-import { openBadgeSheet } from '../premium.js?v=20261126p';
+import { api } from '../api.js?v=20261126q';
+import { store } from '../store.js?v=20261126q';
+import { onCleanup, navigate } from '../router.js?v=20261126q';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126q';
+import { haptic } from '../tg.js?v=20261126q';
+import { idText } from '../usernames.js?v=20261126q';
+import { mountCommunityDrawer } from '../community.js?v=20261126q';
+import { badgeEl } from '../badges.js?v=20261126q';
+import { openBadgeSheet } from '../premium.js?v=20261126q';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -1097,7 +1097,8 @@ export async function render(container) {
   function syncBottomChrome() {
     const expanded = dockState !== DOCK.NONE;
     page.classList.toggle('gcx-expanded', expanded);
-    if (tabbar) tabbar.style.display = 'none';
+    page.classList.toggle('dock-none', dockState === DOCK.NONE);
+    if (tabbar) tabbar.style.display = dockState === DOCK.NONE ? '' : 'none';
     if (expanded && quickOpen) setQuickOpen(false);
     syncViewport();
   }
@@ -1166,9 +1167,9 @@ export async function render(container) {
     const stable = Number(app && app.viewportStableHeight) || window.innerHeight;
     fullHeight = Math.max(320, Math.round(stable));
     page.style.setProperty('--gcx-vh', `${fullHeight}px`);
-    page.style.height = `${fullHeight}px`;
-    page.style.top = '0';
-    page.style.bottom = 'auto';
+    page.style.height = '';
+    page.style.top = '';
+    page.style.bottom = '';
   }
 
   function saveKbHeight(px) {

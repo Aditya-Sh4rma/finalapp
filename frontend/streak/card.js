@@ -1,8 +1,8 @@
-import { api } from '../js/api.js?v=20261126p';
-import { store } from '../js/store.js?v=20261126p';
-import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js?v=20261126p';
-import { onCleanup, navigate } from '../js/router.js?v=20261126p';
-import { haptic } from '../js/tg.js?v=20261126p';
+import { api } from '../js/api.js?v=20261126q';
+import { store } from '../js/store.js?v=20261126q';
+import { el, fmt, toast, artImg, rarityBadge } from '../js/ui.js?v=20261126q';
+import { onCleanup, navigate } from '../js/router.js?v=20261126q';
+import { haptic } from '../js/tg.js?v=20261126q';
 
 let activeOverlay = null;
 
