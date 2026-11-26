@@ -1,42 +1,96 @@
-/* ===== Pac-Man arcade card ===== */
-.pm-entry .pm-entry-art {
+/* ===== Pac-Man arcade card (same visual language as Brick Stacker/Mines) ===== */
+.pm-entry {
   position: relative;
-  flex: 0 0 76px;
-  width: 76px;
-  height: 86px;
-  border-radius: 16px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  text-align: left;
+  margin-top: 12px;
+  padding: 15px;
+  border-radius: 22px;
+  color: var(--stage-text);
+  border: none;
+  cursor: pointer;
   overflow: hidden;
-  background: #05070e;
-  border: 1px solid rgba(255,255,255,.10);
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,0) 46%),
+    linear-gradient(160deg, #241846 0%, #120F2C 55%, #1B2450 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(33,33,255,.38),
+    0 14px 30px rgba(0,0,0,.42),
+    0 0 30px rgba(33,33,255,.18);
+  animation: pm-entry-glow 3.2s ease-in-out infinite;
+}
+.pm-entry::before {
+  content: "";
+  position: absolute; left: 10%; right: 10%; top: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(33,33,255,.75), rgba(255,255,0,.5), transparent);
+}
+.pm-entry::after {
+  content: "";
+  position: absolute; top: -60%; bottom: -60%; width: 46px; left: 0;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.10) 40%, rgba(33,33,255,.16) 50%, rgba(255,255,255,.10) 60%, transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  pointer-events: none;
+  animation: pm-entry-shine 4.2s ease-in-out infinite;
+}
+.pm-entry:active {
+  transform: scale(.977);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,0,.45),
+    0 8px 20px rgba(0,0,0,.5),
+    0 0 34px rgba(33,33,255,.24);
+}
+@keyframes pm-entry-shine {
+  0%, 64% { transform: translateX(-140%) skewX(-18deg); }
+  86%, 100% { transform: translateX(340%) skewX(-18deg); }
+}
+@keyframes pm-entry-glow {
+  0%, 100% { box-shadow: inset 0 0 0 1px rgba(33,33,255,.30), 0 14px 30px rgba(0,0,0,.42), 0 0 26px rgba(33,33,255,.12); }
+  50% { box-shadow: inset 0 0 0 1px rgba(33,33,255,.46), 0 14px 30px rgba(0,0,0,.42), 0 0 34px rgba(33,33,255,.24); }
+}
+.pm-entry-art {
+  position: relative;
+  flex-shrink: 0;
+  width: 86px;
+  height: 86px;
+  border-radius: 18px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 58%, rgba(33,33,255,.24), transparent 64%),
+    #05070e;
+  border: 1px solid rgba(33,33,255,.32);
 }
 .pm-maze {
-  position: absolute; inset: 9px 8px;
-  border-radius: 8px;
+  position: absolute; inset: 10px 9px;
+  border-radius: 9px;
   background:
-    repeating-linear-gradient(90deg, #1b2a5e 0 2px, transparent 2px 13px),
-    repeating-linear-gradient(0deg, #1b2a5e 0 2px, transparent 2px 13px);
-  opacity: .45;
+    repeating-linear-gradient(90deg, #2121ff 0 2px, transparent 2px 14px),
+    repeating-linear-gradient(0deg, #2121ff 0 2px, transparent 2px 14px);
+  opacity: .48;
 }
 .pm-pellets i {
   position: absolute;
   width: 3px; height: 3px;
   border-radius: 50%;
-  background: #fde68a;
-  box-shadow: 0 0 4px rgba(253,230,138,.7);
+  background: #ffb8ae;
+  box-shadow: 0 0 5px rgba(255,184,174,.7);
 }
 .pm-pac {
   position: absolute;
-  left: 26px; top: 38px;
-  width: 26px; height: 26px;
+  left: 28px; top: 39px;
+  width: 28px; height: 28px;
   border-radius: 50%;
-  background: conic-gradient(from 35deg, transparent 0 52deg, #fbbf24 52deg 360deg);
-  filter: drop-shadow(0 0 6px rgba(251,191,36,.5));
+  background: conic-gradient(from 250deg, transparent 0 50deg, #ffff00 50deg 360deg);
+  filter: drop-shadow(0 0 8px rgba(255,255,0,.5));
 }
 .pm-ghost {
   position: absolute;
-  width: 17px; height: 17px;
+  width: 18px; height: 18px;
   border-radius: 9px 9px 4px 4px;
-  box-shadow: 0 2px 5px rgba(0,0,0,.4);
+  box-shadow: 0 2px 5px rgba(0,0,0,.45);
 }
 .pm-ghost::before, .pm-ghost::after {
   content: ''; position: absolute; top: 5px;
@@ -45,15 +99,31 @@
 }
 .pm-ghost::before { left: 4px; }
 .pm-ghost::after { right: 4px; }
-.pm-ghost.g1 { left: 10px; top: 12px; background: #f87171; }
-.pm-ghost.g2 { right: 10px; bottom: 12px; background: #22d3ee; }
+.pm-ghost.g1 { left: 11px; top: 12px; background: #ff0000; }
+.pm-ghost.g2 { right: 10px; bottom: 12px; background: #00ffff; }
+.pm-entry-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pm-entry-kicker {
+  font-size: 9px; font-weight: 800; letter-spacing: 2.6px;
+  color: #6C7BFF;
+  text-shadow: 0 0 10px rgba(33,33,255,.55);
+}
+.pm-entry-title {
+  font-size: 23px; line-height: 1.05; font-weight: 800; letter-spacing: 3px;
+  background: linear-gradient(92deg, #FFFF00 8%, #FFD166 48%, #FF7ED4 94%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(255,255,0,.24));
+}
+.pm-entry-sub { font-size: 11px; font-weight: 700; letter-spacing: .5px; color: rgba(235,228,248,.58); }
 .pm-entry-meta {
   display: flex; align-items: center; gap: 5px;
-  margin-top: 7px;
-  font-size: 10.5px; font-weight: 700; color: var(--text-2);
+  margin-top: 5px;
+  font-size: 11px; font-weight: 700; letter-spacing: .4px;
+  color: rgba(255,255,0,.85);
 }
 .pm-entry-meta .coin-svg { margin-right: 1px; }
-.pm-entry-chev { flex: 0 0 auto; align-self: center; }
+.pm-entry-chev { flex: 0 0 auto; align-self: center; color: #FFD166; font-weight: 800; }
+.pm-entry-chev::before { content: '>'; font-size: 22px; }
 
 /* ===== Full-screen game frame ===== */
 body.pacman-shell { background: #05070e; overscroll-behavior: none; }

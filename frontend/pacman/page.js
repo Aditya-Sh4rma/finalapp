@@ -1,6 +1,6 @@
-import { api } from '../js/api.js?v=20261126aa';
-import { store } from '../js/store.js?v=20261126aa';
-import { navigate, onCleanup } from '../js/router.js?v=20261126aa';
+import { api } from '../js/api.js?v=20261126ab';
+import { store } from '../js/store.js?v=20261126ab';
+import { navigate, onCleanup } from '../js/router.js?v=20261126ab';
 
 export async function render(container) {
   const tg = window.Telegram && window.Telegram.WebApp;
@@ -14,6 +14,13 @@ export async function render(container) {
   let finishing = false;
   let disposed = false;
 
+  function errText(error, fallback) {
+    if (error && typeof error.message === 'string' && error.message) {
+      return error.message;
+    }
+    return fallback;
+  }
+
   const configPromise = api.get('/pacman/config')
     .then((res) => {
       config = { ...config, ...res };
@@ -24,7 +31,7 @@ export async function render(container) {
   const iframe = document.createElement('iframe');
   iframe.className = 'pacman-frame';
   iframe.title = 'Pac-Man';
-  iframe.src = '/pacman/game.html?v=20261126aa';
+  iframe.src = '/pacman/game.html?v=20261126ab';
   iframe.setAttribute('allow', 'autoplay; fullscreen');
   container.append(iframe);
 
@@ -70,7 +77,7 @@ export async function render(container) {
         });
         store.refreshMe();
       } catch (e) {
-        send('startError', { message: e.message || 'Could not start the game.' });
+        send('startError', { message: errText(e, 'Could not start the game.') });
       } finally {
         starting = false;
       }
@@ -119,7 +126,7 @@ export async function render(container) {
         });
         store.refreshMe();
       } catch (e) {
-        send('finishError', { message: e.message || 'Reward could not be claimed.' });
+        send('finishError', { message: errText(e, 'Reward could not be claimed. Try again.') });
       } finally {
         finishing = false;
       }

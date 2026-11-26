@@ -193,7 +193,6 @@
         <canvas id="gameCanvas" width="456" height="504"></canvas>
         <div class="overlay is-lobby" id="overlay">
             <div class="ov-card">
-                <div class="ov-brand"><i></i> WAIFU ARCADE</div>
                 <p class="big" id="ov-title">PAC-MAN</p>
                 <div class="sub" id="ov-sub">Eat every dot. Power pellets turn the tables!</div>
                 <div class="ov-actions">
@@ -323,6 +322,11 @@
         function overlayKind(kind) {
             overlay.classList.remove('is-lobby', 'is-pause', 'is-over', 'is-result');
             overlay.classList.add(kind);
+        }
+        function safeText(value, fallback) {
+            if (typeof value === 'string' && value) return value;
+            if (typeof value === 'number') return String(value);
+            return fallback;
         }
         function overlayRows(rows) {
             return '<div class="ov-rows">' + rows.map(([k, v, cls]) =>
@@ -1000,7 +1004,7 @@
                 starting = false;
                 ovBtn.disabled = false;
                 ovBtn.textContent = `Play · ${entryCost} coins`;
-                ovSub.innerHTML = msg.message || 'Could not start the game.';
+                ovSub.innerHTML = safeText(msg.message, 'Could not start the game.');
                 overlay.classList.remove('hidden');
             } else if (msg.type === 'pacman:finishResult') {
                 const won = Number(msg.reward) || 0;
@@ -1025,7 +1029,7 @@
                 ovBtn.disabled = false;
                 ovBtn.textContent = 'Play Again';
                 ovSub.innerHTML = `Score: <b>${score}</b>` +
-                    `<br><span class="earning">${msg.message || 'Reward could not be claimed.'}</span>`;
+                    `<br><span class="earning">${safeText(msg.message, 'Reward could not be claimed. Try again.')}</span>`;
             }
         });
         post('ready');
