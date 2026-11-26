@@ -1,5 +1,5 @@
-import { el, icon } from './ui.js?v=20261126s';
-import { setBackButton } from './tg.js?v=20261126s';
+import { el, icon } from './ui.js?v=20261126t';
+import { setBackButton } from './tg.js?v=20261126t';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -27,7 +27,28 @@ export function registerRoutes(defs) {
   });
 }
 
+function isGameRoute(path) {
+  return path === '/brickstacker' || path === '/mines'
+    || path.startsWith('/spin/play') || path.startsWith('/music/room/');
+}
+
 export function navigate(hash) {
+  const target = hash.replace(/^#/, '').split('?')[0];
+  const current = parseHash().path;
+  /* Leaving an immersive game replaces its history entry. Otherwise the
+     native back button would drop the player straight back into a game they
+     already exited. */
+  if (isGameRoute(current) && !isGameRoute(target)) {
+    const next = hash.startsWith('#') ? hash : `#${hash}`;
+    try {
+      history.replaceState(null, '', location.pathname + location.search + next);
+    } catch (_) {
+      location.hash = hash;
+      return;
+    }
+    renderRoute();
+    return;
+  }
   location.hash = hash;
 }
 
@@ -62,7 +83,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261126s').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261126t').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 

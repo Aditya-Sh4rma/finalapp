@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126s';
-import { store } from '../store.js?v=20261126s';
-import { onCleanup, navigate } from '../router.js?v=20261126s';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126s';
-import { haptic } from '../tg.js?v=20261126s';
-import { idText } from '../usernames.js?v=20261126s';
-import { mountCommunityDrawer } from '../community.js?v=20261126s';
-import { badgeEl } from '../badges.js?v=20261126s';
-import { openBadgeSheet } from '../premium.js?v=20261126s';
+import { api } from '../api.js?v=20261126t';
+import { store } from '../store.js?v=20261126t';
+import { onCleanup, navigate } from '../router.js?v=20261126t';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126t';
+import { haptic } from '../tg.js?v=20261126t';
+import { idText } from '../usernames.js?v=20261126t';
+import { mountCommunityDrawer } from '../community.js?v=20261126t';
+import { badgeEl } from '../badges.js?v=20261126t';
+import { openBadgeSheet } from '../premium.js?v=20261126t';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -1084,10 +1084,26 @@ export async function render(container) {
     if (dockState === DOCK.KEYBOARD || awaitingKeyboard) {
       const inset = measureKeyboardInset();
       if (inset > 0) {
+        if (keyboardGoneTimer) {
+          clearTimeout(keyboardGoneTimer);
+          keyboardGoneTimer = null;
+        }
         if (awaitingKeyboard) {
           finishKeyboardWait();
         } else {
           setDockHeight(kbHeight, { animate: false });
+        }
+      } else if (dockState === DOCK.KEYBOARD) {
+        /* The keyboard was dismissed without opening stickers. Without this
+           the reserved dock would stay behind as a blank strip. */
+        if (!keyboardGoneTimer) {
+          keyboardGoneTimer = setTimeout(() => {
+            keyboardGoneTimer = null;
+            if (dockState === DOCK.KEYBOARD && !disposed
+                && measureKeyboardInset() === 0) {
+              transitionDock(DOCK.NONE);
+            }
+          }, 650);
         }
       }
     }
@@ -1253,6 +1269,7 @@ export async function render(container) {
   }
 
   let keyboardWaitTimer = null;
+  let keyboardGoneTimer = null;
   let awaitingKeyboard = false;
 
   function finishKeyboardWait() {
@@ -1899,8 +1916,13 @@ export async function render(container) {
     keyboardOpen = false;
     clearTimeout(blurTimer);
     blurTimer = setTimeout(() => {
-      if (dockState === DOCK.NONE && !disposed) syncBottomChrome();
-    }, 120);
+      if (disposed) return;
+      if (dockState === DOCK.KEYBOARD) {
+        transitionDock(DOCK.NONE);
+      } else if (dockState === DOCK.NONE) {
+        syncBottomChrome();
+      }
+    }, 150);
   });
   composerInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
