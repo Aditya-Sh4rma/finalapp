@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261125p';
-import { store } from '../store.js?v=20261125p';
-import { navigate } from '../router.js?v=20261125p';
-import { haptic } from '../tg.js?v=20261125p';
+import { api } from '../api.js?v=20261125q';
+import { store } from '../store.js?v=20261125q';
+import { navigate } from '../router.js?v=20261125q';
+import { haptic } from '../tg.js?v=20261125q';
 import {
   el, icon, fmt, toast, timeAgo, avatarEl, emptyState, openSheet,
-} from '../ui.js?v=20261125p';
+} from '../ui.js?v=20261125q';
 
 const PERM = {
   dashboard: 'dashboard:view',

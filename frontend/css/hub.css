@@ -1778,6 +1778,22 @@ body.char-detail-shell .tabbar { box-shadow: none; }
   flex: 0 0 auto;
   overflow: hidden;
   background: var(--surface-2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.chd-art-toggle {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.chd-art-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
 }
 .chd-hero-img {
   position: absolute;
@@ -1853,6 +1869,13 @@ body.char-detail-shell .tabbar { box-shadow: none; }
   padding: 22px 20px calc(26px + var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 10px);
   border-radius: 30px 30px 0 0;
   background: var(--surface);
+  transition: transform .34s cubic-bezier(.22, .9, .3, 1);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+.chd-page.is-artwork .chd-sheet {
+  transform: translate3d(0, calc(100% + 24px), 0);
+  pointer-events: none;
 }
 .chd-name-row {
   display: flex;
@@ -2026,7 +2049,8 @@ body.char-detail-shell .tabbar { box-shadow: none; }
 .chd-skel-actions .chd-skel-circle:last-child { margin-right: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .chd-hero-img { transition: none; }
+  .chd-hero-img,
+  .chd-sheet { transition: none; }
   .chd-icon-btn:active,
   .chd-glass:active,
   .chd-action:active .chd-action-circle { transform: none; }

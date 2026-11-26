@@ -1,15 +1,15 @@
-import { api } from '../api.js?v=20261125p';
-import { store } from '../store.js?v=20261125p';
-import { navigate } from '../router.js?v=20261125p';
-import { el, icon, fmt, toast, confirmDialog, openSheet } from '../ui.js?v=20261125p';
-import { haptic } from '../tg.js?v=20261125p';
-import { openUserSearch } from '../userDirectory.js?v=20261125p';
+import { api } from '../api.js?v=20261125q';
+import { store } from '../store.js?v=20261125q';
+import { navigate } from '../router.js?v=20261125q';
+import { el, icon, fmt, toast, confirmDialog, openSheet } from '../ui.js?v=20261125q';
+import { haptic } from '../tg.js?v=20261125q';
+import { openUserSearch } from '../userDirectory.js?v=20261125q';
 import {
   copiesLabel,
   lockedCopiesMessage,
   normalizeSeries,
   rarityColorFor,
-} from '../characterDetailMeta.js?v=20261125p';
+} from '../characterDetailMeta.js?v=20261125q';
 
 const P_FAVORITE = '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/>';
 const P_SELL = '<circle cx="7.5" cy="7.5" r="1"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z"/>';
@@ -137,16 +137,20 @@ function buildHero(c) {
     caption.hidden = false;
   });
 
-  const hero = el('div', { class: 'chd-hero' },
-    img,
-    caption,
-    el('button', {
-      class: 'chd-glass chd-back',
-      type: 'button',
-      'aria-label': 'Back',
-      onclick: () => { haptic('light'); goBack(); },
-    }, icon('back', '', 2)),
-  );
+  const hero = el('div', { class: 'chd-hero' }, img, caption);
+  const toggler = el('button', {
+    class: 'chd-art-toggle',
+    type: 'button',
+    'aria-label': 'Hide details',
+    'aria-expanded': 'true',
+  });
+  hero.append(toggler);
+  hero.append(el('button', {
+    class: 'chd-glass chd-back',
+    type: 'button',
+    'aria-label': 'Back',
+    onclick: () => { haptic('light'); goBack(); },
+  }, icon('back', '', 2)));
   if (owned > 0) {
     hero.append(el('span', {
       class: 'chd-copies',
@@ -155,47 +159,19 @@ function buildHero(c) {
       text: copiesLabel(owned),
     }));
   }
-  hero.addEventListener('click', (e) => {
-    if (e.target.closest('button')) return;
+  function toggleDetails() {
+    const page = hero.closest('.chd-page');
+    const sheet = page && page.querySelector('.chd-sheet');
+    if (!sheet) return;
+    const collapsed = page.classList.toggle('is-artwork');
+    toggler.setAttribute('aria-expanded', String(!collapsed));
+    toggler.setAttribute('aria-label', collapsed ? 'Show details' : 'Hide details');
+    sheet.inert = collapsed;
+    sheet.setAttribute('aria-hidden', String(collapsed));
     haptic('light');
-    openImageViewer(c);
-  });
-  return hero;
-}
-
-function openImageViewer(c) {
-  const ver = window.__IMG_VER || '1';
-  const src = `/api/v1/characters/${c.id}/image?v=${encodeURIComponent(ver)}&w=1200&fmt=webp`;
-  const overlay = el('div', {
-    class: 'cd-lightbox',
-    role: 'dialog',
-    'aria-modal': 'true',
-    'aria-label': c.name || 'Character artwork',
-  },
-    el('button', {
-      class: 'cd-lightbox-close',
-      type: 'button',
-      'aria-label': 'Close image',
-      onclick: close,
-    }, icon('x', '', 1.9)),
-    el('img', {
-      class: 'cd-lightbox-img', src, alt: c.name || '',
-      referrerpolicy: 'no-referrer',
-    }),
-  );
-  const prev = document.body.style.overflow;
-  function close() {
-    document.removeEventListener('keydown', onKey);
-    document.body.style.overflow = prev;
-    overlay.remove();
   }
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-  document.body.style.overflow = 'hidden';
-  document.addEventListener('keydown', onKey);
-  (document.getElementById('overlay-root') || document.body).append(overlay);
+  toggler.addEventListener('click', toggleDetails);
+  return hero;
 }
 
 function buildSheet(c) {
