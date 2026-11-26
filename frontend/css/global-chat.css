@@ -1363,3 +1363,58 @@ body.gcx-active .page { padding: 0; }
 @media (prefers-reduced-motion: reduce) {
   .gcx-page { transition: none; }
 }
+
+/* ===== Dock-based keyboard/sticker switching ===== */
+.gcx-page {
+  top: 0;
+  bottom: auto;
+  height: var(--gcx-vh, 100dvh);
+  transition: none;
+}
+.gcx-page.gcx-expanded { bottom: auto; }
+
+.gcx-panel {
+  flex: 0 0 auto;
+  height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  animation: none !important;
+  transition: none;
+}
+.gcx-panel-inner {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  transform: translateY(100%);
+  opacity: 0;
+  transition: transform .3s cubic-bezier(.32,.72,0,1), opacity .2s ease;
+}
+.gcx-page.dock-panel .gcx-panel-inner {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+/* Icon swap: same button, stacked glyphs */
+.gcx-smiley { position: relative; }
+.gcx-glyph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transition: opacity .2s ease, transform .2s ease;
+}
+.gcx-glyph-sticker { opacity: 1; transform: rotate(0) scale(1); }
+.gcx-glyph-keyboard { opacity: 0; transform: rotate(-30deg) scale(.6); }
+.gcx-smiley.is-panel .gcx-glyph-sticker {
+  opacity: 0; transform: rotate(30deg) scale(.6);
+}
+.gcx-smiley.is-panel .gcx-glyph-keyboard {
+  opacity: 1; transform: rotate(0) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gcx-panel-inner,
+  .gcx-glyph { transition: none !important; }
+}

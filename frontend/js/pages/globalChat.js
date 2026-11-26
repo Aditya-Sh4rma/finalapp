@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126o';
-import { store } from '../store.js?v=20261126o';
-import { onCleanup, navigate } from '../router.js?v=20261126o';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126o';
-import { haptic } from '../tg.js?v=20261126o';
-import { idText } from '../usernames.js?v=20261126o';
-import { mountCommunityDrawer } from '../community.js?v=20261126o';
-import { badgeEl } from '../badges.js?v=20261126o';
-import { openBadgeSheet } from '../premium.js?v=20261126o';
+import { api } from '../api.js?v=20261126p';
+import { store } from '../store.js?v=20261126p';
+import { onCleanup, navigate } from '../router.js?v=20261126p';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126p';
+import { haptic } from '../tg.js?v=20261126p';
+import { idText } from '../usernames.js?v=20261126p';
+import { mountCommunityDrawer } from '../community.js?v=20261126p';
+import { badgeEl } from '../badges.js?v=20261126p';
+import { openBadgeSheet } from '../premium.js?v=20261126p';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -19,6 +19,10 @@ const REDUCED_MOTION = (() => {
   } catch (_) {
     return false;
   }
+})();
+
+const DOCK_SWITCH_V2 = (() => {
+  try { return localStorage.getItem('wr_chat_dock') !== '0'; } catch (_) { return true; }
 })();
 
 const FREE_STYLE = {
@@ -143,14 +147,19 @@ export async function render(container) {
   let stickerError = null;
   let stickerLoad = null;
   let activePackId = null;
-  let panelOpen = false;      // sticker mode (composer shows keyboard icon)
-  let panelReady = false;     // panel has been opened at least once
+  let stickerIdleRendered = false;
+  const DOCK = { NONE: 'none', KEYBOARD: 'keyboard', PANEL: 'panel' };
+  let dockState = DOCK.NONE;
+  let dockLock = 0;
+  let dockQueued = null;
   let panelTab = 'stickers';
-  let panelHeight = 318;
-  let lastKeyboardInset = 0;
-  let chatBaseHeight = window.innerHeight;
-  let baseHeightTimer = null;
-  const PANEL_DEFAULT_H = 318;
+  let kbHeight = (() => {
+    const raw = Number(localStorage.getItem('kbHeight') || 0);
+    return raw >= 220 && raw <= 420 ? raw : 300;
+  })();
+  let fullHeight = window.innerHeight;
+  let dockBaseTimer = null;
+  const DOCK_TRANSITION_MS = 320;
   let keyboardOpen = false;
 
   let recent = readRecent();
@@ -236,16 +245,12 @@ export async function render(container) {
   const smileyBtn = el('button', {
     class: 'gcx-smiley',
     type: 'button',
-    'aria-label': 'Open stickers',
-    'aria-expanded': 'false',
+    'aria-label': 'Stickers',
+    'aria-pressed': 'false',
     onclick: () => togglePanel(),
-  }, icon('sticker', '', 1.8));
-
-  function paintSmileyBtn() {
-    smileyBtn.replaceChildren(icon(panelOpen ? 'keyboard' : 'sticker', '', 1.8));
-    smileyBtn.setAttribute(
-      'aria-label', panelOpen ? 'Show keyboard' : 'Open stickers');
-  }
+  },
+    el('span', { class: 'gcx-glyph gcx-glyph-sticker' }, icon('sticker', '', 1.8)),
+    el('span', { class: 'gcx-glyph gcx-glyph-keyboard' }, icon('keyboard', '', 1.8)));
   const field = el('div', { class: 'gcx-field' }, composerInput, smileyBtn);
   const sendBtn = el('button', {
     class: 'gcx-send',
@@ -262,8 +267,8 @@ export async function render(container) {
 
   const panelScroll = el('div', { class: 'gcx-panel-scroll' });
   const panelTabs = el('div', { class: 'gcx-panel-tabs' });
-  const panel = el('div', { class: 'gcx-panel', hidden: true },
-    panelScroll, panelTabs);
+  const panelInner = el('div', { class: 'gcx-panel-inner' }, panelScroll, panelTabs);
+  const panel = el('div', { class: 'gcx-panel' }, panelInner);
 
   /* iOS order: messages, reply bar, composer, then the keyboard-area panel. */
   const bottomArea = el('div', { class: 'gcx-bottom' }, replyBar, composer, panel);
@@ -1058,68 +1063,40 @@ export async function render(container) {
   }
 
   function syncViewport() {
-    const vv = window.visualViewport;
-    if (!vv || disposed) return;
+    if (disposed) return;
 
-    page.style.height = '';
-    page.style.top = '';
-    page.style.bottom = '';
-
-    const viewportH = window.innerHeight || document.documentElement.clientHeight;
-    const raw = Math.round(vv.height || 0);
-    const minUsable = Math.max(280, Math.round(viewportH * 0.35));
-    let keyboardInset = 0;
-    let layoutMode = false;
-
-    if (keyboardOpen && raw >= minUsable) {
-      const layoutInset = chatBaseHeight - viewportH;
-      if (layoutInset > 80) {
-        // The WebView itself already shrank; adding padding would double-lift.
-        keyboardInset = layoutInset;
-        layoutMode = true;
-      } else {
-        const height = Math.min(raw, viewportH);
-        keyboardInset = Math.max(0, viewportH - height);
-      }
-      lastKeyboardInset = keyboardInset;
-    }
-
-    if (panelReady) {
-      if (keyboardOpen && layoutMode) {
-        /* Layout-resize WebViews put a fixed bottom element above the
-           keyboard, so hide the panel while the keyboard owns that space. */
-        panel.hidden = true;
-        page.style.paddingBottom = '';
-      } else {
-        /* Once the sticker panel owns the bottom area, do NOT follow every
-           keyboard frame. The keyboard simply rises over the panel; the
-           composer stays on the same line. */
-        panel.hidden = false;
-        page.style.paddingBottom = `${panelHeight}px`;
-      }
-    } else if (keyboardOpen) {
-      page.style.paddingBottom = keyboardInset ? `${keyboardInset}px` : '';
-    } else {
-      page.style.paddingBottom = '';
-    }
-
-    if (!keyboardOpen && !panelOpen) {
-      if (baseHeightTimer) clearTimeout(baseHeightTimer);
-      baseHeightTimer = setTimeout(() => {
-        baseHeightTimer = null;
-        if (!keyboardOpen && !panelOpen && !disposed) {
-          chatBaseHeight = window.innerHeight;
+    if (dockState === DOCK.NONE && !awaitingKeyboard) {
+      if (dockBaseTimer) clearTimeout(dockBaseTimer);
+      dockBaseTimer = setTimeout(() => {
+        dockBaseTimer = null;
+        if (dockState === DOCK.NONE && !keyboardOpen && !disposed) {
+          const app = window.Telegram && window.Telegram.WebApp;
+          if (app && Number(app.viewportStableHeight)) {
+            fullHeight = Math.max(320, Math.round(Number(app.viewportStableHeight)));
+          }
+          applyRootHeight();
         }
-      }, 280);
+      }, 260);
+      updateJumpPosition();
+      return;
+    }
+
+    if (dockState === DOCK.KEYBOARD || awaitingKeyboard) {
+      const inset = measureKeyboardInset();
+      if (inset > 0) {
+        if (awaitingKeyboard) {
+          finishKeyboardWait();
+        } else {
+          setDockHeight(kbHeight, { animate: false });
+        }
+      }
     }
     updateJumpPosition();
   }
 
   function syncBottomChrome() {
-    const expanded = keyboardOpen || panelOpen || panelReady;
+    const expanded = dockState !== DOCK.NONE;
     page.classList.toggle('gcx-expanded', expanded);
-    /* Global Chat is a full-screen surface: the tab bar never comes back
-       until we leave this route. */
     if (tabbar) tabbar.style.display = 'none';
     if (expanded && quickOpen) setQuickOpen(false);
     syncViewport();
@@ -1162,7 +1139,7 @@ export async function render(container) {
       if (m.user_id === meId) m.badge = info.badge || null;
     });
     updateComposer();
-    if (panelOpen) renderPanel();
+    if (dockState === DOCK.PANEL) renderPanel();
     if (messages.length) renderMessages('preserve');
   }
 
@@ -1175,71 +1152,202 @@ export async function render(container) {
 
   function togglePanel() {
     haptic('light');
-    if (panelOpen) {
-      switchToKeyboard();
-      composerInput.focus({ preventScroll: true });
-    } else {
-      openPanel();
-    }
+    if (dockState === DOCK.PANEL) switchToKeyboard();
+    else openPanel();
   }
 
-  function layoutPanel() {
-    if (!panelReady) return;
-    panel.style.position = 'fixed';
-    panel.style.left = '0';
-    panel.style.right = '0';
-    panel.style.bottom = '0';
-    panel.style.width = '100%';
-    panel.style.maxWidth = '520px';
-    panel.style.margin = '0 auto';
-    panel.style.zIndex = '60';
-    panel.style.flex = '0 0 auto';
-    panel.style.height = `${panelHeight}px`;
+  const prefersReduced = () => {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+    catch (_) { return false; }
+  };
+
+  function applyRootHeight() {
+    const app = window.Telegram && window.Telegram.WebApp;
+    const stable = Number(app && app.viewportStableHeight) || window.innerHeight;
+    fullHeight = Math.max(320, Math.round(stable));
+    page.style.setProperty('--gcx-vh', `${fullHeight}px`);
+    page.style.height = `${fullHeight}px`;
+    page.style.top = '0';
+    page.style.bottom = 'auto';
+  }
+
+  function saveKbHeight(px) {
+    kbHeight = Math.max(220, Math.min(420, Math.round(px)));
+    try { localStorage.setItem('kbHeight', String(kbHeight)); } catch (_) {}
+  }
+
+  function measureKeyboardInset() {
+    const app = window.Telegram && window.Telegram.WebApp;
+    const vv = window.visualViewport;
+    const candidates = [];
+    if (vv && vv.height) candidates.push(vv.height);
+    if (app && Number(app.viewportHeight)) candidates.push(Number(app.viewportHeight));
+    candidates.push(window.innerHeight);
+    const visible = Math.min(...candidates.filter((n) => n > 0));
+    const inset = fullHeight - visible;
+    if (inset > 100) {
+      const next = Math.max(220, Math.min(420, Math.round(inset)));
+      if (Math.abs(next - kbHeight) > 1) saveKbHeight(next);
+      return next;
+    }
+    return 0;
+  }
+
+  function setDockHeight(px, { animate = false } = {}) {
+    const useAnim = animate && !prefersReduced();
+    panel.style.transition = useAnim ? 'height .28s cubic-bezier(.32,.72,0,1)' : 'none';
+    panel.style.height = `${Math.max(0, Math.round(px))}px`;
+  }
+
+  function setPanelShown(shown) {
+    page.classList.toggle('dock-panel', !!shown);
+    panel.setAttribute('aria-hidden', shown ? 'false' : 'true');
+  }
+
+  function paintDockIcon() {
+    page.classList.toggle('dock-panel-open', dockState === DOCK.PANEL);
+    smileyBtn.classList.toggle('is-panel', dockState === DOCK.PANEL);
+    const open = dockState === DOCK.PANEL;
+    smileyBtn.setAttribute('aria-label', open ? 'Keyboard' : 'Stickers');
+    smileyBtn.setAttribute('aria-pressed', String(open));
+  }
+
+  function setDockState(next, { animate = false } = {}) {
+    dockState = next;
+    dockLock = Date.now() + DOCK_TRANSITION_MS;
+
+    if (next === DOCK.NONE) {
+      setDockHeight(0, { animate });
+      setPanelShown(false);
+      composerInput.setAttribute('inputmode', 'text');
+      if (document.activeElement === composerInput) composerInput.blur();
+    } else if (next === DOCK.KEYBOARD) {
+      setDockHeight(kbHeight, { animate: false });
+      setPanelShown(false);
+      composerInput.setAttribute('inputmode', 'text');
+    } else {
+      setDockHeight(kbHeight, { animate: false });
+      setPanelShown(true);
+      composerInput.setAttribute('inputmode', 'none');
+    }
+
+    paintDockIcon();
+    syncBottomChrome();
+    setTimeout(() => {
+      if (dockQueued != null && Date.now() >= dockLock) {
+        const next = dockQueued;
+        dockQueued = null;
+        runDock(next);
+      }
+    }, DOCK_TRANSITION_MS + 10);
+  }
+
+  function runDock(target) {
+    if (Date.now() < dockLock) {
+      dockQueued = target;
+      return;
+    }
+    transitionDock(target);
+  }
+
+  let keyboardWaitTimer = null;
+  let awaitingKeyboard = false;
+
+  function finishKeyboardWait() {
+    if (!awaitingKeyboard) return;
+    awaitingKeyboard = false;
+    if (keyboardWaitTimer) {
+      clearTimeout(keyboardWaitTimer);
+      keyboardWaitTimer = null;
+    }
+    setDockState(DOCK.KEYBOARD);
+  }
+
+  function transitionDock(target) {
+    if (!DOCK_SWITCH_V2) {
+      // Rollback path: simple swap without the dock state machine.
+      dockState = target;
+      if (target === DOCK.PANEL) {
+        panel.style.height = `${kbHeight}px`;
+        setPanelShown(true);
+        composerInput.setAttribute('inputmode', 'none');
+        composerInput.blur();
+      } else {
+        if (keyboardWaitTimer) clearTimeout(keyboardWaitTimer);
+        setPanelShown(false);
+        panel.style.height = '0px';
+        composerInput.setAttribute('inputmode', 'text');
+        composerInput.focus({ preventScroll: true });
+      }
+      paintDockIcon();
+      return;
+    }
+
+    const from = dockState;
+    if (from === target) return;
+
+    if (target === DOCK.PANEL) {
+      if (from === DOCK.KEYBOARD) {
+        // Keyboard is open and the viewport is already short by exactly the
+        // dock height. Occupying that space does not move the composer.
+        setDockState(DOCK.PANEL, { animate: false });
+        composerInput.setAttribute('inputmode', 'none');
+        // Keep focus for the caret; if a device ignores inputmode, blur.
+        setTimeout(() => {
+          if (dockState === DOCK.PANEL && measureKeyboardInset() > 100) {
+            composerInput.blur();
+          }
+        }, 80);
+      } else {
+        // NONE -> PANEL: dock grows from 0 while the panel slides up.
+        setPanelShown(true);
+        dockState = DOCK.PANEL;
+        paintDockIcon();
+        composerInput.setAttribute('inputmode', 'none');
+        setDockHeight(kbHeight, { animate: !prefersReduced() });
+        if (document.activeElement === composerInput) composerInput.blur();
+        dockLock = Date.now() + DOCK_TRANSITION_MS;
+        syncBottomChrome();
+      }
+      renderPanel();
+      ensureStickerPacks();
+      return;
+    }
+
+    if (target === DOCK.KEYBOARD) {
+      composerInput.setAttribute('inputmode', 'text');
+      composerInput.focus({ preventScroll: true });
+      if (document.activeElement !== composerInput) {
+        composerInput.blur();
+        composerInput.focus({ preventScroll: true });
+      }
+      // Keep the panel visible and the dock height unchanged until the
+      // keyboard has actually covered that area.
+      awaitingKeyboard = true;
+      keyboardWaitTimer = setTimeout(finishKeyboardWait, 450);
+      return;
+    }
+
+    if (target === DOCK.NONE) {
+      if (from === DOCK.KEYBOARD) {
+        composerInput.setAttribute('inputmode', 'none');
+        composerInput.blur();
+      }
+      setDockState(DOCK.NONE, { animate: from !== DOCK.KEYBOARD || !prefersReduced() });
+    }
   }
 
   function openPanel(tab = 'stickers') {
-    panelOpen = true;
     panelTab = tab;
-    page.classList.add('gcx-panel-open');
-    if (!panelReady) {
-      panelHeight = lastKeyboardInset >= 220
-        ? Math.min(lastKeyboardInset, Math.round(window.innerHeight * 0.62))
-        : PANEL_DEFAULT_H;
-    }
-    panelReady = true;
-    panel.hidden = false;
-    layoutPanel();
-    smileyBtn.classList.add('is-active');
-    smileyBtn.setAttribute('aria-expanded', 'true');
-    if (document.activeElement === composerInput) composerInput.blur();
-    paintSmileyBtn();
-    syncBottomChrome();
-    renderPanel();
-    ensureStickerPacks();
-    const keepBottom = nearBottom();
-    if (keepBottom) setTimeout(() => scrollToBottom(true), 80);
+    runDock(DOCK.PANEL);
   }
 
-  /* Switching to the keyboard never hides the sticker panel. The native
-     keyboard slides up over it and, when dismissed, reveals it again. */
   function switchToKeyboard() {
-    panelOpen = false;
-    page.classList.remove('gcx-panel-open');
-    smileyBtn.classList.remove('is-active');
-    smileyBtn.setAttribute('aria-expanded', 'false');
-    paintSmileyBtn();
+    runDock(DOCK.KEYBOARD);
   }
 
   function closePanel() {
-    panelOpen = false;
-    panelReady = false;
-    panel.hidden = true;
-    panel.removeAttribute('style');
-    page.classList.remove('gcx-panel-open');
-    smileyBtn.classList.remove('is-active');
-    smileyBtn.setAttribute('aria-expanded', 'false');
-    paintSmileyBtn();
-    syncBottomChrome();
+    runDock(DOCK.NONE);
   }
 
   function setPanelTab(tab) {
@@ -1467,7 +1575,7 @@ export async function render(container) {
     updateComposer();
     /* Keep the panel open: focusing the composer would switch back to the
        keyboard and dismiss the picker. */
-    if (!panelOpen) composerInput.focus({ preventScroll: true });
+    if (dockState !== DOCK.PANEL) composerInput.focus({ preventScroll: true });
     try { composerInput.setSelectionRange(pos, pos); } catch (_) {}
   }
 
@@ -1480,12 +1588,12 @@ export async function render(container) {
         if (disposed) return null;
         stickerPacks = res.packs || [];
         stickerError = null;
-        if (panelOpen) renderPanel();
+        if (dockState === DOCK.PANEL) renderPanel();
         return stickerPacks;
       } catch (e) {
         if (disposed) return null;
         stickerError = e;
-        if (panelOpen) renderPanel();
+        if (dockState === DOCK.PANEL) renderPanel();
         toast(e.message || 'Could not load stickers', 'error');
         return null;
       } finally {
@@ -1501,6 +1609,11 @@ export async function render(container) {
     // panel slower, so keep it to a few at a time.
     ensureStickerPacks().then((packs) => {
       if (!packs || disposed) return;
+      if (!stickerIdleRendered) {
+        stickerIdleRendered = true;
+        const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+        idle(() => { if (!disposed) renderPanel(); }, { timeout: 1200 });
+      }
       const urls = [];
       for (const pack of packs) {
         for (const sticker of pack.stickers || []) {
@@ -1769,17 +1882,22 @@ export async function render(container) {
 
   composerInput.addEventListener('input', updateComposer);
   composerInput.addEventListener('focus', () => {
-    if (panelOpen) switchToKeyboard();
     keyboardOpen = true;
+    if (DOCK_SWITCH_V2) {
+      if (dockState === DOCK.PANEL) {
+        switchToKeyboard();
+      } else if (dockState === DOCK.NONE) {
+        setDockState(DOCK.KEYBOARD, { animate: true });
+      }
+    }
     syncBottomChrome();
     setTimeout(() => { if (!userScrolledUp) scrollToBottom(false); }, 250);
   });
   composerInput.addEventListener('blur', () => {
     keyboardOpen = false;
     clearTimeout(blurTimer);
-    if (baseHeightTimer) clearTimeout(baseHeightTimer);
     blurTimer = setTimeout(() => {
-      if (!panelOpen && !disposed) syncBottomChrome();
+      if (dockState === DOCK.NONE && !disposed) syncBottomChrome();
     }, 120);
   });
   composerInput.addEventListener('keydown', (e) => {
@@ -1798,6 +1916,12 @@ export async function render(container) {
     if (replyingTo) scrollToMessage(replyingTo.id);
   });
 
+  scrollEl.addEventListener('click', (e) => {
+    if (dockState === DOCK.NONE) return;
+    if (e.target.closest('button, a, input, textarea, .gcx-panel')) return;
+    closePanel();
+  });
+
   scrollEl.addEventListener('scroll', () => {
     const up = !nearBottom();
     if (up !== userScrolledUp) {
@@ -1811,6 +1935,16 @@ export async function render(container) {
     }
   });
 
+  applyRootHeight();
+  setDockState(DOCK.NONE);
+  const tgViewport = window.Telegram && window.Telegram.WebApp;
+  try {
+    tgViewport?.expand?.();
+    tgViewport?.disableVerticalSwipes?.();
+  } catch (_) {}
+  if (tgViewport && typeof tgViewport.onEvent === 'function') {
+    try { tgViewport.onEvent('viewportChanged', syncViewport); } catch (_) {}
+  }
   window.addEventListener('online', updatePresence);
   window.addEventListener('offline', setOffline);
   window.addEventListener('resize', syncViewport);
@@ -1828,10 +1962,12 @@ export async function render(container) {
     clearInterval(pollIv);
     clearInterval(presenceIv);
     clearTimeout(blurTimer);
-    if (baseHeightTimer) clearTimeout(baseHeightTimer);
     tapTimers.forEach((t) => clearTimeout(t));
     if (bottomResizeObserver) bottomResizeObserver.disconnect();
     window.removeEventListener('online', updatePresence);
+    if (tgViewport && typeof tgViewport.offEvent === 'function') {
+      try { tgViewport.offEvent('viewportChanged', syncViewport); } catch (_) {}
+    }
     window.removeEventListener('offline', setOffline);
     window.removeEventListener('resize', syncViewport);
     if (window.visualViewport) {
