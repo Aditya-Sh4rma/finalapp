@@ -93,23 +93,29 @@ async def credit(uid: int, amount: int, kind: str, reference: str) -> int:
     amount = int(amount)
     if amount <= 0:
         return await balance(uid)
-    res = await miniapp_users.find_one_and_update(
-        {
-            "telegram_id": int(uid),
-            "star_applied_refs": {"$ne": reference},
-        },
-        {
-            "$inc": {"star_balance": amount},
-            "$addToSet": {"star_applied_refs": reference},
-            "$setOnInsert": {
+    try:
+        res = await miniapp_users.find_one_and_update(
+            {
                 "telegram_id": int(uid),
-                "coins": 0,
-                "created_at": utcnow(),
+                "star_applied_refs": {"$ne": reference},
             },
-        },
-        upsert=True,
-        return_document=ReturnDocument.AFTER,
-    )
+            {
+                "$inc": {"star_balance": amount},
+                "$addToSet": {"star_applied_refs": reference},
+                "$setOnInsert": {
+                    "telegram_id": int(uid),
+                    "coins": 0,
+                    "created_at": utcnow(),
+                },
+            },
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
+    except DuplicateKeyError:
+        # The filter missed because this reference was already applied, so
+        # the upsert tried to insert the existing telegram_id. It is a retry,
+        # not a second credit.
+        return await balance(uid)
     now_balance = int((res or {}).get("star_balance") or 0)
     await _record_ledger(uid, amount, kind, reference, now_balance)
     return now_balance

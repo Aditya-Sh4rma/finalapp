@@ -1,13 +1,13 @@
-import { api } from '../api.js?v=20261125t';
-import { store } from '../store.js?v=20261125t';
-import { navigate, onCleanup } from '../router.js?v=20261125t';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125t';
-import { haptic, openInvoice } from '../tg.js?v=20261125t';
-import { starIcon } from '../badges.js?v=20261125t';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125t';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125t';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125t';
-import { renderStreakCard } from '../../streak/card.js?v=20261125t';
+import { api } from '../api.js?v=20261125u';
+import { store } from '../store.js?v=20261125u';
+import { navigate, onCleanup } from '../router.js?v=20261125u';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261125u';
+import { haptic, openInvoice } from '../tg.js?v=20261125u';
+import { starIcon } from '../badges.js?v=20261125u';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261125u';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261125u';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261125u';
+import { renderStreakCard } from '../../streak/card.js?v=20261125u';
 
 let spinning = false;
 let rotation = 0;
@@ -258,8 +258,8 @@ export async function renderPlay(container) {
     const ad = actionCard({
       iconNode: icon('zap', '', 1.9),
       title: 'Watch ad',
-      sub: !info.ad_available ? 'Used today' : adReady ? '1 free spin' : 'Ads soon',
-      disabled: !info.ad_available || !adReady || spinning,
+      sub: !info.ad_available ? 'Used today' : adReady ? '1 free spin' : 'Ads not found',
+      disabled: !info.ad_available || spinning,
       tone: 'is-ad',
       onClick: runAdSpin,
     });
@@ -361,7 +361,7 @@ export async function renderPlay(container) {
   async function runAdSpin() {
     if (spinning) return;
     if (!adsConfigured()) {
-      toast('Rewarded ads are not available yet.', 'error');
+      toast('Ads not found right now. Try again later.');
       return;
     }
     if (!info.ad_available) return;
@@ -375,7 +375,7 @@ export async function renderPlay(container) {
       const ad = await showRewardedAd();
       if (!ad.ok) {
         const msg = ad.reason === 'not_completed'
-          ? 'Watch the full ad to earn a spin.' : 'No ad available right now.';
+          ? 'Watch the full ad to earn a spin.' : 'Ads not found right now.';
         toast(msg, 'error');
         spinning = false;
         renderActions();

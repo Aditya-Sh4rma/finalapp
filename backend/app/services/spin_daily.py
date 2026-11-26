@@ -71,6 +71,8 @@ def reset_at(now: datetime | None = None) -> datetime:
 
 async def ensure_day(uid: int, now: datetime | None = None) -> None:
     key = day_key(now)
+    # Never upsert here: if the row already belongs to today the filter does
+    # not match, and an upsert would try to insert a second telegram_id.
     await miniapp_users.update_one(
         {"telegram_id": int(uid), "spin_day": {"$ne": key}},
         {"$set": {
@@ -79,7 +81,6 @@ async def ensure_day(uid: int, now: datetime | None = None) -> None:
             "spin_ad_used": False,
             "spin_paid_step": 0,
         }},
-        upsert=True,
     )
 
 

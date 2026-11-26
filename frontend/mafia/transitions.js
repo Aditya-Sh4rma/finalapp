@@ -1,7 +1,7 @@
-import { el } from '../js/ui.js?v=20261125t';
+import { el } from '../js/ui.js?v=20261125u';
 import { playPhaseNight, playPhaseDay, playKnifeKill, playGunKill,
          playLynch, playRoleReveal, playWin, playLose,
-         playInnocent, playMafiaFound } from './sounds.js?v=20261125t';
+         playInnocent, playMafiaFound } from './sounds.js?v=20261125u';
 
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
