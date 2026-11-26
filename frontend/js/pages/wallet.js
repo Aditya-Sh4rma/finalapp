@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261126a';
-import { store } from '../store.js?v=20261126a';
-import { onCleanup } from '../router.js?v=20261126a';
-import { el, icon, fmt, toast, openSheet, timeAgo, coinDot, emptyState } from '../ui.js?v=20261126a';
-import { haptic, openInvoice } from '../tg.js?v=20261126a';
-import { telegramStarIcon } from '../telegramStar.js?v=20261126a';
+import { api } from '../api.js?v=20261126b';
+import { store } from '../store.js?v=20261126b';
+import { onCleanup } from '../router.js?v=20261126b';
+import { el, icon, fmt, toast, openSheet, timeAgo, coinDot, emptyState } from '../ui.js?v=20261126b';
+import { haptic, openInvoice } from '../tg.js?v=20261126b';
+import { telegramStarIcon } from '../telegramStar.js?v=20261126b';
 
 const STAR_KINDS = {
   topup: 'Star top-up',
@@ -244,11 +244,15 @@ export async function render(container) {
     let done = false;
 
     const list = el('div', { class: 'wl-history-list' });
-    const more = el('button', {
-      class: 'wl-more', type: 'button', text: 'Load more',
-      onclick: () => loadHistory(),
-    });
+    const loader = el('div', { class: 'wl-history-loader' },
+      el('span', { class: 'spinner' }));
     const chipsRow = el('div', { class: 'wl-history-chips' });
+
+    list.addEventListener('scroll', () => {
+      if (loading || done) return;
+      const left = list.scrollHeight - list.scrollTop - list.clientHeight;
+      if (left < 90) loadHistory();
+    }, { passive: true });
 
     [['all', 'All'], ['star', 'Stars'], ['coin', 'Coins']].forEach(([key, label]) => {
       chipsRow.append(el('button', {
@@ -264,7 +268,7 @@ export async function render(container) {
             .forEach((c) => c.classList.remove('active'));
           e.currentTarget.classList.add('active');
           list.innerHTML = '';
-          more.style.display = 'none';
+          loader.style.display = 'none';
           loadHistory();
         },
       }));
@@ -273,27 +277,25 @@ export async function render(container) {
     async function loadHistory() {
       if (loading || done) return;
       loading = true;
-      more.disabled = true;
-      more.textContent = 'Loading…';
+      loader.style.display = '';
       try {
         const res = await api.get('/stars/history', { page, limit: 20, kind: filter });
         if (page === 1 && !res.items.length) {
           list.append(emptyState('history', 'No history yet',
             'Your Star and coin activity will appear here.'));
           done = true;
-          more.style.display = 'none';
           return;
         }
-        res.items.forEach((item) => list.append(historyRow(item)));
+        const frag = document.createDocumentFragment();
+        res.items.forEach((item) => frag.append(historyRow(item)));
+        list.append(frag);
         if (res.items.length < 20) done = true;
         else page += 1;
-        more.style.display = done ? 'none' : '';
       } catch (e) {
         toast(e.message || 'Could not load history.', 'error');
       } finally {
         loading = false;
-        more.disabled = false;
-        more.textContent = 'Load more';
+        loader.style.display = 'none';
       }
     }
 
@@ -304,10 +306,12 @@ export async function render(container) {
           el('span', { text: 'Transaction History' }))),
       chipsRow,
       list,
-      more,
+      loader,
     ), { sheetClass: 'wl-history-sheet' });
 
-    loadHistory();
+    // Open the sheet first, then paint rows on the next frame so the slide
+    // animation never competes with the history render.
+    requestAnimationFrame(() => loadHistory());
   }
 
   container.append(el('div', { class: 'st-page wl-page' },

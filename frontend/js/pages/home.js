@@ -1,9 +1,9 @@
-import { api } from '../api.js?v=20261126a';
-import { store } from '../store.js?v=20261126a';
-import { navigate, onCleanup } from '../router.js?v=20261126a';
-import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261126a';
-import { haptic } from '../tg.js?v=20261126a';
-import { renderStreakCard } from '../../streak/card.js?v=20261126a';
+import { api } from '../api.js?v=20261126b';
+import { store } from '../store.js?v=20261126b';
+import { navigate, onCleanup } from '../router.js?v=20261126b';
+import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261126b';
+import { haptic } from '../tg.js?v=20261126b';
+import { renderStreakCard } from '../../streak/card.js?v=20261126b';
 
 function sectionHead(title, href, label = 'View all') {
   return el('div', { class: 'section-head' },

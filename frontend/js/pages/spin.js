@@ -1,13 +1,14 @@
-import { api } from '../api.js?v=20261126a';
-import { store } from '../store.js?v=20261126a';
-import { navigate, onCleanup } from '../router.js?v=20261126a';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261126a';
-import { haptic, openInvoice } from '../tg.js?v=20261126a';
-import { telegramStarIcon } from '../telegramStar.js?v=20261126a';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261126a';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261126a';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261126a';
-import { renderStreakCard } from '../../streak/card.js?v=20261126a';
+import { coin } from '../coin.js?v=20261126b';
+import { api } from '../api.js?v=20261126b';
+import { store } from '../store.js?v=20261126b';
+import { navigate, onCleanup } from '../router.js?v=20261126b';
+import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261126b';
+import { haptic, openInvoice } from '../tg.js?v=20261126b';
+import { telegramStarIcon } from '../telegramStar.js?v=20261126b';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261126b';
+import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261126b';
+import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261126b';
+import { renderStreakCard } from '../../streak/card.js?v=20261126b';
 
 let spinning = false;
 let rotation = 0;
@@ -445,7 +446,7 @@ export async function renderPlay(container) {
       content = el('div', { class: 'jp-res' },
         el('div', { class: 'jp-res-pop' },
           el('div', { class: 'jp-won' }, '✦ YOU WON ✦'),
-          el('div', { class: 'jp-coin-win' }, coinIcon(30), el('span', {}, `+${fmt(result.coins)}`)),
+          el('div', { class: 'jp-coin-win' }, coin(160, { sparkles: true }), el('span', {}, `+${fmt(result.coins)}`)),
           el('div', { class: 'jp-coin-label', text: 'COINS' }),
           el('p', { class: 'muted fs-13 mt-8', text: 'Coins added to your balance.' }),
           el('button', { class: 'btn btn-primary btn-block mt-16', onclick: () => ov.close() }, 'COLLECT'),
@@ -492,7 +493,7 @@ function wheelLayers() {
       class: 'wheel-label',
       style: `left:${px}%;top:${py}%;color:${s.fg}`,
     },
-      el('i', { class: 'wl-ic' }, s.coin ? coinIcon(12) : rarityGem(s.color, 11)),
+      el('i', { class: 'wl-ic' }, s.coin ? coin(16) : rarityGem(s.color, 11)),
       el('b', { class: 'wl-tx wl-strong', text: s.top }),
       s.bottom ? el('b', { class: 'wl-tx', text: s.bottom }) : null,
     ));
@@ -506,8 +507,4 @@ function wheelLayers() {
 function spinCount(balance, cost) {
   if (!cost || cost <= 0) return '∞';
   return fmt(Math.max(0, Math.floor((balance || 0) / cost)));
-}
-
-function coinIcon(size = 14) {
-  return el('span', { class: 'sp-coin', style: `--sz:${size}px` });
 }

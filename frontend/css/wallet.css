@@ -322,3 +322,19 @@
   font-weight: 600;
 }
 .wl-more:disabled { opacity: .55; }
+
+/* History: infinite scroll + quiet loader at the end of the list */
+.wl-history-sheet { animation-duration: .19s; }
+.wl-history-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 6px 0 2px;
+}
+.wl-history-loader .spinner {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+}

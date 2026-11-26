@@ -1,10 +1,11 @@
-import { api } from '../js/api.js?v=20261126a';
-import { store } from '../js/store.js?v=20261126a';
-import { el, icon, fmt, toast } from '../js/ui.js?v=20261126a';
-import { navigate, onCleanup } from '../js/router.js?v=20261126a';
-import { haptic } from '../js/tg.js?v=20261126a';
+import { coin } from '../js/coin.js?v=20261126b';
+import { api } from '../js/api.js?v=20261126b';
+import { store } from '../js/store.js?v=20261126b';
+import { el, icon, fmt, toast } from '../js/ui.js?v=20261126b';
+import { navigate, onCleanup } from '../js/router.js?v=20261126b';
+import { haptic } from '../js/tg.js?v=20261126b';
 import { playPlace, playPerfect, playMiss, playCombo, playDrop, playGameOver,
-         toggleMute, isMuted } from './sounds.js?v=20261126a';
+         toggleMute, isMuted } from './sounds.js?v=20261126b';
 
 /* ------------------------------------------------------------------ *
  * BRICK STACKER — night-shift skyline builder
@@ -193,11 +194,11 @@ export async function render(container) {
   showIdle();
 }
 
-function hudCell(label, valueNode, coin) {
-  return el('div', { class: 'bs-hud-cell' + (coin ? ' coin' : '') },
+function hudCell(label, valueNode, withCoin) {
+  return el('div', { class: 'bs-hud-cell' + (withCoin ? ' coin' : '') },
     el('span', { class: 'bs-hud-label', text: label }),
     el('div', { class: 'bs-hud-line' },
-      coin ? el('span', { class: 'bs-coin-dot' }) : null,
+      withCoin ? coin(13) : null,
       valueNode),
   );
 }
@@ -263,7 +264,7 @@ function showIdle() {
       howRow('3', 'Nail it for a perfect', 'Flush drops keep full width and build a combo')),
     el('div', { class: 'bs-wallet' },
       el('div', { class: 'bs-wallet-left' },
-        el('span', { class: 'bs-coin-dot' }),
+        coin(15),
         el('b', { text: fmt(cfg.balance) }),
         el('span', { text: 'balance' })),
       cfg.cost > 0
@@ -276,7 +277,7 @@ function showIdle() {
           el('span', { class: 'bs-cta-main' }, icon('zap'), 'PLAY NOW'),
           cfg.cost > 0
             ? el('span', { class: 'bs-cta-cost' },
-                el('span', { class: 'bs-coin-dot' }), fmt(cfg.cost))
+                coin(13), fmt(cfg.cost))
             : null)
       : el('button', { class: 'bs-cta', disabled: true },
           el('span', { class: 'bs-cta-main' }, icon('lock'), 'NOT ENOUGH COINS')),
@@ -920,7 +921,7 @@ function showResultScreen() {
     r.error
       ? el('div', { class: 'bs-res-err', text: `Reward pending · ${r.error}` })
       : el('div', { class: 'bs-res-coins' },
-          el('span', { class: 'bs-coin-dot lg' }),
+          coin(30),
           el('div', { class: 'bs-res-coins-txt' },
             el('b', { text: `+${fmt(coinsWon)}` }),
             el('span', { text: `coins · balance ${fmt(r.balance_after ?? 0)}` }))),

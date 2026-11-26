@@ -1,10 +1,11 @@
-import { api } from '../js/api.js?v=20261126a';
-import { store } from '../js/store.js?v=20261126a';
-import { el, icon, fmt, toast } from '../js/ui.js?v=20261126a';
-import { navigate, onCleanup } from '../js/router.js?v=20261126a';
-import { haptic } from '../js/tg.js?v=20261126a';
+import { coin } from '../js/coin.js?v=20261126b';
+import { api } from '../js/api.js?v=20261126b';
+import { store } from '../js/store.js?v=20261126b';
+import { el, icon, fmt, toast } from '../js/ui.js?v=20261126b';
+import { navigate, onCleanup } from '../js/router.js?v=20261126b';
+import { haptic } from '../js/tg.js?v=20261126b';
 import { playChip, playStart, playReveal, playBoom, playCashout,
-         toggleMute, isMuted } from './sounds.js?v=20261126a';
+         toggleMute, isMuted } from './sounds.js?v=20261126b';
 
 let viewGen = 0;
 let state = 'LOADING';
@@ -159,14 +160,14 @@ function renderIdle() {
       if (m === null) continue;
       ladderEl.append(el('div', { class: 'mn-ladder-row' },
         el('span', { text: `${k} 💎` }),
-        el('b', { text: `${fmt(m)} 🪙` }),
+        el('b', {}, fmt(m), ' ', coin(13)),
       ));
       if (m >= cfg.max_multiplier) break;
     }
     if (safe > maxShown) {
       ladderEl.append(el('div', { class: 'mn-ladder-row mn-ladder-more' },
         el('span', { text: `${safe} 💎` }),
-        el('b', { text: `${fmt(ladderFor(safe))} 🪙` }),
+        el('b', {}, fmt(ladderFor(safe)), ' ', coin(13)),
       ));
     }
   };
@@ -239,7 +240,7 @@ function renderIdle() {
   screenEl.append(
     el('div', { class: 'mn-balance-row' },
       el('span', { class: 'mn-balance-label', text: 'BALANCE' }),
-      el('span', { class: 'mn-balance' }, balanceEl, el('span', { class: 'mn-coin-dot' })),
+      el('span', { class: 'mn-balance' }, balanceEl, coin(17)),
     ),
     el('div', { class: 'mn-card' },
       el('div', { class: 'mn-card-title' }, 'BET AMOUNT'),
@@ -321,7 +322,7 @@ function renderPlaying() {
   const nextEl = el('div', { class: 'mn-next', text: g.next_multiplier != null ? `next: ${g.next_multiplier.toFixed(2)}×` : 'last tile!' });
   const cashBtn = el('button', { class: 'mn-cash-btn', disabled: g.revealed_count === 0 ? '' : null },
     el('span', { class: 'mn-cash-main' }, 'CASH OUT'),
-    el('span', { class: 'mn-cash-val', text: `${fmt(g.payout)} 🪙` }),
+    el('span', { class: 'mn-cash-val' }, fmt(g.payout), ' ', coin(14)),
   );
 
   const gridEl = el('div', { class: 'mn-grid mn-g' + g.grid_size });
@@ -404,7 +405,7 @@ async function revealTile(i, tileEl, refs) {
   refs.payoutEl.textContent = `${fmt(g.payout)} coins`;
   refs.nextEl.textContent = g.next_multiplier != null ? `next: ${g.next_multiplier.toFixed(2)}×` : 'last tile!';
   refs.cashBtn.disabled = false;
-  refs.cashBtn.querySelector('.mn-cash-val').textContent = `${fmt(g.payout)} 🪙`;
+  refs.cashBtn.querySelector('.mn-cash-val').replaceChildren(fmt(g.payout), ' ', coin(14));
   refs.cashBtn.classList.add('mn-cash-glow');
   void refs.cashBtn.offsetWidth;
 }
@@ -504,7 +505,7 @@ function endCard(won, r) {
     el('div', { class: 'mn-end-title' }, won ? '💎 CASHED OUT!' : '💥 BOOM!'),
     won
       ? el('div', { class: 'mn-end-amount' },
-          el('span', { class: 'mn-coin-dot mn-coin-dot-lg' }),
+          coin(64, { sparkles: true }),
           el('span', { text: `+${fmt(r.payout)}` }),
         )
       : el('div', { class: 'mn-end-amount mn-end-loss', text: `−${fmt(r.lost || 0)}` }),

@@ -12,8 +12,8 @@ router = APIRouter(prefix="/spin", tags=["spin"])
 LABELS = {
     "common": "🔵 COMMON", "rare": "🟠 RARE", "legendary": "🟡 LEGENDARY",
     "mythic": "💠 MYTHIC", "astral": "🌌 ASTRAL",
-    "seraphic": "🪽 SERAPHIC", "coins_50": "🪙 +50 COINS",
-    "coins_100": "🪙 +100 COINS", "coins_200": "🪙 +200 COINS",
+    "seraphic": "🪽 SERAPHIC", "coins_50": "+50 COINS",
+    "coins_100": "+100 COINS", "coins_200": "+200 COINS",
 }
 
 

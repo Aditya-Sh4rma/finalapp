@@ -1,3 +1,5 @@
+import { Coin } from './coin.js?v=20261126b';
+
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -135,11 +137,7 @@ export function countdownParts(msLeft) {
 }
 
 export function coinIcon(size = 18) {
-  return el('span', {
-    class: 'coin-dot',
-    style: `--cs:${size}px`,
-    'aria-hidden': 'true',
-  });
+  return Coin(size);
 }
 
 /* Hand-cut gem used everywhere rarity is shown. Keeps the colour coding
@@ -554,11 +552,7 @@ export function confirmDialog({ title, body, confirmText = 'Confirm', danger = f
 }
 
 export function coinDot(size = 16) {
-  return el('span', {
-    class: 'coin-dot',
-    style: `--cs:${size}px`,
-    'aria-hidden': 'true',
-  });
+  return Coin(size);
 }
 
 export function avatarEl(name, url = null, size = 38) {

@@ -660,3 +660,7 @@
   background: var(--hover-soft);
   border-color: color-mix(in srgb, var(--accent) 52%, var(--stroke-strong));
 }
+
+/* ===== One coin asset everywhere ===== */
+.coin-svg { display: inline-flex; flex-shrink: 0; vertical-align: middle; line-height: 0; }
+.coin-svg svg { display: block; }
