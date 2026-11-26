@@ -1,6 +1,6 @@
-import { api } from '../js/api.js?v=20261126ac';
-import { store } from '../js/store.js?v=20261126ac';
-import { navigate, onCleanup } from '../js/router.js?v=20261126ac';
+import { api } from '../js/api.js?v=20261126ad';
+import { store } from '../js/store.js?v=20261126ad';
+import { navigate, onCleanup } from '../js/router.js?v=20261126ad';
 
 export async function render(container) {
   const tg = window.Telegram && window.Telegram.WebApp;
@@ -35,7 +35,7 @@ export async function render(container) {
   const iframe = document.createElement('iframe');
   iframe.className = 'pacman-frame';
   iframe.title = 'Pac-Man';
-  iframe.src = '/pacman/game.html?v=20261126ac';
+  iframe.src = '/pacman/game.html?v=20261126ad';
   iframe.setAttribute('allow', 'autoplay; fullscreen');
   container.append(iframe);
 
@@ -95,7 +95,7 @@ export async function render(container) {
           session_id: sessionId,
           level: Number(msg.level) || 0,
           score: Number(msg.score) || 0,
-          elapsed_ms: Number(msg.elapsed_ms) || 0,
+          elapsed_ms: Math.round(Number(msg.elapsed_ms) || 0),
           perfect_levels: Number(msg.perfect_levels) || 0,
           fruits: Number(msg.fruits) || 0,
           ghost4_levels: Number(msg.ghost4_levels) || 0,
@@ -113,7 +113,7 @@ export async function render(container) {
           session_id: current,
           level: Number(msg.level) || 0,
           score: Number(msg.score) || 0,
-          elapsed_ms: Number(msg.elapsed_ms) || 0,
+          elapsed_ms: Math.round(Number(msg.elapsed_ms) || 0),
           perfect_levels: Number(msg.perfect_levels) || 0,
           fruits: Number(msg.fruits) || 0,
           ghost4_levels: Number(msg.ghost4_levels) || 0,

@@ -308,6 +308,7 @@ async def _settle_session(doc: dict, abandoned: bool = False):
     perfect = int(cp.get("perfect_levels") or 0)
     fruits = int(cp.get("fruits") or 0)
     ghost4 = int(cp.get("ghost4_levels") or 0)
+    score = int(cp.get("score") or 0)
     calculated = engine.calculate_reward(level, perfect, fruits, ghost4, score)
     reward = await _reserve_daily_reward(claimed["user_id"], calculated)
     if reward > 0:
