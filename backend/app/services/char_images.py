@@ -190,9 +190,12 @@ async def web_variant(original: str, character_id: int, width: int = 800) -> str
         tmp = target + ".tmp"
         with Image.open(original) as src:
             img = ImageOps.exif_transpose(src)
-            if img.width > width:
-                height = max(1, round(img.height * (width / img.width)))
-                img = img.resize((width, height), Image.LANCZOS)
+            # Small sources stay as the original JPEG: re-encoding them
+            # only removes detail without saving meaningful bytes.
+            if img.width <= width:
+                return None
+            height = max(1, round(img.height * (width / img.width)))
+            img = img.resize((width, height), Image.LANCZOS)
             if img.mode in ("RGBA", "LA"):
                 bg = Image.new("RGB", img.size, (20, 12, 16))
                 alpha = img.getchannel("A")
@@ -200,7 +203,7 @@ async def web_variant(original: str, character_id: int, width: int = 800) -> str
                 img = bg
             elif img.mode != "RGB":
                 img = img.convert("RGB")
-            img.save(tmp, "WEBP", quality=82, method=4)
+            img.save(tmp, "WEBP", quality=90, method=6)
         os.replace(tmp, target)
         return target
 

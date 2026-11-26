@@ -1,15 +1,15 @@
-import { api } from '../api.js?v=20261125q';
-import { store } from '../store.js?v=20261125q';
-import { navigate } from '../router.js?v=20261125q';
-import { el, icon, fmt, toast, confirmDialog, openSheet } from '../ui.js?v=20261125q';
-import { haptic } from '../tg.js?v=20261125q';
-import { openUserSearch } from '../userDirectory.js?v=20261125q';
+import { api } from '../api.js?v=20261125r';
+import { store } from '../store.js?v=20261125r';
+import { navigate } from '../router.js?v=20261125r';
+import { el, icon, fmt, toast, confirmDialog, openSheet } from '../ui.js?v=20261125r';
+import { haptic } from '../tg.js?v=20261125r';
+import { openUserSearch } from '../userDirectory.js?v=20261125r';
 import {
   copiesLabel,
   lockedCopiesMessage,
   normalizeSeries,
   rarityColorFor,
-} from '../characterDetailMeta.js?v=20261125q';
+} from '../characterDetailMeta.js?v=20261125r';
 
 const P_FAVORITE = '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/>';
 const P_SELL = '<circle cx="7.5" cy="7.5" r="1"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z"/>';
@@ -116,7 +116,7 @@ function renderError(content, retry) {
 function buildHero(c) {
   const owned = Number(c.owned) || 0;
   const ver = window.__IMG_VER || '1';
-  const src = `/api/v1/characters/${c.id}/image?v=${encodeURIComponent(ver)}&w=800&fmt=webp`;
+  const src = `/api/v1/characters/${c.id}/image?v=${encodeURIComponent(ver)}&w=1200&fmt=webp`;
   const img = el('img', {
     class: 'chd-hero-img',
     src,
