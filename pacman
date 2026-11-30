@@ -1,0 +1,2624 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>MAZE CHASE — Classic 1980s Arcade</title>
+
+  <!-- Retro 1980s Arcade Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ============================================================
+       1. BASE RESET & PORTRAIT 1980s ARCADE CABINET SHELL
+    ============================================================ */
+    :root {
+      --bg-outer: #030307;
+      --bg-cabinet: #05050A;
+      --panel-surface: #0D0D1A;
+      --arcade-blue: #2121DE;
+      --arcade-blue-hi: #3B82F6;
+      --arcade-yellow: #FFFF00;
+      --arcade-gold: #FFD700;
+      --arcade-pink: #FFB8FF;
+      --arcade-cyan: #00FFFF;
+      --arcade-red: #FF0000;
+      --arcade-orange: #FFB852;
+      --text-primary: #F8FAFC;
+      --text-muted: #94A3B8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background-color: var(--bg-outer);
+      color: var(--text-primary);
+      font-family: 'Press Start 2P', 'Courier New', monospace;
+    }
+
+    /* Centered Mobile Portrait Arcade Cabinet */
+    .cabinet-shell {
+      position: relative;
+      width: 100%;
+      max-width: 430px;
+      height: 100%;
+      height: 100dvh;
+      margin: 0 auto;
+      background-color: var(--bg-cabinet);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: max(6px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)) 8px;
+      overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
+    }
+
+    @media (min-width: 480px) {
+      .cabinet-shell {
+        height: min(860px, 96dvh);
+        margin-top: min(2dvh, 16px);
+        border-radius: 24px;
+        border: 1px solid rgba(59, 130, 246, 0.28);
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.94), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      }
+    }
+
+    /* Subtle CRT Scanlines (Pointer-events: none, below overlays) */
+    .scanlines {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 30;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0) 0px,
+        rgba(255, 255, 255, 0) 2px,
+        rgba(0, 0, 0, 0.14) 2px,
+        rgba(0, 0, 0, 0.14) 3px
+      );
+      opacity: 0.42;
+    }
+
+    /* ============================================================
+       2. TOP ARCADE HUD BAR
+    ============================================================ */
+    .hud-top {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1.18fr auto;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 4px 4px 4px;
+      flex-shrink: 0;
+      z-index: 20;
+    }
+
+    .hud-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .hud-block.center {
+      align-items: center;
+      text-align: center;
+    }
+
+    .hud-label {
+      font-size: 7.5px;
+      letter-spacing: 0.05em;
+      color: #CBD5E1;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .hud-label.one-up.blinking {
+      animation: oneup-blink 0.9s steps(2, start) infinite;
+    }
+
+    @keyframes oneup-blink {
+      0%, 55% { opacity: 1; }
+      56%, 100% { opacity: 0.25; }
+    }
+
+    .hud-value {
+      font-size: 11px;
+      color: #FFFFFF;
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .hud-sub {
+      font-size: 7px;
+      color: var(--arcade-gold);
+      letter-spacing: 0.06em;
+    }
+
+    .hud-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hud-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: #121224;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #E2E8F0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .hud-btn:active {
+      transform: scale(0.92);
+      background: #1D1D38;
+    }
+
+    .hud-btn.muted {
+      color: #64748B;
+      border-color: rgba(255, 255, 255, 0.07);
+    }
+
+    .hud-btn.paused-active {
+      border-color: var(--arcade-gold);
+      color: var(--arcade-gold);
+    }
+
+    /* ============================================================
+       3. PLAYFIELD CANVAS STAGE & HIGH-PRIORITY OVERLAYS
+    ============================================================ */
+    .stage-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+
+    #gameCanvas {
+      display: block;
+      background-color: var(--bg-cabinet);
+      border-radius: 6px;
+      touch-action: none;
+    }
+
+    /* Overlays sit ABOVE scanlines with explicit pointer-events: auto */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 5, 12, 0.82);
+      backdrop-filter: blur(2px);
+      padding: 12px;
+      transition: opacity 0.18s ease;
+    }
+
+    .overlay.hidden {
+      display: none;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .arcade-card {
+      width: 100%;
+      max-width: 312px;
+      background: rgba(9, 9, 22, 0.97);
+      border: 2px solid var(--arcade-blue-hi);
+      border-radius: 16px;
+      padding: 18px 15px 15px 15px;
+      text-align: center;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.9), inset 0 0 0 2px rgba(33, 33, 222, 0.32);
+    }
+
+    .game-logo {
+      font-size: 18px;
+      line-height: 1.35;
+      color: var(--arcade-yellow);
+      letter-spacing: 0.06em;
+      margin: 0 0 4px 0;
+      text-shadow: 0 2px 0 #9A4E00;
+    }
+
+    .game-tagline {
+      font-size: 7px;
+      color: #93C5FD;
+      letter-spacing: 0.09em;
+      margin: 0 0 13px 0;
+    }
+
+    .cast-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 0 0 15px 0;
+      padding: 10px;
+      background: rgba(5, 5, 10, 0.8);
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .cast-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 8px;
+      letter-spacing: 0.04em;
+    }
+
+    .cast-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .cast-role {
+      font-size: 6.5px;
+      color: var(--text-muted);
+    }
+
+    .start-btn,
+    .arcade-btn {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 12px;
+      border: 2px solid #FFF066;
+      background: linear-gradient(180deg, #FFD700 0%, #E0A000 100%);
+      color: #080810;
+      font-family: 'Press Start 2P', 'Courier New', monospace;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      touch-action: manipulation;
+      pointer-events: auto;
+      box-shadow: 0 4px 0 #8A5400, 0 8px 18px rgba(0, 0, 0, 0.55);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .start-btn:active,
+    .arcade-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #8A5400;
+    }
+
+    .arcade-btn.secondary {
+      margin-top: 9px;
+      background: #141428;
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #E2E8F0;
+      box-shadow: 0 3px 0 #070712;
+      font-size: 9px;
+      padding: 10px 12px;
+    }
+
+    .controls-hint {
+      margin: 11px 0 0 0;
+      font-size: 6.5px;
+      line-height: 1.7;
+      color: var(--text-muted);
+    }
+
+    .gameover-title {
+      font-size: 16px;
+      color: #FF3B3B;
+      margin: 0 0 12px 0;
+      letter-spacing: 0.06em;
+    }
+
+    .pause-title {
+      font-size: 15px;
+      color: var(--arcade-yellow);
+      margin: 0 0 14px 0;
+      letter-spacing: 0.06em;
+    }
+
+    .stat-box {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 15px;
+    }
+
+    .stat-pill {
+      background: rgba(5, 5, 10, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 10px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .stat-pill span:first-child {
+      font-size: 6.5px;
+      color: var(--text-muted);
+    }
+
+    .stat-pill span:last-child {
+      font-size: 10.5px;
+      color: #FFFFFF;
+    }
+
+    /* ============================================================
+       4. BOTTOM STATUS BAR & COMPACT 4-WAY ARCADE D-PAD
+    ============================================================ */
+    .bottom-deck {
+      width: 100%;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding-top: 3px;
+      z-index: 20;
+    }
+
+    .status-strip {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 6px;
+      min-height: 22px;
+    }
+
+    .lives-wrap {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .fruit-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .fruit-label {
+      font-size: 6.5px;
+      color: var(--text-muted);
+    }
+
+    .dpad-container {
+      width: 150px;
+      height: 108px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 4px;
+      align-items: center;
+      justify-items: center;
+    }
+
+    .dpad-btn {
+      width: 46px;
+      height: 33px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #1B1B32 0%, #101020 100%);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 3px 0 #070710, inset 0 1px 0 rgba(255, 255, 255, 0.09);
+      color: #E2E8F0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      touch-action: manipulation;
+      transition: transform 0.05s ease, background-color 0.08s ease, border-color 0.08s ease;
+    }
+
+    .dpad-btn.active,
+    .dpad-btn:active {
+      transform: translateY(2px);
+      background: #25254C;
+      border-color: var(--arcade-yellow);
+      color: var(--arcade-yellow);
+      box-shadow: 0 1px 0 #070710;
+    }
+
+    .dpad-up    { grid-column: 2; grid-row: 1; }
+    .dpad-left  { grid-column: 1; grid-row: 2; }
+    .dpad-mid   {
+      grid-column: 2;
+      grid-row: 2;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #0D0D1A;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .dpad-right { grid-column: 3; grid-row: 2; }
+    .dpad-down  { grid-column: 2; grid-row: 3; }
+
+    .dpad-hint {
+      font-size: 6px;
+      letter-spacing: 0.09em;
+      color: #64748B;
+      line-height: 1.1;
+      text-align: center;
+    }
+
+    @media (max-height: 680px) {
+      .dpad-container {
+        width: 138px;
+        height: 94px;
+        gap: 3px;
+      }
+      .dpad-btn {
+        width: 42px;
+        height: 29px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="cabinet-shell" id="cabinetShell">
+    <!-- Subtle Retro Scanline Layer -->
+    <div class="scanlines" aria-hidden="true"></div>
+
+    <!-- ============================================================
+         TOP ARCADE HUD BAR
+    ============================================================ -->
+    <header class="hud-top">
+      <div class="hud-block">
+        <span id="oneUpLabel" class="hud-label one-up">1UP</span>
+        <span id="scoreDisplay" class="hud-value">0</span>
+      </div>
+
+      <div class="hud-block center">
+        <span class="hud-label">HIGH SCORE</span>
+        <span id="highScoreDisplay" class="hud-value">0</span>
+        <span id="levelDisplay" class="hud-sub">LVL 1</span>
+      </div>
+
+      <div class="hud-controls">
+        <button id="muteBtn" class="hud-btn" type="button" aria-label="Toggle Sound" title="Sound On / Off">
+          <svg id="soundOnSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="soundOffSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+
+        <button id="pauseBtn" class="hud-btn" type="button" aria-label="Pause Game" title="Pause / Resume (P or Space)">
+          <svg id="pauseIconSvg" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+          </svg>
+          <svg id="playIconSvg" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ============================================================
+         MAIN PLAYFIELD CANVAS + OVERLAYS
+    ============================================================ -->
+    <main id="stageWrap" class="stage-wrap">
+      <canvas id="gameCanvas" aria-label="Maze Chase Arcade Canvas"></canvas>
+
+      <!-- START SCREEN OVERLAY -->
+      <div id="startOverlay" class="overlay">
+        <div class="arcade-card">
+          <h1 class="game-logo">MAZE CHASE</h1>
+          <p class="game-tagline">CLASSIC 1980s ARCADE</p>
+
+          <div class="cast-list">
+            <div class="cast-row">
+              <div class="cast-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 13 C3 6 7 3 12 3 C17 3 21 6 21 13 L21 21 L18 18 L15 21 L12 18 L9 21 L6 18 L3 21 Z" fill="#FF0000"/>
+                  <ellipse cx="9" cy="10.5" rx="2.6" ry="3.2" fill="#FFF"/>
+                  <ellipse cx="15.5" cy="10.5" rx="2.6" ry="3.2" fill="#FFF"/>
+                  <circle cx="10" cy="10.8" r="1.3" fill="#1D4ED8"/>
+                  <circle cx="16.5" cy="10.8" r="1.3" fill="#1D4ED8"/>
+                </svg>
+                <span style="color:#FF3333;">BLINKY</span>
+              </div>
+              <span class="cast-role">SHADOW</span>
+            </div>
+
+            <div class="cast-row">
+              <div class="cast-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 13 C3 6 7 3 12 3 C17 3 21 6 21 13 L21 21 L18 18 L15 21 L12 18 L9 21 L6 18 L3 21 Z" fill="#FFB8FF"/>
+                  <ellipse cx="9" cy="10.5" rx="2.6" ry="3.2" fill="#FFF"/>
+                  <ellipse cx="15.5" cy="10.5" rx="2.6" ry="3.2" fill="#FFF"/>
+                  <circle cx="10" cy="10.8" r="1.3" fill="#1D4ED8"/>
+                  <circle cx="16.5" cy="10.8" r="1.3" fill="#1D4ED8"/>
+                </svg>
+                <span style="color:#FFB8FF;">PINKY</span>
+              </div>
+              <span class="cast-role">SPEEDY</span>
+            </div>
+
+            <div class="cast-row">
+              <div class="cast-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 13 C3 6 7 3 12 3 C17 3 21 6 21 13 L21 21 L18 18 L15 21 L12 18 L9 21 L6 18 L3 21 Z" fill="#00FFFF"/>
+                  <ellipse cx="9" cy="10.5" rx="2.6" ry="3.2" fill="#FFF"/>
+                  <ellipse cx="15.5" cy="10.5" rx="2.6" ry="3.2" fill="#FFF"/>
+                  <circle cx="10" cy="10.8" r="1.3" fill="#1D4ED8"/>
+                  <circle cx="16.5" cy="10.8" r="1.3" fill="#1D4ED8"/>
+                </svg>
+                <span style="color:#00FFFF;">INKY</span>
+              </div>
+              <span class="cast-role">BASHFUL</span>
+            </div>
+
+            <div class="cast-row">
+              <div class="cast-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 13 C3 6 7 3 12 3 C17 3 21 6 21 13 L21 21 L18 18 L15 21 L12 18 L9 21 L6 18 L3 21 Z" fill="#FFB852"/>
+                  <ellipse cx="9" cy="10.5" rx="2.6" ry="3.2" fill="#FFF"/>
+                  <ellipse cx="15.5" cy="10.5" rx="2.6" ry="3.2" fill="#FFF"/>
+                  <circle cx="10" cy="10.8" r="1.3" fill="#1D4ED8"/>
+                  <circle cx="16.5" cy="10.8" r="1.3" fill="#1D4ED8"/>
+                </svg>
+                <span style="color:#FFB852;">CLYDE</span>
+              </div>
+              <span class="cast-role">POKEY</span>
+            </div>
+          </div>
+
+          <button id="startBtn" class="start-btn" type="button">PRESS START</button>
+          <p class="controls-hint">SWIPE MAZE, D-PAD, OR ARROWS / WASD</p>
+        </div>
+      </div>
+
+      <!-- PAUSE OVERLAY -->
+      <div id="pauseOverlay" class="overlay hidden">
+        <div class="arcade-card">
+          <h2 class="pause-title">PAUSED</h2>
+          <button id="resumeBtn" class="start-btn" type="button">RESUME</button>
+          <button id="restartFromPauseBtn" class="arcade-btn secondary" type="button">RESTART GAME</button>
+        </div>
+      </div>
+
+      <!-- GAME OVER OVERLAY -->
+      <div id="gameOverOverlay" class="overlay hidden">
+        <div class="arcade-card">
+          <h2 class="gameover-title">GAME OVER</h2>
+          <div class="stat-box">
+            <div class="stat-pill">
+              <span>SCORE</span>
+              <span id="finalScoreText">0</span>
+            </div>
+            <div class="stat-pill">
+              <span>HIGH SCORE</span>
+              <span id="finalBestText">0</span>
+            </div>
+          </div>
+          <button id="playAgainBtn" class="start-btn" type="button">PLAY AGAIN</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ============================================================
+         BOTTOM LIVES, BONUS FRUITS & COMPACT 4-WAY ARCADE D-PAD
+    ============================================================ -->
+    <footer class="bottom-deck">
+      <div class="status-strip">
+        <div id="livesContainer" class="lives-wrap" aria-label="Remaining Lives"></div>
+        <div class="fruit-wrap">
+          <span id="fruitBonusLabel" class="fruit-label">CHERRY</span>
+          <canvas id="fruitIconCanvas" width="76" height="22" style="width:76px;height:22px;"></canvas>
+        </div>
+      </div>
+
+      <div class="dpad-container" role="group" aria-label="Directional Pad">
+        <button class="dpad-btn dpad-up" data-dir="UP" type="button" aria-label="Move Up">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 6l-7 9h14z"/></svg>
+        </button>
+        <button class="dpad-btn dpad-left" data-dir="LEFT" type="button" aria-label="Move Left">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M6 12l9-7v14z"/></svg>
+        </button>
+        <div class="dpad-mid" aria-hidden="true"></div>
+        <button class="dpad-btn dpad-right" data-dir="RIGHT" type="button" aria-label="Move Right">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M18 12l-9-7v14z"/></svg>
+        </button>
+        <button class="dpad-btn dpad-down" data-dir="DOWN" type="button" aria-label="Move Down">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 18l-7-9h14z"/></svg>
+        </button>
+      </div>
+      <span class="dpad-hint">SWIPE OR USE D-PAD</span>
+    </footer>
+  </div>
+
+  <script>
+    /**
+     * ============================================================
+     * MAZE CHASE — AUTHENTIC 1980s PAC-MAN ARCADE ENGINE
+     * Classic 28x31 Maze, 4 Iconic Ghost AIs, Retro Web Audio API,
+     * Fluid Subway Surfers-Style Swipe + Compact Tactile D-Pad.
+     * ============================================================
+     */
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. CONSTANTS & AUTHENTIC 28x31 SYMMETRIC PAC-MAN MAZE
+      // ============================================================
+      const COLS = 28;
+      const ROWS = 31;
+      const STORAGE_KEY = 'maze_chase_classic_highscore_v2';
+
+      const DIR = {
+        NONE:  { x: 0,  y: 0,  name: 'NONE',  angle: 0 },
+        UP:    { x: 0,  y: -1, name: 'UP',    angle: -Math.PI / 2 },
+        LEFT:  { x: -1, y: 0,  name: 'LEFT',  angle: Math.PI },
+        DOWN:  { x: 0,  y: 1,  name: 'DOWN',  angle: Math.PI / 2 },
+        RIGHT: { x: 1,  y: 0,  name: 'RIGHT', angle: 0 }
+      };
+
+      const OPPOSITE_DIR = {
+        NONE:  DIR.NONE,
+        UP:    DIR.DOWN,
+        DOWN:  DIR.UP,
+        LEFT:  DIR.RIGHT,
+        RIGHT: DIR.LEFT
+      };
+
+      // Classic tie-breaking priority: UP -> LEFT -> DOWN -> RIGHT
+      const GHOST_DIR_ORDER = [DIR.UP, DIR.LEFT, DIR.DOWN, DIR.RIGHT];
+
+      // 28 cols x 31 rows authentic Pac-Man arcade blueprint
+      // '#' = Wall | '.' = Pellet | 'o' = Power Pellet | '-' = Ghost Gate
+      // 'G' = Ghost House | 'T' = Warp Tunnel | 'X' = Exterior Void | ' ' = Empty Path
+      const BASE_MAZE = [
+        '############################', // 00
+        '#............##............#', // 01
+        '#.####.#####.##.#####.####.#', // 02
+        '#o####.#####.##.#####.####o#', // 03
+        '#.####.#####.##.#####.####.#', // 04
+        '#..........................#', // 05
+        '#.####.##.########.##.####.#', // 06
+        '#.####.##.########.##.####.#', // 07
+        '#......##....##....##......#', // 08
+        '######.##### ## #####.######', // 09
+        'XXXXX#.##### ## #####.#XXXXX', // 10
+        'XXXXX#.##          ##.#XXXXX', // 11 (Blinky spawns at 13.5, 11)
+        'XXXXX#.## ###--### ##.#XXXXX', // 12 (Pink Gate at cols 13-14)
+        '######.## #GGGGGG# ##.######', // 13
+        'TTTTTT.   #GGGGGG#   .TTTTTT', // 14 (Left/Right Warp Tunnel + Ghost House)
+        '######.## #GGGGGG# ##.######', // 15
+        'XXXXX#.## ######## ##.#XXXXX', // 16
+        'XXXXX#.##          ##.#XXXXX', // 17 (Bonus Fruit & READY! row)
+        'XXXXX#.## ######## ##.#XXXXX', // 18
+        '######.## ######## ##.######', // 19
+        '#............##............#', // 20
+        '#.####.#####.##.#####.####.#', // 21
+        '#.####.#####.##.#####.####.#', // 22
+        '#o..##.......  .......##..o#', // 23 (Pac-Man spawns at 13.5, 23)
+        '###.##.##.########.##.##.###', // 24
+        '###.##.##.########.##.##.###', // 25
+        '#......##....##....##......#', // 26
+        '#.##########.##.##########.#', // 27
+        '#.##########.##.##########.#', // 28
+        '#..........................#', // 29
+        '############################'  // 30
+      ];
+
+      // Classic Bonus Fruit Progression
+      const FRUITS = [
+        { type: 'cherry',     name: 'CHERRY',     points: 100  },
+        { type: 'strawberry', name: 'STRAWBERRY', points: 300  },
+        { type: 'orange',     name: 'ORANGE',     points: 500  },
+        { type: 'apple',      name: 'APPLE',      points: 700  },
+        { type: 'melon',      name: 'MELON',      points: 1000 }
+      ];
+
+      // Classic Scatter / Chase Wave Schedule (seconds)
+      const WAVE_SCHEDULE = [
+        { mode: 'scatter', duration: 7  },
+        { mode: 'chase',   duration: 20 },
+        { mode: 'scatter', duration: 7  },
+        { mode: 'chase',   duration: 20 },
+        { mode: 'scatter', duration: 5  },
+        { mode: 'chase',   duration: 20 },
+        { mode: 'scatter', duration: 5  },
+        { mode: 'chase',   duration: 999999 }
+      ];
+
+      // ============================================================
+      // 2. SAFE STORAGE & HAPTICS (SANDBOX / WEBVIEW SAFE)
+      // ============================================================
+      let memoryHighScore = 0;
+
+      function loadHighScore() {
+        try {
+          const val = window.localStorage.getItem(STORAGE_KEY);
+          const parsed = parseInt(val, 10);
+          if (!isNaN(parsed) && parsed > 0) {
+            memoryHighScore = parsed;
+          }
+        } catch (err) {
+          // Sandboxed iframe fallback: keep memoryHighScore
+        }
+        return memoryHighScore;
+      }
+
+      function saveHighScore(val) {
+        if (val > memoryHighScore) memoryHighScore = val;
+        try {
+          window.localStorage.setItem(STORAGE_KEY, String(memoryHighScore));
+        } catch (err) {
+          // Ignore storage restrictions safely
+        }
+      }
+
+      function triggerMicroHaptic() {
+        try {
+          if (navigator && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(8);
+          }
+        } catch (err) {
+          // Ignore unsupported vibration
+        }
+      }
+
+      // ============================================================
+      // 3. RETRO 1980s WEB AUDIO API SYNTHESIZER (100% SAFE-WRAPPED)
+      // ============================================================
+      class RetroArcadeAudio {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.wakaFlip = false;
+          this.sirenOsc = null;
+          this.sirenGain = null;
+          this.sirenRunning = false;
+        }
+
+        ensureContext() {
+          if (this.muted) return null;
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (!AudioCtx) return null;
+              this.ctx = new AudioCtx();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              const p = this.ctx.resume();
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            }
+            return this.ctx;
+          } catch (err) {
+            return null;
+          }
+        }
+
+        unlock() {
+          this.ensureContext();
+        }
+
+        setMuted(flag) {
+          this.muted = Boolean(flag);
+          if (this.muted) {
+            this.stopSiren();
+          }
+        }
+
+        playTone(freqStart, freqEnd, duration, type, volume, delay) {
+          if (this.muted) return;
+          try {
+            const ctx = this.ensureContext();
+            if (!ctx) return;
+            const now = ctx.currentTime + (delay || 0);
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = type || 'square';
+            osc.frequency.setValueAtTime(Math.max(40, freqStart), now);
+            if (freqEnd && freqEnd !== freqStart) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+            }
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(volume || 0.06, now + 0.008);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+          } catch (err) {
+            // Never allow audio failures to impact game logic
+          }
+        }
+
+        playStartJingle() {
+          if (this.muted) return;
+          const notes = [
+            [493.88, 0.00, 0.11],
+            [987.77, 0.12, 0.11],
+            [739.99, 0.24, 0.11],
+            [622.25, 0.36, 0.11],
+            [987.77, 0.48, 0.10],
+            [739.99, 0.60, 0.18],
+            [622.25, 0.80, 0.20],
+            [523.25, 1.04, 0.11],
+            [1046.5, 1.16, 0.11],
+            [783.99, 1.28, 0.11],
+            [659.25, 1.40, 0.11],
+            [1046.5, 1.52, 0.10],
+            [783.99, 1.64, 0.18],
+            [659.25, 1.84, 0.22]
+          ];
+          for (let i = 0; i < notes.length; i++) {
+            this.playTone(notes[i][0], notes[i][0] * 1.005, notes[i][2], 'triangle', 0.075, notes[i][1]);
+            this.playTone(notes[i][0] * 0.5, notes[i][0] * 0.5, notes[i][2], 'square', 0.022, notes[i][1]);
+          }
+        }
+
+        playWaka() {
+          this.wakaFlip = !this.wakaFlip;
+          if (this.wakaFlip) {
+            this.playTone(230, 390, 0.068, 'triangle', 0.065, 0);
+          } else {
+            this.playTone(390, 210, 0.068, 'triangle', 0.065, 0);
+          }
+        }
+
+        playPowerPellet() {
+          this.playTone(280, 560, 0.14, 'square', 0.055, 0);
+          this.playTone(560, 420, 0.14, 'square', 0.045, 0.12);
+        }
+
+        playEatGhost() {
+          this.playTone(220, 960, 0.28, 'sawtooth', 0.065, 0);
+          this.playTone(520, 1280, 0.18, 'square', 0.045, 0.08);
+        }
+
+        playEatFruit() {
+          this.playTone(587.33, 587.33, 0.07, 'square', 0.055, 0.00);
+          this.playTone(783.99, 783.99, 0.07, 'square', 0.055, 0.07);
+          this.playTone(1046.5, 1174.6, 0.16, 'triangle', 0.07, 0.14);
+        }
+
+        playExtraLife() {
+          const seq = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+          for (let i = 0; i < seq.length; i++) {
+            this.playTone(seq[i], seq[i], 0.09, 'square', 0.055, i * 0.085);
+          }
+        }
+
+        playLevelClear() {
+          const seq = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+          for (let i = 0; i < seq.length; i++) {
+            this.playTone(seq[i], seq[i] * 1.01, 0.11, 'triangle', 0.07, i * 0.09);
+          }
+        }
+
+        playDeath() {
+          this.stopSiren();
+          const steps = 10;
+          for (let i = 0; i < steps; i++) {
+            const top = 660 - i * 48;
+            const bot = top - 115;
+            this.playTone(top, Math.max(95, bot), 0.105, 'sawtooth', 0.06, i * 0.105);
+          }
+          this.playTone(160, 75, 0.16, 'square', 0.055, 1.08);
+          this.playTone(130, 62, 0.22, 'square', 0.055, 1.24);
+        }
+
+        updateSiren(active, mode, ratioLeft, timeSec) {
+          if (this.muted || !active) {
+            this.stopSiren();
+            return;
+          }
+          try {
+            const ctx = this.ensureContext();
+            if (!ctx || ctx.state !== 'running') return;
+
+            if (!this.sirenRunning) {
+              this.sirenOsc = ctx.createOscillator();
+              this.sirenGain = ctx.createGain();
+              this.sirenOsc.type = 'triangle';
+              this.sirenGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+              this.sirenOsc.connect(this.sirenGain);
+              this.sirenGain.connect(ctx.destination);
+              this.sirenOsc.start();
+              this.sirenRunning = true;
+            }
+
+            let freq = 260;
+            let vol = 0.022;
+            if (mode === 'eyes') {
+              freq = 720 + Math.sin(timeSec * 28) * 180;
+              vol = 0.02;
+            } else if (mode === 'frightened') {
+              freq = 215 + Math.sin(timeSec * 16) * 58;
+              vol = 0.024;
+            } else {
+              const urgency = 1 - Math.max(0, Math.min(1, ratioLeft));
+              const rate = 5.4 + urgency * 5.2;
+              const base = 240 + urgency * 125;
+              freq = base + Math.sin(timeSec * rate) * 52;
+              vol = 0.02;
+            }
+
+            this.sirenOsc.frequency.setTargetAtTime(freq, ctx.currentTime, 0.03);
+            this.sirenGain.gain.setTargetAtTime(vol, ctx.currentTime, 0.05);
+          } catch (err) {
+            this.stopSiren();
+          }
+        }
+
+        stopSiren() {
+          try {
+            if (this.sirenOsc) {
+              this.sirenOsc.stop();
+              this.sirenOsc.disconnect();
+            }
+            if (this.sirenGain) {
+              this.sirenGain.disconnect();
+            }
+          } catch (err) {
+            // Safe cleanup
+          }
+          this.sirenOsc = null;
+          this.sirenGain = null;
+          this.sirenRunning = false;
+        }
+      }
+
+      const audio = new RetroArcadeAudio();
+
+      // ============================================================
+      // 4. DOM REFERENCES & CANVAS STATE
+      // ============================================================
+      const cabinetShell = document.getElementById('cabinetShell');
+      const stageWrap = document.getElementById('stageWrap');
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const scoreDisplay = document.getElementById('scoreDisplay');
+      const highScoreDisplay = document.getElementById('highScoreDisplay');
+      const levelDisplay = document.getElementById('levelDisplay');
+      const oneUpLabel = document.getElementById('oneUpLabel');
+
+      const startOverlay = document.getElementById('startOverlay');
+      const pauseOverlay = document.getElementById('pauseOverlay');
+      const gameOverOverlay = document.getElementById('gameOverOverlay');
+      const finalScoreText = document.getElementById('finalScoreText');
+      const finalBestText = document.getElementById('finalBestText');
+
+      const startBtn = document.getElementById('startBtn');
+      const resumeBtn = document.getElementById('resumeBtn');
+      const restartFromPauseBtn = document.getElementById('restartFromPauseBtn');
+      const playAgainBtn = document.getElementById('playAgainBtn');
+      const muteBtn = document.getElementById('muteBtn');
+      const pauseBtn = document.getElementById('pauseBtn');
+      const soundOnSvg = document.getElementById('soundOnSvg');
+      const soundOffSvg = document.getElementById('soundOffSvg');
+      const pauseIconSvg = document.getElementById('pauseIconSvg');
+      const playIconSvg = document.getElementById('playIconSvg');
+
+      const livesContainer = document.getElementById('livesContainer');
+      const fruitBonusLabel = document.getElementById('fruitBonusLabel');
+      const fruitIconCanvas = document.getElementById('fruitIconCanvas');
+      const fruitIconCtx = fruitIconCanvas.getContext('2d');
+
+      // Offscreen cached crisp cobalt-blue maze canvas (normal + white flash for level clear)
+      let tileSize = 14;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      let mazeCacheNormal = document.createElement('canvas');
+      let mazeCacheFlash = document.createElement('canvas');
+
+      // ============================================================
+      // 5. GAME STATE MODEL
+      // ============================================================
+      const state = {
+        phase: 'title', // 'title' | 'ready' | 'playing' | 'hitpause' | 'dying' | 'levelclear' | 'gameover'
+        paused: false,
+        score: 0,
+        highScore: loadHighScore(),
+        level: 1,
+        lives: 3,
+        extraLifeAwarded: false,
+        grid: [],
+        totalPellets: 0,
+        pelletsLeft: 0,
+        pelletsEaten: 0,
+        phaseTimer: 0,
+        animTime: 0,
+        waveIndex: 0,
+        waveTimer: 0,
+        globalMode: 'scatter',
+        frightTimer: 0,
+        frightCombo: 0,
+        fruit: {
+          active: false,
+          timer: 0,
+          spawnsDone: 0,
+          info: FRUITS[0]
+        },
+        collectedFruits: [],
+        popups: [],
+        pacman: null,
+        ghosts: []
+      };
+
+      // ============================================================
+      // 6. MAZE HELPERS & LEVEL INITIALIZATION
+      // ============================================================
+      function getFruitForLevel(lvl) {
+        if (lvl <= 1) return FRUITS[0];
+        if (lvl === 2) return FRUITS[1];
+        if (lvl <= 4) return FRUITS[2];
+        if (lvl <= 6) return FRUITS[3];
+        return FRUITS[4];
+      }
+
+      function buildLevelGrid() {
+        state.grid = [];
+        state.totalPellets = 0;
+        for (let r = 0; r < ROWS; r++) {
+          const rowArr = BASE_MAZE[r].split('');
+          for (let c = 0; c < COLS; c++) {
+            if (rowArr[c] === '.' || rowArr[c] === 'o') {
+              state.totalPellets++;
+            }
+          }
+          state.grid.push(rowArr);
+        }
+        state.pelletsLeft = state.totalPellets;
+        state.pelletsEaten = 0;
+      }
+
+      function getTile(col, row) {
+        if (row < 0 || row >= ROWS) return '#';
+        if (col < 0 || col >= COLS) {
+          return row === 14 ? 'T' : '#';
+        }
+        return state.grid[row][col];
+      }
+
+      function isWalkableForPacman(col, row) {
+        const ch = getTile(col, row);
+        return ch !== '#' && ch !== '-' && ch !== 'G' && ch !== 'X';
+      }
+
+      function isWalkableForGhost(col, row, allowGate) {
+        const ch = getTile(col, row);
+        if (ch === '#' || ch === 'X') return false;
+        if (ch === '-' || ch === 'G') return Boolean(allowGate);
+        return true;
+      }
+
+      function isTunnelTile(col, row) {
+        if (row !== 14) return false;
+        return col <= 5 || col >= COLS - 6;
+      }
+
+      function createActors() {
+        state.pacman = {
+          x: 13.5,
+          y: 23,
+          dir: DIR.LEFT,
+          nextDir: DIR.LEFT,
+          facing: DIR.LEFT,
+          mouthPhase: 0,
+          moving: false
+        };
+
+        const lvlOffset = Math.max(0, state.level - 1);
+        state.ghosts = [
+          {
+            id: 'blinky',
+            name: 'BLINKY',
+            color: '#FF0000',
+            x: 13.5,
+            y: 11,
+            dir: DIR.LEFT,
+            mode: 'active', // 'house' | 'exiting' | 'active' | 'eyes'
+            frightened: false,
+            scatterTarget: { x: 25, y: -3 },
+            homeX: 13.5,
+            homeY: 14,
+            releaseDots: 0,
+            releaseDelay: 0,
+            lastDecision: ''
+          },
+          {
+            id: 'pinky',
+            name: 'PINKY',
+            color: '#FFB8FF',
+            x: 13.5,
+            y: 14,
+            dir: DIR.UP,
+            mode: 'house',
+            frightened: false,
+            scatterTarget: { x: 2, y: -3 },
+            homeX: 13.5,
+            homeY: 14,
+            releaseDots: 0,
+            releaseDelay: 0.4,
+            lastDecision: ''
+          },
+          {
+            id: 'inky',
+            name: 'INKY',
+            color: '#00FFFF',
+            x: 11.5,
+            y: 14,
+            dir: DIR.UP,
+            mode: 'house',
+            frightened: false,
+            scatterTarget: { x: 27, y: 31 },
+            homeX: 11.5,
+            homeY: 14,
+            releaseDots: Math.max(0, 22 - lvlOffset * 6),
+            releaseDelay: Math.max(2.0, 4.5 - lvlOffset * 0.5),
+            lastDecision: ''
+          },
+          {
+            id: 'clyde',
+            name: 'CLYDE',
+            color: '#FFB852',
+            x: 15.5,
+            y: 14,
+            dir: DIR.DOWN,
+            mode: 'house',
+            frightened: false,
+            scatterTarget: { x: 0, y: 31 },
+            homeX: 15.5,
+            homeY: 14,
+            releaseDots: Math.max(0, 50 - lvlOffset * 10),
+            releaseDelay: Math.max(3.5, 8.5 - lvlOffset * 0.8),
+            lastDecision: ''
+          }
+        ];
+
+        state.waveIndex = 0;
+        state.waveTimer = WAVE_SCHEDULE[0].duration;
+        state.globalMode = WAVE_SCHEDULE[0].mode;
+        state.frightTimer = 0;
+        state.frightCombo = 0;
+      }
+
+      // ============================================================
+      // 7. HUD, LIVES & FRUIT RENDERERS
+      // ============================================================
+      function updateHUD() {
+        scoreDisplay.textContent = String(state.score);
+        highScoreDisplay.textContent = String(state.highScore);
+        levelDisplay.textContent = 'LVL ' + state.level;
+
+        if (state.phase === 'playing' && !state.paused) {
+          oneUpLabel.classList.add('blinking');
+        } else {
+          oneUpLabel.classList.remove('blinking');
+        }
+
+        // Render mini golden Pac-Man life icons
+        livesContainer.innerHTML = '';
+        const iconsToShow = Math.max(0, state.lives - 1);
+        for (let i = 0; i < iconsToShow; i++) {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('width', '17');
+          svg.setAttribute('height', '17');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.innerHTML = '<path d="M12 12 L21.5 6.5 A11 11 0 1 0 21.5 17.5 Z" fill="#FFFF00"/>';
+          livesContainer.appendChild(svg);
+        }
+
+        // Update Bonus Fruit Strip
+        const curFruit = getFruitForLevel(state.level);
+        fruitBonusLabel.textContent = curFruit.name;
+        drawFruitBar();
+      }
+
+      function drawFruitSprite(gCtx, type, cx, cy, r) {
+        gCtx.save();
+        gCtx.translate(cx, cy);
+
+        if (type === 'cherry') {
+          // Stems
+          gCtx.strokeStyle = '#84CC16';
+          gCtx.lineWidth = Math.max(1.4, r * 0.18);
+          gCtx.lineCap = 'round';
+          gCtx.beginPath();
+          gCtx.moveTo(-r * 0.34, r * 0.1);
+          gCtx.quadraticCurveTo(-r * 0.05, -r * 0.68, r * 0.3, -r * 0.78);
+          gCtx.moveTo(r * 0.34, r * 0.2);
+          gCtx.quadraticCurveTo(r * 0.35, -r * 0.45, r * 0.3, -r * 0.78);
+          gCtx.stroke();
+
+          // Two cherries
+          gCtx.fillStyle = '#EF4444';
+          gCtx.beginPath();
+          gCtx.arc(-r * 0.36, r * 0.3, r * 0.4, 0, Math.PI * 2);
+          gCtx.arc(r * 0.34, r * 0.36, r * 0.4, 0, Math.PI * 2);
+          gCtx.fill();
+
+          // Crisp glints
+          gCtx.fillStyle = '#FFFFFF';
+          gCtx.beginPath();
+          gCtx.arc(-r * 0.48, r * 0.16, r * 0.12, 0, Math.PI * 2);
+          gCtx.arc(r * 0.22, r * 0.22, r * 0.12, 0, Math.PI * 2);
+          gCtx.fill();
+        } else if (type === 'strawberry') {
+          gCtx.fillStyle = '#F43F5E';
+          gCtx.beginPath();
+          gCtx.moveTo(0, r * 0.85);
+          gCtx.bezierCurveTo(-r * 0.85, r * 0.25, -r * 0.75, -r * 0.55, 0, -r * 0.45);
+          gCtx.bezierCurveTo(r * 0.75, -r * 0.55, r * 0.85, r * 0.25, 0, r * 0.85);
+          gCtx.fill();
+
+          gCtx.fillStyle = '#22C55E';
+          gCtx.beginPath();
+          gCtx.ellipse(0, -r * 0.52, r * 0.5, r * 0.2, 0, 0, Math.PI * 2);
+          gCtx.fill();
+
+          gCtx.fillStyle = '#FEF08A';
+          const seeds = [[-0.25, -0.1], [0.25, -0.1], [0, 0.15], [-0.22, 0.35], [0.22, 0.35]];
+          for (let i = 0; i < seeds.length; i++) {
+            gCtx.beginPath();
+            gCtx.arc(seeds[i][0] * r, seeds[i][1] * r, Math.max(0.8, r * 0.08), 0, Math.PI * 2);
+            gCtx.fill();
+          }
+        } else if (type === 'orange') {
+          gCtx.fillStyle = '#FB923C';
+          gCtx.beginPath();
+          gCtx.arc(0, r * 0.12, r * 0.68, 0, Math.PI * 2);
+          gCtx.fill();
+
+          gCtx.fillStyle = '#22C55E';
+          gCtx.beginPath();
+          gCtx.ellipse(r * 0.22, -r * 0.62, r * 0.32, r * 0.16, -0.45, 0, Math.PI * 2);
+          gCtx.fill();
+
+          gCtx.fillStyle = '#FFEDD5';
+          gCtx.beginPath();
+          gCtx.arc(-r * 0.24, -r * 0.1, r * 0.16, 0, Math.PI * 2);
+          gCtx.fill();
+        } else if (type === 'apple') {
+          gCtx.fillStyle = '#DC2626';
+          gCtx.beginPath();
+          gCtx.arc(-r * 0.22, r * 0.12, r * 0.52, 0, Math.PI * 2);
+          gCtx.arc(r * 0.22, r * 0.12, r * 0.52, 0, Math.PI * 2);
+          gCtx.fill();
+
+          gCtx.strokeStyle = '#A16207';
+          gCtx.lineWidth = Math.max(1.4, r * 0.18);
+          gCtx.beginPath();
+          gCtx.moveTo(0, -r * 0.32);
+          gCtx.lineTo(r * 0.1, -r * 0.76);
+          gCtx.stroke();
+
+          gCtx.fillStyle = '#4ADE80';
+          gCtx.beginPath();
+          gCtx.ellipse(r * 0.32, -r * 0.6, r * 0.28, r * 0.14, -0.4, 0, Math.PI * 2);
+          gCtx.fill();
+        } else {
+          // Melon (1000 pts)
+          gCtx.fillStyle = '#16A34A';
+          gCtx.beginPath();
+          gCtx.arc(0, r * 0.1, r * 0.68, 0, Math.PI * 2);
+          gCtx.fill();
+
+          gCtx.strokeStyle = '#86EFAC';
+          gCtx.lineWidth = Math.max(1.1, r * 0.14);
+          gCtx.beginPath();
+          gCtx.arc(-r * 0.2, r * 0.1, r * 0.5, -Math.PI * 0.38, Math.PI * 0.38);
+          gCtx.stroke();
+          gCtx.beginPath();
+          gCtx.arc(r * 0.2, r * 0.1, r * 0.5, Math.PI * 0.62, Math.PI * 1.38);
+          gCtx.stroke();
+
+          gCtx.strokeStyle = '#4ADE80';
+          gCtx.lineWidth = Math.max(1.3, r * 0.16);
+          gCtx.beginPath();
+          gCtx.moveTo(0, -r * 0.58);
+          gCtx.lineTo(0, -r * 0.84);
+          gCtx.moveTo(-r * 0.26, -r * 0.84);
+          gCtx.lineTo(r * 0.26, -r * 0.84);
+          gCtx.stroke();
+        }
+
+        gCtx.restore();
+      }
+
+      function drawFruitBar() {
+        const cw = fruitIconCanvas.width;
+        const ch = fruitIconCanvas.height;
+        fruitIconCtx.clearRect(0, 0, cw, ch);
+
+        const list = state.collectedFruits.length > 0
+          ? state.collectedFruits.slice(-3)
+          : [getFruitForLevel(state.level).type];
+
+        for (let i = 0; i < list.length; i++) {
+          const x = cw - 11 - (list.length - 1 - i) * 22;
+          drawFruitSprite(fruitIconCtx, list[i], x, ch / 2, 8.5);
+        }
+      }
+
+      function addScore(pts, popupText, px, py, color) {
+        state.score += pts;
+        if (state.score > state.highScore) {
+          state.highScore = state.score;
+          saveHighScore(state.highScore);
+        }
+        if (!state.extraLifeAwarded && state.score >= 10000) {
+          state.extraLifeAwarded = true;
+          state.lives++;
+          audio.playExtraLife();
+          state.popups.push({
+            text: '1UP!',
+            x: state.pacman ? state.pacman.x : 13.5,
+            y: (state.pacman ? state.pacman.y : 20) - 1.2,
+            color: '#4ADE80',
+            timer: 1.5
+          });
+        }
+        if (popupText) {
+          state.popups.push({
+            text: popupText,
+            x: px,
+            y: py,
+            color: color || '#00FFFF',
+            timer: 0.95
+          });
+        }
+        updateHUD();
+      }
+
+      // ============================================================
+      // 8. RESPONSIVE HiDPI CANVAS & DOUBLE-LINE COBALT MAZE CACHE
+      // ============================================================
+      function isWallAt(c, r) {
+        if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return false;
+        return BASE_MAZE[r][c] === '#';
+      }
+
+      function isVoidOrOut(c, r) {
+        if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return true;
+        return BASE_MAZE[r][c] === 'X';
+      }
+
+      function renderMazeToCache(targetCanvas, outerStroke, innerStroke) {
+        const cssW = COLS * tileSize;
+        const cssH = ROWS * tileSize;
+        targetCanvas.width = Math.round(cssW * dpr);
+        targetCanvas.height = Math.round(cssH * dpr);
+
+        const mCtx = targetCanvas.getContext('2d');
+        mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        mCtx.clearRect(0, 0, cssW, cssH);
+
+        const ts = tileSize;
+        const inset = Math.max(1.5, ts * 0.16);
+        const rad = Math.max(2.2, ts * 0.34);
+
+        // Layer 1: Dark navy inner core inside wall blocks
+        mCtx.fillStyle = '#070A1D';
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (!isWallAt(c, r)) continue;
+            mCtx.fillRect(c * ts, r * ts, ts, ts);
+          }
+        }
+
+        // Layer 2: Crisp cobalt-blue double-line rounded wall contours
+        function drawWallContourPass(strokeColor, lineW, pad) {
+          mCtx.strokeStyle = strokeColor;
+          mCtx.lineWidth = lineW;
+          mCtx.lineCap = 'round';
+          mCtx.lineJoin = 'round';
+          mCtx.beginPath();
+
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              if (!isWallAt(c, r)) continue;
+
+              const x0 = c * ts;
+              const y0 = r * ts;
+              const x1 = x0 + ts;
+              const y1 = y0 + ts;
+
+              const up = isWallAt(c, r - 1);
+              const dn = isWallAt(c, r + 1);
+              const lt = isWallAt(c - 1, r);
+              const rt = isWallAt(c + 1, r);
+
+              const upVoid = isVoidOrOut(c, r - 1);
+              const dnVoid = isVoidOrOut(c, r + 1);
+              const ltVoid = isVoidOrOut(c - 1, r);
+              const rtVoid = isVoidOrOut(c + 1, r);
+
+              // Top edge (only draw if open to corridor or exterior border)
+              if (!up && (!upVoid || r === 0 || r === 9 || r === 13 || r === 15 || r === 19)) {
+                const startX = lt ? x0 : x0 + pad + rad * 0.45;
+                const endX = rt ? x1 : x1 - pad - rad * 0.45;
+                mCtx.moveTo(startX, y0 + pad);
+                mCtx.lineTo(endX, y0 + pad);
+              }
+              // Bottom edge
+              if (!dn && (!dnVoid || r === ROWS - 1 || r === 9 || r === 13 || r === 15 || r === 19)) {
+                const startX = lt ? x0 : x0 + pad + rad * 0.45;
+                const endX = rt ? x1 : x1 - pad - rad * 0.45;
+                mCtx.moveTo(startX, y1 - pad);
+                mCtx.lineTo(endX, y1 - pad);
+              }
+              // Left edge
+              if (!lt && (!ltVoid || c === 0 || c === 5 || c === 22)) {
+                const startY = up ? y0 : y0 + pad + rad * 0.45;
+                const endY = dn ? y1 : y1 - pad - rad * 0.45;
+                mCtx.moveTo(x0 + pad, startY);
+                mCtx.lineTo(x0 + pad, endY);
+              }
+              // Right edge
+              if (!rt && (!rtVoid || c === COLS - 1 || c === 5 || c === 22)) {
+                const startY = up ? y0 : y0 + pad + rad * 0.45;
+                const endY = dn ? y1 : y1 - pad - rad * 0.45;
+                mCtx.moveTo(x1 - pad, startY);
+                mCtx.lineTo(x1 - pad, endY);
+              }
+
+              // Outer rounded corners
+              const cr = rad * 0.45;
+              if (!up && !lt) {
+                mCtx.moveTo(x0 + pad, y0 + pad + cr);
+                mCtx.quadraticCurveTo(x0 + pad, y0 + pad, x0 + pad + cr, y0 + pad);
+              }
+              if (!up && !rt) {
+                mCtx.moveTo(x1 - pad - cr, y0 + pad);
+                mCtx.quadraticCurveTo(x1 - pad, y0 + pad, x1 - pad, y0 + pad + cr);
+              }
+              if (!dn && !lt) {
+                mCtx.moveTo(x0 + pad, y1 - pad - cr);
+                mCtx.quadraticCurveTo(x0 + pad, y1 - pad, x0 + pad + cr, y1 - pad);
+              }
+              if (!dn && !rt) {
+                mCtx.moveTo(x1 - pad - cr, y1 - pad);
+                mCtx.quadraticCurveTo(x1 - pad, y1 - pad, x1 - pad, y1 - pad - cr);
+              }
+            }
+          }
+          mCtx.stroke();
+        }
+
+        // Classic double-line arcade cobalt wall pass (outer thick + crisp inner blue + dark hollow)
+        drawWallContourPass(outerStroke, Math.max(2.3, ts * 0.24), inset);
+        drawWallContourPass('#050716', Math.max(1.0, ts * 0.095), inset);
+        drawWallContourPass(innerStroke, Math.max(1.05, ts * 0.085), inset + Math.max(0.8, ts * 0.06));
+
+        // Pink Ghost House Gate (Row 12, Cols 13-14)
+        const gateY = 12 * ts + ts * 0.48;
+        mCtx.fillStyle = '#FFB8FF';
+        mCtx.fillRect(13 * ts - 1, gateY - Math.max(1.4, ts * 0.12), 2 * ts + 2, Math.max(2.8, ts * 0.24));
+      }
+
+      function resizeCanvas() {
+        const rect = stageWrap.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const maxTileW = Math.floor(rect.width / COLS);
+        const maxTileH = Math.floor(rect.height / ROWS);
+        tileSize = Math.max(8, Math.min(maxTileW, maxTileH));
+
+        const cssW = COLS * tileSize;
+        const cssH = ROWS * tileSize;
+        canvas.style.width = cssW + 'px';
+        canvas.style.height = cssH + 'px';
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+
+        renderMazeToCache(mazeCacheNormal, '#2121DE', '#4F7CFF');
+        renderMazeToCache(mazeCacheFlash, '#FFFFFF', '#93C5FD');
+      }
+
+      // ============================================================
+      // 9. CORE GAME FLOW (START, PAUSE, DEATH, LEVEL CLEAR, GAME OVER)
+      // ============================================================
+      function hideAllOverlays() {
+        startOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        gameOverOverlay.classList.add('hidden');
+      }
+
+      function startNewGame() {
+        audio.unlock();
+        audio.stopSiren();
+
+        state.score = 0;
+        state.level = 1;
+        state.lives = 3;
+        state.extraLifeAwarded = false;
+        state.paused = false;
+        state.collectedFruits = [];
+        state.popups = [];
+
+        buildLevelGrid();
+        createActors();
+        resetFruitForLevel();
+
+        hideAllOverlays();
+        updatePauseButtonUI();
+
+        state.phase = 'ready';
+        state.phaseTimer = 2.2;
+        updateHUD();
+
+        audio.playStartJingle();
+      }
+
+      function resetFruitForLevel() {
+        state.fruit = {
+          active: false,
+          timer: 0,
+          spawnsDone: 0,
+          info: getFruitForLevel(state.level)
+        };
+      }
+
+      function startNextLevel() {
+        state.level++;
+        state.popups = [];
+        buildLevelGrid();
+        createActors();
+        resetFruitForLevel();
+
+        state.phase = 'ready';
+        state.phaseTimer = 1.65;
+        updateHUD();
+      }
+
+      function togglePause() {
+        if (state.phase === 'title' || state.phase === 'gameover') return;
+        audio.unlock();
+        state.paused = !state.paused;
+        if (state.paused) {
+          audio.stopSiren();
+          pauseOverlay.classList.remove('hidden');
+        } else {
+          pauseOverlay.classList.add('hidden');
+        }
+        updatePauseButtonUI();
+        updateHUD();
+      }
+
+      function updatePauseButtonUI() {
+        if (state.paused) {
+          pauseBtn.classList.add('paused-active');
+          pauseIconSvg.style.display = 'none';
+          playIconSvg.style.display = 'block';
+        } else {
+          pauseBtn.classList.remove('paused-active');
+          pauseIconSvg.style.display = 'block';
+          playIconSvg.style.display = 'none';
+        }
+      }
+
+      function toggleMute() {
+        const nextMuted = !audio.muted;
+        audio.setMuted(nextMuted);
+        if (!nextMuted) audio.unlock();
+        muteBtn.classList.toggle('muted', nextMuted);
+        soundOnSvg.style.display = nextMuted ? 'none' : 'block';
+        soundOffSvg.style.display = nextMuted ? 'block' : 'none';
+      }
+
+      function triggerPacmanDeath() {
+        state.phase = 'dying';
+        state.phaseTimer = 1.55;
+        state.fruit.active = false;
+        audio.playDeath();
+        updateHUD();
+      }
+
+      function finishPacmanDeath() {
+        state.lives--;
+        updateHUD();
+        if (state.lives <= 0) {
+          state.phase = 'gameover';
+          audio.stopSiren();
+          finalScoreText.textContent = String(state.score);
+          finalBestText.textContent = String(state.highScore);
+          gameOverOverlay.classList.remove('hidden');
+        } else {
+          createActors();
+          state.phase = 'ready';
+          state.phaseTimer = 1.5;
+          updateHUD();
+        }
+      }
+
+      // ============================================================
+      // 10. PAC-MAN MOVEMENT & CORNERING ASSIST
+      // ============================================================
+      function getPacmanSpeed() {
+        const base = 7.4 + Math.min(state.level - 1, 8) * 0.26;
+        return state.frightTimer > 0 ? base * 1.06 : base;
+      }
+
+      function updatePacman(dt) {
+        const p = state.pacman;
+        const speed = getPacmanSpeed();
+        const step = speed * dt;
+
+        // Instant 180-degree reversal allowed anywhere
+        if (p.nextDir !== DIR.NONE && p.nextDir === OPPOSITE_DIR[p.dir.name]) {
+          p.dir = p.nextDir;
+          p.facing = p.dir;
+        }
+
+        const curCol = Math.round(p.x);
+        const curRow = Math.round(p.y);
+        const distToCenterX = Math.abs(p.x - curCol);
+        const distToCenterY = Math.abs(p.y - curRow);
+
+        // Generous cornering assist for queued perpendicular turn
+        if (p.nextDir !== DIR.NONE && p.nextDir !== p.dir) {
+          const canTurn = isWalkableForPacman(curCol + p.nextDir.x, curRow + p.nextDir.y);
+          if (canTurn && distToCenterX <= 0.28 && distToCenterY <= 0.28) {
+            p.x = curCol;
+            p.y = curRow;
+            p.dir = p.nextDir;
+            p.facing = p.dir;
+          }
+        }
+
+        // Advance along current direction
+        if (p.dir !== DIR.NONE) {
+          const nextX = p.x + p.dir.x * step;
+          const nextY = p.y + p.dir.y * step;
+
+          // Keep aligned cleanly on corridor center axis
+          if (p.dir.x !== 0) p.y = curRow;
+          if (p.dir.y !== 0) p.x = curCol;
+
+          const aheadCol = curCol + p.dir.x;
+          const aheadRow = curRow + p.dir.y;
+          const blocked = !isWalkableForPacman(aheadCol, aheadRow);
+
+          if (blocked) {
+            // Move up to center of current tile, then stop flush
+            if ((p.dir.x > 0 && nextX >= curCol) || (p.dir.x < 0 && nextX <= curCol)) {
+              p.x = curCol;
+              p.moving = false;
+            } else if ((p.dir.y > 0 && nextY >= curRow) || (p.dir.y < 0 && nextY <= curRow)) {
+              p.y = curRow;
+              p.moving = false;
+            } else {
+              p.x = nextX;
+              p.y = nextY;
+              p.moving = true;
+            }
+          } else {
+            p.x = nextX;
+            p.y = nextY;
+            p.moving = true;
+          }
+        } else {
+          p.moving = false;
+        }
+
+        // Smooth Left/Right Warp Tunnel Wraparound on Row 14
+        if (Math.round(p.y) === 14) {
+          if (p.x < -0.5) p.x = COLS - 0.5;
+          else if (p.x > COLS - 0.5) p.x = -0.5;
+        }
+
+        // Smooth directional mouth animation
+        if (p.moving) {
+          p.mouthPhase += dt * 15;
+        } else {
+          p.mouthPhase = 0.85;
+        }
+
+        // Check Pellet / Power Pellet Collection
+        const eatCol = Math.round(p.x);
+        const eatRow = Math.round(p.y);
+        if (eatRow >= 0 && eatRow < ROWS && eatCol >= 0 && eatCol < COLS) {
+          const tile = state.grid[eatRow][eatCol];
+          if (tile === '.' || tile === 'o') {
+            state.grid[eatRow][eatCol] = ' ';
+            state.pelletsLeft--;
+            state.pelletsEaten++;
+
+            if (tile === '.') {
+              addScore(10);
+              audio.playWaka();
+            } else {
+              addScore(50);
+              audio.playPowerPellet();
+              activateFrightenedMode();
+            }
+
+            // Trigger Bonus Fruit twice per level (70 and 170 pellets eaten)
+            if (
+              (state.pelletsEaten === 70 && state.fruit.spawnsDone === 0) ||
+              (state.pelletsEaten === 170 && state.fruit.spawnsDone === 1)
+            ) {
+              state.fruit.active = true;
+              state.fruit.timer = 9.5;
+              state.fruit.spawnsDone++;
+              state.fruit.info = getFruitForLevel(state.level);
+            }
+
+            // Check Level Cleared
+            if (state.pelletsLeft <= 0) {
+              state.phase = 'levelclear';
+              state.phaseTimer = 2.0;
+              state.fruit.active = false;
+              audio.stopSiren();
+              audio.playLevelClear();
+            }
+          }
+        }
+
+        // Check Bonus Fruit Collection
+        if (state.fruit.active) {
+          const fdx = p.x - 13.5;
+          const fdy = p.y - 17;
+          if (fdx * fdx + fdy * fdy < 0.55) {
+            const info = state.fruit.info;
+            state.fruit.active = false;
+            state.collectedFruits.push(info.type);
+            audio.playEatFruit();
+            addScore(info.points, String(info.points), 13.5, 17, '#FFB8FF');
+          }
+        }
+      }
+
+      // ============================================================
+      // 11. AUTHENTIC 4-GHOST AI (BLINKY, PINKY, INKY, CLYDE)
+      // ============================================================
+      function activateFrightenedMode() {
+        const dur = Math.max(1.6, 6.8 - (state.level - 1) * 0.65);
+        state.frightTimer = dur;
+        state.frightCombo = 0;
+
+        for (let i = 0; i < state.ghosts.length; i++) {
+          const g = state.ghosts[i];
+          if (g.mode === 'active') {
+            g.frightened = true;
+            g.dir = OPPOSITE_DIR[g.dir.name] || g.dir;
+            g.lastDecision = '';
+          } else if (g.mode === 'house' || g.mode === 'exiting') {
+            g.frightened = true;
+          }
+        }
+      }
+
+      function getGhostTarget(g) {
+        if (g.mode === 'eyes') {
+          return { x: 13.5, y: 11 };
+        }
+        if (state.globalMode === 'scatter') {
+          return g.scatterTarget;
+        }
+
+        const p = state.pacman;
+        const pCol = Math.round(p.x);
+        const pRow = Math.round(p.y);
+
+        if (g.id === 'blinky') {
+          // Direct aggressive pursuit
+          return { x: pCol, y: pRow };
+        }
+        if (g.id === 'pinky') {
+          // Ambush 4 tiles ahead of Pac-Man
+          return {
+            x: pCol + p.facing.x * 4,
+            y: pRow + p.facing.y * 4
+          };
+        }
+        if (g.id === 'inky') {
+          // Flanking vector using Blinky + 2 tiles ahead of Pac-Man
+          const blinky = state.ghosts[0];
+          const pivotX = pCol + p.facing.x * 2;
+          const pivotY = pRow + p.facing.y * 2;
+          return {
+            x: pivotX + (pivotX - Math.round(blinky.x)),
+            y: pivotY + (pivotY - Math.round(blinky.y))
+          };
+        }
+        // Clyde: chases when > 8 tiles away, retreats to bottom-left when closer
+        const dx = g.x - p.x;
+        const dy = g.y - p.y;
+        if (dx * dx + dy * dy > 64) {
+          return { x: pCol, y: pRow };
+        }
+        return g.scatterTarget;
+      }
+
+      function getGhostSpeed(g) {
+        const base = 6.9 + Math.min(state.level - 1, 8) * 0.28;
+        if (g.mode === 'eyes') return base * 1.85;
+        if (g.mode === 'house' || g.mode === 'exiting') return base * 0.55;
+        if (isTunnelTile(Math.round(g.x), Math.round(g.y))) return base * 0.54;
+        if (g.frightened) return base * 0.56;
+        // Blinky "Cruise Elroy" slight speedup when few pellets remain
+        if (g.id === 'blinky' && state.pelletsLeft <= 25) return base * 1.07;
+        return base;
+      }
+
+      function chooseGhostTurn(g, col, row) {
+        const reverseDir = OPPOSITE_DIR[g.dir.name];
+        const legal = [];
+
+        for (let i = 0; i < GHOST_DIR_ORDER.length; i++) {
+          const d = GHOST_DIR_ORDER[i];
+          if (d === reverseDir) continue;
+          const nc = col + d.x;
+          const nr = row + d.y;
+          if (isWalkableForGhost(nc, nr, false)) {
+            legal.push(d);
+          }
+        }
+
+        if (legal.length === 0) {
+          if (isWalkableForGhost(col + reverseDir.x, row + reverseDir.y, false)) {
+            return reverseDir;
+          }
+          return g.dir;
+        }
+        if (legal.length === 1) return legal[0];
+
+        if (g.frightened && g.mode === 'active') {
+          return legal[Math.floor(Math.random() * legal.length)];
+        }
+
+        const target = getGhostTarget(g);
+        let bestDir = legal[0];
+        let bestDist = Infinity;
+
+        for (let i = 0; i < legal.length; i++) {
+          const d = legal[i];
+          const tx = (col + d.x) - target.x;
+          const ty = (row + d.y) - target.y;
+          const distSq = tx * tx + ty * ty;
+          if (distSq < bestDist) {
+            bestDist = distSq;
+            bestDir = d;
+          }
+        }
+        return bestDir;
+      }
+
+      function updateGhosts(dt) {
+        // Update Frightened timer or Scatter/Chase wave timer
+        if (state.frightTimer > 0) {
+          state.frightTimer -= dt;
+          if (state.frightTimer <= 0) {
+            state.frightTimer = 0;
+            for (let i = 0; i < state.ghosts.length; i++) {
+              state.ghosts[i].frightened = false;
+            }
+          }
+        } else {
+          state.waveTimer -= dt;
+          if (state.waveTimer <= 0 && state.waveIndex < WAVE_SCHEDULE.length - 1) {
+            state.waveIndex++;
+            state.globalMode = WAVE_SCHEDULE[state.waveIndex].mode;
+            state.waveTimer = WAVE_SCHEDULE[state.waveIndex].duration;
+            // Classic reverse direction on Scatter <-> Chase switch
+            for (let i = 0; i < state.ghosts.length; i++) {
+              const g = state.ghosts[i];
+              if (g.mode === 'active' && !g.frightened) {
+                g.dir = OPPOSITE_DIR[g.dir.name] || g.dir;
+                g.lastDecision = '';
+              }
+            }
+          }
+        }
+
+        for (let i = 0; i < state.ghosts.length; i++) {
+          const g = state.ghosts[i];
+          const step = getGhostSpeed(g) * dt;
+
+          // 1) Inside Ghost House waiting to exit
+          if (g.mode === 'house') {
+            g.releaseDelay -= dt;
+            g.y += g.dir.y * step * 0.7;
+            if (g.y <= 13.55) {
+              g.y = 13.55;
+              g.dir = DIR.DOWN;
+            } else if (g.y >= 14.45) {
+              g.y = 14.45;
+              g.dir = DIR.UP;
+            }
+            if (state.pelletsEaten >= g.releaseDots || g.releaseDelay <= 0) {
+              g.mode = 'exiting';
+              g.dir = DIR.UP;
+            }
+            continue;
+          }
+
+          // 2) Exiting through Pink Ghost Gate to (13.5, 11)
+          if (g.mode === 'exiting') {
+            if (Math.abs(g.x - 13.5) > 0.08) {
+              g.x += Math.sign(13.5 - g.x) * step;
+              if (Math.abs(g.x - 13.5) <= step) g.x = 13.5;
+            } else {
+              g.x = 13.5;
+              g.y -= step;
+              if (g.y <= 11) {
+                g.y = 11;
+                g.mode = 'active';
+                g.dir = Math.random() < 0.75 ? DIR.LEFT : DIR.RIGHT;
+                g.lastDecision = '';
+              }
+            }
+            continue;
+          }
+
+          // 3) Returning Eyes descending back into Ghost House to regenerate
+          if (g.mode === 'eyes') {
+            if (Math.abs(g.x - 13.5) < 0.35 && g.y >= 10.7 && g.y <= 14.0) {
+              g.x = 13.5;
+              g.y += step * 0.85;
+              g.dir = DIR.DOWN;
+              if (g.y >= 14) {
+                g.y = 14;
+                g.frightened = false;
+                g.mode = 'exiting';
+                g.dir = DIR.UP;
+              }
+              continue;
+            }
+          }
+
+          // 4) Standard Maze Navigation (Active or Returning Eyes)
+          const curCol = Math.round(g.x);
+          const curRow = Math.round(g.y);
+          const distX = Math.abs(g.x - curCol);
+          const distY = Math.abs(g.y - curRow);
+          const tileKey = curCol + ',' + curRow;
+
+          if (distX <= Math.max(0.14, step * 1.1) && distY <= Math.max(0.14, step * 1.1) && g.lastDecision !== tileKey) {
+            if (curCol >= 0 && curCol < COLS && curRow >= 0 && curRow < ROWS) {
+              const chosen = chooseGhostTurn(g, curCol, curRow);
+              if (chosen !== g.dir) {
+                g.x = curCol;
+                g.y = curRow;
+                g.dir = chosen;
+              }
+              g.lastDecision = tileKey;
+            }
+          }
+
+          // Advance position
+          g.x += g.dir.x * step;
+          g.y += g.dir.y * step;
+
+          if (g.dir.x !== 0) g.y = curRow;
+          if (g.dir.y !== 0) g.x = curCol;
+
+          // Safety wall clamp if anything ever grazes a wall
+          const checkCol = Math.round(g.x + g.dir.x * 0.45);
+          const checkRow = Math.round(g.y + g.dir.y * 0.45);
+          if (!isWalkableForGhost(checkCol, checkRow, false)) {
+            g.x = curCol;
+            g.y = curRow;
+            g.dir = chooseGhostTurn(g, curCol, curRow);
+            g.lastDecision = tileKey;
+          }
+
+          // Warp Tunnel Wraparound
+          if (Math.round(g.y) === 14) {
+            if (g.x < -0.5) {
+              g.x = COLS - 0.5;
+              g.lastDecision = '';
+            } else if (g.x > COLS - 0.5) {
+              g.x = -0.5;
+              g.lastDecision = '';
+            }
+          }
+        }
+
+        // Check Pac-Man vs Ghost Collisions
+        const p = state.pacman;
+        for (let i = 0; i < state.ghosts.length; i++) {
+          const g = state.ghosts[i];
+          if (g.mode !== 'active') continue;
+          const dx = p.x - g.x;
+          const dy = p.y - g.y;
+          if (dx * dx + dy * dy < 0.42) {
+            if (g.frightened) {
+              // Capture Ghost with escalating 200 -> 400 -> 800 -> 1600 popup
+              g.mode = 'eyes';
+              g.frightened = false;
+              g.lastDecision = '';
+              const pts = 200 * Math.pow(2, Math.min(state.frightCombo, 3));
+              state.frightCombo++;
+              audio.playEatGhost();
+              addScore(pts, String(pts), g.x, g.y, '#00FFFF');
+              state.phase = 'hitpause';
+              state.phaseTimer = 0.42;
+              return;
+            } else {
+              triggerPacmanDeath();
+              return;
+            }
+          }
+        }
+      }
+
+      // ============================================================
+      // 12. CANVAS RENDERING (60 FPS HiDPI ARCADE VISUALS)
+      // ============================================================
+      function drawPellets() {
+        const ts = tileSize;
+        const pulse = 0.72 + Math.sin(state.animTime * 8.5) * 0.28;
+        const dotR = Math.max(1.3, ts * 0.14);
+        const powerR = Math.max(3.2, ts * 0.34) * (0.88 + pulse * 0.16);
+
+        ctx.fillStyle = '#FFB897';
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const ch = state.grid[r][c];
+            if (ch === '.') {
+              ctx.beginPath();
+              ctx.arc((c + 0.5) * ts, (r + 0.5) * ts, dotR, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (ch === 'o') {
+              ctx.save();
+              ctx.globalAlpha = pulse;
+              ctx.beginPath();
+              ctx.arc((c + 0.5) * ts, (r + 0.5) * ts, powerR, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+        }
+      }
+
+      function drawPacman() {
+        const p = state.pacman;
+        if (!p) return;
+
+        const ts = tileSize;
+        const cx = (p.x + 0.5) * ts;
+        const cy = (p.y + 0.5) * ts;
+        const radius = ts * 0.62;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        if (state.phase === 'dying') {
+          // Classic radial collapsing Pac-Man death animation
+          const progress = Math.max(0, Math.min(1, 1 - state.phaseTimer / 1.55));
+          if (progress < 0.88) {
+            const t = progress / 0.88;
+            const openAngle = 0.25 + t * (Math.PI - 0.25);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillStyle = '#FFFF00';
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, radius, openAngle, Math.PI * 2 - openAngle);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            // Classic final starburst lines
+            const burst = (progress - 0.88) / 0.12;
+            ctx.strokeStyle = '#FFFF00';
+            ctx.lineWidth = Math.max(1.2, ts * 0.11);
+            for (let i = 0; i < 8; i++) {
+              const ang = (i / 8) * Math.PI * 2;
+              const r1 = radius * (0.25 + burst * 0.45);
+              const r2 = radius * (0.65 + burst * 0.45);
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+              ctx.lineTo(Math.cos(ang) * r2, Math.sin(ang) * r2);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+          return;
+        }
+
+        // Authentic pure golden-yellow wedge-mouth chaser (NO eyes, NO smiley face)
+        const mouthAngle = state.phase === 'ready'
+          ? 0.26
+          : 0.06 + Math.abs(Math.sin(p.mouthPhase)) * 0.62;
+
+        ctx.rotate(p.facing.angle);
+        ctx.fillStyle = '#FFFF00';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, radius, mouthAngle, Math.PI * 2 - mouthAngle);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawGhost(g) {
+        const ts = tileSize;
+        const cx = (g.x + 0.5) * ts;
+        const cy = (g.y + 0.5) * ts;
+        const r = ts * 0.62;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        const isEyes = g.mode === 'eyes';
+        const isFright = g.frightened && !isEyes;
+        const flashWhite = isFright && state.frightTimer < 2.1 && Math.floor(state.animTime * 9) % 2 === 0;
+
+        if (!isEyes) {
+          // Authentic Scalloped Ghost Body
+          ctx.fillStyle = isFright ? (flashWhite ? '#F8FAFC' : '#2121FF') : g.color;
+          ctx.beginPath();
+          ctx.arc(0, -r * 0.12, r, Math.PI, 0, false);
+          ctx.lineTo(r, r * 0.84);
+
+          // Animated 3-wave scalloped skirt
+          const waveShift = Math.floor(state.animTime * 10) % 2 === 0 ? 1 : -1;
+          const segs = 3;
+          const stepW = (r * 2) / segs;
+          for (let i = 0; i < segs; i++) {
+            const xRight = r - i * stepW;
+            const xMid = xRight - stepW * 0.5;
+            const xLeft = xRight - stepW;
+            const peakY = r * (0.58 + waveShift * 0.08);
+            ctx.lineTo(xMid, peakY);
+            ctx.lineTo(xLeft, r * 0.84);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        if (isFright) {
+          // Frightened Face: small square eyes + classic wavy frightened mouth
+          const faceColor = flashWhite ? '#FF2222' : '#FFE4D6';
+          ctx.fillStyle = faceColor;
+          const eyeS = Math.max(1.8, r * 0.24);
+          ctx.fillRect(-r * 0.42, -r * 0.28, eyeS, eyeS);
+          ctx.fillRect(r * 0.18, -r * 0.28, eyeS, eyeS);
+
+          ctx.strokeStyle = faceColor;
+          ctx.lineWidth = Math.max(1.2, r * 0.13);
+          ctx.beginPath();
+          const zigCount = 4;
+          const startX = -r * 0.56;
+          const zigW = (r * 1.12) / zigCount;
+          ctx.moveTo(startX, r * 0.32);
+          for (let i = 0; i < zigCount; i++) {
+            ctx.lineTo(startX + (i + 0.5) * zigW, r * 0.16);
+            ctx.lineTo(startX + (i + 1) * zigW, r * 0.32);
+          }
+          ctx.stroke();
+        } else {
+          // Iconic White Oval Eyes + Directional Blue Pupils
+          const lookX = g.dir.x * r * 0.16;
+          const lookY = g.dir.y * r * 0.16;
+          const eyeOffsetX = r * 0.34;
+          const eyeY = -r * 0.18;
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.ellipse(-eyeOffsetX, eyeY, r * 0.27, r * 0.34, 0, 0, Math.PI * 2);
+          ctx.ellipse(eyeOffsetX, eyeY, r * 0.27, r * 0.34, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#1D4ED8';
+          ctx.beginPath();
+          ctx.arc(-eyeOffsetX + lookX, eyeY + lookY, r * 0.145, 0, Math.PI * 2);
+          ctx.arc(eyeOffsetX + lookX, eyeY + lookY, r * 0.145, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      function drawPopups() {
+        const ts = tileSize;
+        ctx.save();
+        ctx.font = '700 ' + Math.max(8, Math.round(ts * 0.72)) + 'px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let i = 0; i < state.popups.length; i++) {
+          const pop = state.popups[i];
+          const px = (pop.x + 0.5) * ts;
+          const py = (pop.y + 0.5) * ts;
+          ctx.fillStyle = '#05050A';
+          ctx.fillText(pop.text, px + 1, py + 1);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, px, py);
+        }
+        ctx.restore();
+      }
+
+      function drawReadyBanner() {
+        if (state.phase !== 'ready') return;
+        const ts = tileSize;
+        ctx.save();
+        ctx.font = '700 ' + Math.max(9, Math.round(ts * 0.85)) + 'px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFF00';
+        ctx.fillText('READY!', 14 * ts, 17.5 * ts);
+        ctx.restore();
+      }
+
+      function renderScene() {
+        const cssW = COLS * tileSize;
+        const cssH = ROWS * tileSize;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+
+        // 1. Cached Cobalt-Blue Double-Line Maze (flashes white/blue on level clear)
+        const flashMaze = state.phase === 'levelclear' && Math.floor(state.animTime * 8) % 2 === 0;
+        ctx.drawImage(flashMaze ? mazeCacheFlash : mazeCacheNormal, 0, 0, cssW, cssH);
+
+        // 2. Pellets & Power Pellets
+        drawPellets();
+
+        // 3. Active Bonus Fruit below Ghost House
+        if (state.fruit.active) {
+          drawFruitSprite(ctx, state.fruit.info.type, 14 * tileSize, 17.5 * tileSize, tileSize * 0.62);
+        }
+
+        // 4. READY! Text
+        drawReadyBanner();
+
+        // 5. Pac-Man
+        drawPacman();
+
+        // 6. Four Iconic Ghosts (hidden during death collapse & level clear flash)
+        if (state.phase !== 'dying' && state.phase !== 'levelclear') {
+          for (let i = 0; i < state.ghosts.length; i++) {
+            drawGhost(state.ghosts[i]);
+          }
+        }
+
+        // 7. Floating Score Popups
+        drawPopups();
+      }
+
+      // ============================================================
+      // 13. MAIN 60 FPS GAME LOOP
+      // ============================================================
+      let lastFrameTime = 0;
+
+      function tick(now) {
+        if (!lastFrameTime) lastFrameTime = now;
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+        lastFrameTime = now;
+
+        if (!state.paused) {
+          state.animTime += dt;
+
+          // Update floating popups
+          for (let i = state.popups.length - 1; i >= 0; i--) {
+            state.popups[i].timer -= dt;
+            state.popups[i].y -= dt * 0.45;
+            if (state.popups[i].timer <= 0) state.popups.splice(i, 1);
+          }
+
+          if (state.phase === 'ready') {
+            state.phaseTimer -= dt;
+            if (state.phaseTimer <= 0) {
+              state.phase = 'playing';
+              updateHUD();
+            }
+          } else if (state.phase === 'hitpause') {
+            state.phaseTimer -= dt;
+            if (state.phaseTimer <= 0) {
+              state.phase = 'playing';
+            }
+          } else if (state.phase === 'playing') {
+            if (state.fruit.active) {
+              state.fruit.timer -= dt;
+              if (state.fruit.timer <= 0) state.fruit.active = false;
+            }
+            updatePacman(dt);
+            if (state.phase === 'playing') {
+              updateGhosts(dt);
+            }
+          } else if (state.phase === 'dying') {
+            state.phaseTimer -= dt;
+            if (state.phaseTimer <= 0) {
+              finishPacmanDeath();
+            }
+          } else if (state.phase === 'levelclear') {
+            state.phaseTimer -= dt;
+            if (state.phaseTimer <= 0) {
+              startNextLevel();
+            }
+          }
+
+          // Background Arcade Siren Management
+          if (state.phase === 'playing') {
+            let hasEyes = false;
+            for (let i = 0; i < state.ghosts.length; i++) {
+              if (state.ghosts[i].mode === 'eyes') {
+                hasEyes = true;
+                break;
+              }
+            }
+            const sirenMode = hasEyes ? 'eyes' : (state.frightTimer > 0 ? 'frightened' : 'normal');
+            const ratioLeft = state.totalPellets > 0 ? state.pelletsLeft / state.totalPellets : 1;
+            audio.updateSiren(true, sirenMode, ratioLeft, state.animTime);
+          } else {
+            audio.stopSiren();
+          }
+        }
+
+        renderScene();
+        window.requestAnimationFrame(tick);
+      }
+
+      // ============================================================
+      // 14. BUG-FREE DUAL INPUTS (SUBWAY SURFERS SWIPE + D-PAD + KEYS)
+      // ============================================================
+      function queueDirection(dirObj, withHaptic) {
+        audio.unlock();
+        if (!state.pacman) return;
+        if (state.phase === 'playing' || state.phase === 'ready' || state.phase === 'hitpause') {
+          const changed = state.pacman.nextDir !== dirObj;
+          state.pacman.nextDir = dirObj;
+          if (withHaptic && changed) {
+            triggerMicroHaptic();
+          }
+        }
+      }
+
+      // CRITICAL BUG FIX: Always ignore taps on any button or active overlay BEFORE doing anything
+      function isInteractiveControl(target) {
+        if (!target || typeof target.closest !== 'function') return false;
+        return Boolean(
+          target.closest('button, [role="button"], .start-btn, .arcade-btn, .dpad-btn, .hud-btn, .overlay:not(.hidden)')
+        );
+      }
+
+      // --- A. Button Click Listeners (100% Reliable on Mobile Touch, WebView, Iframes, Desktop) ---
+      startBtn.addEventListener('click', function () {
+        startNewGame();
+      });
+
+      playAgainBtn.addEventListener('click', function () {
+        startNewGame();
+      });
+
+      resumeBtn.addEventListener('click', function () {
+        if (state.paused) togglePause();
+      });
+
+      restartFromPauseBtn.addEventListener('click', function () {
+        startNewGame();
+      });
+
+      pauseBtn.addEventListener('click', function () {
+        togglePause();
+      });
+
+      muteBtn.addEventListener('click', function () {
+        toggleMute();
+      });
+
+      // --- B. Compact 4-Way Arcade D-Pad (Instant pointerdown + Active Highlight) ---
+      const dpadButtons = document.querySelectorAll('.dpad-btn');
+      dpadButtons.forEach(function (btn) {
+        const dirName = btn.getAttribute('data-dir');
+        const dirObj = DIR[dirName];
+
+        btn.addEventListener('pointerdown', function (e) {
+          e.stopPropagation();
+          btn.classList.add('active');
+          queueDirection(dirObj, true);
+        });
+
+        const clearActive = function () {
+          btn.classList.remove('active');
+        };
+        btn.addEventListener('pointerup', clearActive);
+        btn.addEventListener('pointerleave', clearActive);
+        btn.addEventListener('pointercancel', clearActive);
+      });
+
+      // --- C. Full-Area Subway Surfers-Style Finger Swipe (Continuous Multi-Turn Chaining) ---
+      let swipeActive = false;
+      let swipeTriggered = false;
+      let swipeAnchorX = 0;
+      let swipeAnchorY = 0;
+      let activeTouchId = null;
+
+      function resolveSwipeDir(dx, dy) {
+        if (Math.abs(dx) > Math.abs(dy)) {
+          return dx > 0 ? DIR.RIGHT : DIR.LEFT;
+        }
+        return dy > 0 ? DIR.DOWN : DIR.UP;
+      }
+
+      function startSwipe(x, y) {
+        audio.unlock();
+        swipeActive = true;
+        swipeTriggered = false;
+        swipeAnchorX = x;
+        swipeAnchorY = y;
+      }
+
+      function moveSwipe(x, y) {
+        if (!swipeActive) return;
+        const dx = x - swipeAnchorX;
+        const dy = y - swipeAnchorY;
+        const threshold = 18;
+
+        if (Math.abs(dx) >= threshold || Math.abs(dy) >= threshold) {
+          queueDirection(resolveSwipeDir(dx, dy), true);
+          // Immediately reset anchor so player can chain turns without lifting finger
+          swipeAnchorX = x;
+          swipeAnchorY = y;
+          swipeTriggered = true;
+        }
+      }
+
+      function endSwipe(x, y) {
+        if (!swipeActive) return;
+        // Quick short-flick fallback (12px) for fast taps/flicks
+        if (!swipeTriggered && x !== null && y !== null) {
+          const dx = x - swipeAnchorX;
+          const dy = y - swipeAnchorY;
+          if (Math.abs(dx) >= 12 || Math.abs(dy) >= 12) {
+            queueDirection(resolveSwipeDir(dx, dy), true);
+          }
+        }
+        swipeActive = false;
+        swipeTriggered = false;
+        activeTouchId = null;
+      }
+
+      // NEVER call preventDefault() in touchstart so mobile synthetic click events ALWAYS fire!
+      cabinetShell.addEventListener('touchstart', function (e) {
+        if (isInteractiveControl(e.target)) return;
+        if (!e.changedTouches || e.changedTouches.length === 0) return;
+        const t = e.changedTouches[0];
+        activeTouchId = t.identifier;
+        startSwipe(t.clientX, t.clientY);
+      }, { passive: true });
+
+      // ONLY call preventDefault() in touchmove when actively swiping on non-button play area
+      cabinetShell.addEventListener('touchmove', function (e) {
+        if (isInteractiveControl(e.target) || !swipeActive) return;
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === activeTouchId) {
+            moveSwipe(t.clientX, t.clientY);
+            break;
+          }
+        }
+      }, { passive: false });
+
+      cabinetShell.addEventListener('touchend', function (e) {
+        if (isInteractiveControl(e.target) || !swipeActive) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === activeTouchId) {
+            endSwipe(t.clientX, t.clientY);
+            break;
+          }
+        }
+      }, { passive: true });
+
+      cabinetShell.addEventListener('touchcancel', function () {
+        endSwipe(null, null);
+      }, { passive: true });
+
+      // Desktop Mouse-Drag Swipe Support (Strictly ignores buttons & overlays)
+      let mouseDragging = false;
+      cabinetShell.addEventListener('mousedown', function (e) {
+        if (e.button !== 0 || isInteractiveControl(e.target)) return;
+        mouseDragging = true;
+        startSwipe(e.clientX, e.clientY);
+      });
+
+      window.addEventListener('mousemove', function (e) {
+        if (!mouseDragging) return;
+        moveSwipe(e.clientX, e.clientY);
+      });
+
+      window.addEventListener('mouseup', function (e) {
+        if (!mouseDragging) return;
+        mouseDragging = false;
+        endSwipe(e.clientX, e.clientY);
+      });
+
+      // --- D. Keyboard Controls (Arrows / WASD / Enter / Space / P) ---
+      window.addEventListener('keydown', function (e) {
+        const key = e.key;
+        if (key === 'ArrowUp' || key === 'w' || key === 'W') {
+          e.preventDefault();
+          queueDirection(DIR.UP, false);
+        } else if (key === 'ArrowDown' || key === 's' || key === 'S') {
+          e.preventDefault();
+          queueDirection(DIR.DOWN, false);
+        } else if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+          e.preventDefault();
+          queueDirection(DIR.LEFT, false);
+        } else if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+          e.preventDefault();
+          queueDirection(DIR.RIGHT, false);
+        } else if (key === 'Enter') {
+          if (state.phase === 'title' || state.phase === 'gameover') {
+            e.preventDefault();
+            startNewGame();
+          } else if (state.paused) {
+            e.preventDefault();
+            togglePause();
+          }
+        } else if (key === ' ' || key === 'Spacebar') {
+          e.preventDefault();
+          if (state.phase === 'title' || state.phase === 'gameover') {
+            startNewGame();
+          } else {
+            togglePause();
+          }
+        } else if (key === 'p' || key === 'P') {
+          e.preventDefault();
+          togglePause();
+        } else if (key === 'm' || key === 'M') {
+          toggleMute();
+        }
+      });
+
+      // ============================================================
+      // 15. INITIALIZATION & RESIZE LISTENER
+      // ============================================================
+      function init() {
+        buildLevelGrid();
+        createActors();
+        resetFruitForLevel();
+        updateHUD();
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        window.requestAnimationFrame(tick);
+      }
+
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
+```
