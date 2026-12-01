@@ -1,210 +1,948 @@
 ```html
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Waifu Realm — Daily Rewards</title>
-
-  <!-- Clean Native Typography: Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', 'sans-serif'],
-          },
-          colors: {
-            obsidian: '#09090B',
-            sheet: '#121216',
-            slot: '#18181D',
-            claimed: '#141418',
-            gold: '#EAB308',
-            goldBright: '#FACC15',
-            crimson: '#E11D48',
-            emeraldTick: '#34D399',
-          },
-        },
-      },
-    };
-  </script>
-
   <style>
     /* ============================================================
-       CORE DESIGN TOKENS & NATIVE TELEGRAM MINI APP STYLING
+       1. CORE TOKENS & RESET (PURE CSS — ZERO EXTERNAL FRAMEWORKS)
     ============================================================ */
+    :root {
+      --bg-outer: #050507;
+      --bg-obsidian: #09090B;
+      --bg-sheet: #101014;
+      --bg-slot: #1A1A1F;
+      --bg-claimed: #141418;
+      --bg-control: #18181E;
+      --bg-control-active: #272730;
+      --border-hair: rgba(255, 255, 255, 0.08);
+      --border-soft: rgba(255, 255, 255, 0.055);
+      --inner-hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --text-primary: #FFFFFF;
+      --text-secondary: #9A9AA6;
+      --text-muted: #686875;
+      --gold: #F5B841;
+      --gold-bright: #FCD377;
+      --gold-border: rgba(245, 184, 65, 0.42);
+      --emerald: #34D399;
+      --crimson-bg: linear-gradient(135deg, #2A1219 0%, #1B0D12 58%, #130A0E 100%);
+      --crimson-border: rgba(244, 63, 94, 0.28);
+      --crimson-accent: #FB7185;
+      --grand-bg: linear-gradient(135deg, #2B210E 0%, #1A140B 60%, #120F0A 100%);
+      --grand-border: rgba(245, 184, 65, 0.36);
+    }
+
     * {
       box-sizing: border-box;
+      margin: 0;
+      padding: 0;
       -webkit-tap-highlight-color: transparent;
     }
 
     html, body {
-      margin: 0;
-      padding: 0;
       width: 100%;
       height: 100%;
-      background-color: #050507;
-      color: #F4F4F5;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+      background-color: var(--bg-outer);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
       overflow: hidden;
     }
 
-    .tabular {
+    button {
+      font-family: inherit;
       font-variant-numeric: tabular-nums;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
     }
 
-    .no-scrollbar::-webkit-scrollbar {
-      display: none;
-    }
-    .no-scrollbar {
-      -ms-overflow-style: none;
-      scrollbar-width: none;
+    button:focus-visible {
+      outline: 2px solid rgba(245, 184, 65, 0.65);
+      outline-offset: 2px;
     }
 
-    /* Centered Mobile Frame (100dvh on mobile, 412px rounded frame on desktop) */
+    .stage {
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--bg-outer);
+    }
+
+    /* ============================================================
+       2. MOBILE APP FRAME (FULL BLEED ON MOBILE, 412px ON DESKTOP)
+    ============================================================ */
     .phone-frame {
       position: relative;
-      width: 100%;
-      max-width: 412px;
+      width: 100vw;
+      height: 100vh;
       height: 100dvh;
-      background-color: #09090B;
+      background-color: var(--bg-obsidian);
       overflow: hidden;
       display: flex;
       flex-direction: column;
     }
 
     @media (min-width: 460px) {
+      .stage {
+        padding: 16px;
+      }
       .phone-frame {
-        height: min(812px, 90dvh);
-        border-radius: 30px;
+        width: 100%;
+        max-width: 412px;
+        height: min(840px, calc(100dvh - 54px));
+        border-radius: 32px;
         border: 1px solid rgba(255, 255, 255, 0.08);
         box-shadow: 0 32px 90px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.05);
       }
     }
 
-    /* Bottom Sheet Shell */
-    .rewards-sheet {
-      background-color: #121216;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 24px 24px 0 0;
-      box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+    /* ============================================================
+       3. SUBTLY DIMMED WAIFU REALM TOP CONTEXT BAR
+    ============================================================ */
+    .top-context {
+      position: relative;
+      z-index: 10;
+      flex-shrink: 0;
+      height: calc(64px + env(safe-area-inset-top));
+      padding: env(safe-area-inset-top) 16px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background-color: var(--bg-obsidian);
+      user-select: none;
     }
 
-    .rewards-sheet.closed {
-      transform: translateY(105%);
-      opacity: 0.35;
+    .top-context::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(9, 9, 11, 0.18) 0%, rgba(9, 9, 11, 0.48) 100%);
       pointer-events: none;
+      z-index: 1;
+      transition: opacity 0.25s ease;
     }
 
-    /* Item Slot Surfaces */
-    .slot-upcoming {
-      background-color: #18181D;
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    }
-
-    .slot-claimed {
-      background-color: #141418;
-      border: 1px solid rgba(255, 255, 255, 0.045);
-    }
-
-    .slot-today {
-      background: linear-gradient(180deg, rgba(234, 179, 8, 0.12) 0%, rgba(24, 24, 29, 0.95) 100%);
-      border: 1.5px solid #EAB308;
-      box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.16);
-    }
-
-    /* Character Day Spotlight Banner */
-    .banner-character {
-      background: linear-gradient(135deg, #221016 0%, #151015 55%, #121216 100%);
-      border: 1px solid rgba(225, 29, 72, 0.28);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    }
-
-    .banner-character.is-claimed {
-      background: linear-gradient(135deg, #1A1115 0%, #141216 65%, #121216 100%);
-      border-color: rgba(225, 29, 72, 0.16);
-    }
-
-    /* Day 30 Grand Reward Spotlight Card */
-    .banner-finale {
-      background: linear-gradient(135deg, #241C0C 0%, #14120E 100%);
-      border: 1px solid rgba(234, 179, 8, 0.34);
-      box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.09);
-    }
-
-    /* Tactile Press Feedback */
-    .tactile {
-      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
-    }
-    .tactile:active {
-      transform: scale(0.975);
-    }
-
-    /* Primary Claim CTA */
-    .btn-claim {
-      background: linear-gradient(180deg, #FACC15 0%, #EAB308 100%);
-      color: #09090B;
-      box-shadow: inset 0 1px 0 rgba(255, 251, 235, 0.55), 0 6px 18px rgba(0, 0, 0, 0.38);
-      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), filter 0.15s ease;
-    }
-    .btn-claim:hover {
-      filter: brightness(1.03);
-    }
-    .btn-claim:active {
-      transform: scale(0.985);
-      filter: brightness(0.96);
-    }
-
-    /* Quiet Collected Footer Bar */
-    .footer-collected {
-      background-color: #17171C;
-      border: 1px solid rgba(255, 255, 255, 0.07);
-    }
-
-    /* Subtle Floating Feedback Toast */
-    .feedback-toast {
+    .phone-frame.sheet-closed .top-context::after {
       opacity: 0;
-      transform: translateY(-6px) scale(0.98);
+    }
+
+    .brand-wordmark {
+      position: relative;
+      z-index: 2;
+      font-size: 16.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: rgba(255, 255, 255, 0.68);
+      line-height: 1;
+      transition: color 0.25s ease;
+    }
+
+    .phone-frame.sheet-closed .brand-wordmark {
+      color: #FFFFFF;
+    }
+
+    .top-right {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .top-search-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background-color: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      color: rgba(255, 255, 255, 0.45);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .wallet-pill {
+      height: 34px;
+      padding: 0 12px 0 10px;
+      border-radius: 999px;
+      background-color: #16161B;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: var(--inner-hi);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: border-color 0.24s ease, transform 0.24s ease, background-color 0.24s ease;
+    }
+
+    .wallet-icon {
+      color: var(--gold);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .wallet-balance {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: #F4F4F5;
+      line-height: 1;
+    }
+
+    @keyframes walletGoldPulse {
+      0% {
+        transform: scale(1);
+        border-color: rgba(255, 255, 255, 0.11);
+      }
+      45% {
+        transform: scale(1.06);
+        border-color: rgba(245, 184, 65, 0.78);
+        background-color: #211C12;
+      }
+      100% {
+        transform: scale(1);
+        border-color: rgba(255, 255, 255, 0.11);
+        background-color: #16161B;
+      }
+    }
+
+    .wallet-pill.pulse {
+      animation: walletGoldPulse 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Dimmed Arcade Background with Re-Open Button (visible when sheet is closed) */
+    .arcade-underlay {
+      position: absolute;
+      inset: 64px 0 0 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background-color: var(--bg-obsidian);
+      opacity: 0;
       pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.26s ease;
     }
-    .feedback-toast.show {
+
+    .phone-frame.sheet-closed .arcade-underlay {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      pointer-events: auto;
     }
 
-    /* Wallet Bump Animation */
-    @keyframes walletBump {
-      0% { transform: scale(1); }
-      45% { transform: scale(1.07); border-color: rgba(234, 179, 8, 0.55); }
-      100% { transform: scale(1); }
-    }
-    .wallet-bump {
-      animation: walletBump 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    .reopen-meta {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+      text-align: center;
     }
 
-    /* Streak Number Tick Animation */
-    @keyframes streakPop {
+    .reopen-btn {
+      height: 44px;
+      padding: 0 20px;
+      border-radius: 13px;
+      background-color: #1A1A1F;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: var(--inner-hi);
+      color: #FFFFFF;
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .reopen-btn:hover {
+      background-color: #23232A;
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+
+    .reopen-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* ============================================================
+       4. DAILY REWARDS BOTTOM SHEET (~88% HEIGHT, ANCHORED BOTTOM)
+    ============================================================ */
+    .sheet-scrim {
+      position: absolute;
+      inset: 64px 0 0 0;
+      z-index: 15;
+      background: rgba(0, 0, 0, 0.42);
+      opacity: 1;
+      pointer-events: auto;
+      transition: opacity 0.28s ease;
+    }
+
+    .phone-frame.sheet-closed .sheet-scrim {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .dr-sheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 88%;
+      z-index: 20;
+      background-color: var(--bg-sheet);
+      border-top: 1px solid var(--border-hair);
+      border-radius: 26px 26px 0 0;
+      box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.78), var(--inner-hi);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transform: translateY(0);
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .phone-frame.sheet-closed .dr-sheet {
+      transform: translateY(104%);
+      pointer-events: none;
+    }
+
+    /* Zone 1: Fixed Non-Scrolling Header */
+    .dr-header {
+      flex-shrink: 0;
+      padding: 10px 18px 14px;
+      background-color: var(--bg-sheet);
+      border-bottom: 1px solid var(--border-hair);
+      z-index: 5;
+    }
+
+    .dr-handle {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background-color: rgba(255, 255, 255, 0.16);
+      margin: 0 auto 12px;
+    }
+
+    .dr-header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .dr-title {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+      line-height: 1.1;
+    }
+
+    .dr-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .dr-view-toggle {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: 999px;
+      background-color: var(--bg-control);
+      border: 1px solid var(--border-hair);
+    }
+
+    .dr-view-btn {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      line-height: 1.1;
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+
+    .dr-view-btn.active {
+      background-color: var(--bg-control-active);
+      color: #FFFFFF;
+    }
+
+    .dr-close-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background-color: var(--bg-control);
+      border: 1px solid var(--border-hair);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    }
+
+    .dr-close-btn:hover {
+      background-color: #24242C;
+      color: #FFFFFF;
+    }
+
+    .dr-close-btn:active {
+      transform: scale(0.93);
+    }
+
+    /* Unified Borderless Streak Summary */
+    .dr-streak-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .dr-streak-main {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .dr-streak-num {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+      line-height: 1;
+      display: inline-block;
+    }
+
+    @keyframes numTick {
       0% { transform: translateY(4px); opacity: 0.35; }
       100% { transform: translateY(0); opacity: 1; }
     }
-    .streak-pop {
-      animation: streakPop 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+
+    .dr-streak-num.tick {
+      animation: numTick 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    #progressFill {
-      transition: width 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    .dr-streak-unit {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      line-height: 1;
+    }
+
+    .dr-reset-pill {
+      padding: 4px 9px;
+      border-radius: 999px;
+      background-color: #17171D;
+      border: 1px solid var(--border-hair);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .dr-sub-meta {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.2;
+    }
+
+    .dr-sub-meta strong {
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+
+    /* Razor-Clean 5px Progress Bar with 1.5px Dark Milestone Notches */
+    .dr-progress-track {
+      position: relative;
+      margin-top: 10px;
+      height: 5px;
+      width: 100%;
+      border-radius: 999px;
+      background-color: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .dr-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #D98A1C 0%, #F7C95B 100%);
+      transition: width 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .dr-notch {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background-color: var(--bg-sheet);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* Week Selector Tabs (Weekly View Only) */
+    .dr-week-tabs {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      padding: 12px 18px 4px;
+      background-color: var(--bg-sheet);
+    }
+
+    .dr-week-tab {
+      padding: 7px 4px;
+      border-radius: 11px;
+      background-color: #16161B;
+      border: 1px solid var(--border-hair);
+      box-shadow: var(--inner-hi);
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.2;
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+    }
+
+    .dr-week-tab:active {
+      transform: scale(0.97);
+    }
+
+    .dr-week-tab.active {
+      background-color: #23232B;
+      border-color: rgba(255, 255, 255, 0.18);
+      color: #FFFFFF;
+    }
+
+    .dr-week-tab span {
+      display: block;
+      margin-top: 2px;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .dr-week-tab.active span {
+      color: var(--text-secondary);
+    }
+
+    /* Zone 2: Scrollable Rewards Body */
+    .dr-body {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px 18px 18px;
+      scrollbar-width: none;
+    }
+
+    .dr-body::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Subtle Feedback Toast Inside Sheet */
+    .sheet-toast {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translate(-50%, -8px);
+      z-index: 30;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background-color: rgba(24, 24, 30, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+      font-size: 12px;
+      font-weight: 500;
+      color: #F4F4F5;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .sheet-toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    /* Weekly 3x2 Grid */
+    .dr-week-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+    }
+
+    /* All 30 Flush 4-Column Grid */
+    .dr-all-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    /* Standard Day Slot */
+    .dr-slot {
+      position: relative;
+      height: 96px;
+      padding: 10px 6px;
+      border-radius: 15px;
+      background-color: var(--bg-slot);
+      border: 1px solid var(--border-hair);
+      box-shadow: var(--inner-hi);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+      overflow: hidden;
+      transition: transform 0.13s ease, border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .dr-slot:active {
+      transform: scale(0.97);
+    }
+
+    .dr-all-grid .dr-slot {
+      height: 86px;
+      padding: 8px 4px;
+      border-radius: 13px;
+    }
+
+    .dr-slot-day {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      line-height: 1;
+    }
+
+    .dr-slot-val {
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #EAEAF0;
+      line-height: 1;
+    }
+
+    .dr-all-grid .dr-slot-val {
+      font-size: 12.5px;
+    }
+
+    /* Claimed Day Slot (Quiet Dimmed #141418 + Emerald Checkmark Badge) */
+    .dr-slot.claimed {
+      background-color: var(--bg-claimed);
+      border-color: var(--border-soft);
+      box-shadow: none;
+    }
+
+    .dr-slot.claimed .dr-slot-day,
+    .dr-slot.claimed .dr-slot-val,
+    .dr-slot.claimed .dr-coin-svg {
+      opacity: 0.42;
+    }
+
+    .dr-check-badge {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background-color: rgba(52, 211, 153, 0.16);
+      color: var(--emerald);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    /* Today Unclaimed Slot (Day 8) */
+    .dr-slot.today {
+      background: linear-gradient(180deg, #251E10 0%, #17140E 100%);
+      border-color: var(--gold-border);
+      box-shadow: inset 0 1px 0 rgba(255, 232, 163, 0.22);
+    }
+
+    .dr-slot.today .dr-slot-day {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--gold-bright);
+    }
+
+    .dr-slot.today .dr-slot-val {
+      color: #FFFFFF;
+    }
+
+    /* Weekly Full-Width Mystery Character Milestone Card */
+    .dr-char-banner {
+      position: relative;
+      width: 100%;
+      margin-top: 10px;
+      padding: 14px 16px;
+      border-radius: 17px;
+      background: var(--crimson-bg);
+      border: 1px solid var(--crimson-border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+      overflow: hidden;
+      transition: transform 0.13s ease, opacity 0.2s ease;
+    }
+
+    .dr-char-banner:active {
+      transform: scale(0.985);
+    }
+
+    .dr-char-banner.claimed .dr-banner-content,
+    .dr-char-banner.claimed .dr-banner-art {
+      opacity: 0.48;
+    }
+
+    .dr-char-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--crimson-accent);
+      margin-bottom: 4px;
+      line-height: 1;
+    }
+
+    .dr-char-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+      line-height: 1.2;
+    }
+
+    .dr-char-sub {
+      margin-top: 5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #D2B2BC;
+      line-height: 1;
+    }
+
+    /* Week 4 Finale Split: Day 29 (1fr) + Day 30 Grand Reward (2.15fr) */
+    .dr-finale-row {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: 1fr 2.15fr;
+      gap: 9px;
+    }
+
+    .dr-grand-card {
+      position: relative;
+      height: 96px;
+      padding: 12px 14px;
+      border-radius: 15px;
+      background: var(--grand-bg);
+      border: 1px solid var(--grand-border);
+      box-shadow: inset 0 1px 0 rgba(255, 232, 163, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      overflow: hidden;
+      transition: transform 0.13s ease;
+    }
+
+    .dr-grand-card:active {
+      transform: scale(0.98);
+    }
+
+    .dr-grand-tag {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--gold-bright);
+      margin-bottom: 4px;
+      line-height: 1;
+    }
+
+    .dr-grand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+      line-height: 1.15;
+    }
+
+    .dr-grand-val {
+      margin-top: 5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #E7CFA0;
+      line-height: 1;
+    }
+
+    /* All-30 Wide Spotlight Cells */
+    .dr-slot.dr-span-2 {
+      grid-column: span 2;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      padding: 10px 11px;
+      background: var(--crimson-bg);
+      border-color: var(--crimson-border);
+    }
+
+    .dr-slot.dr-span-2.claimed {
+      background: linear-gradient(135deg, #1E1115 0%, #151013 65%, #120E10 100%);
+      border-color: rgba(244, 63, 94, 0.15);
+    }
+
+    .dr-slot.dr-span-2.claimed .dr-wide-left,
+    .dr-slot.dr-span-2.claimed .dr-banner-art {
+      opacity: 0.45;
+    }
+
+    .dr-slot.dr-span-3 {
+      grid-column: span 3;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      padding: 10px 14px;
+      background: var(--grand-bg);
+      border-color: var(--grand-border);
+    }
+
+    .dr-wide-left {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+    }
+
+    .dr-wide-tag {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      line-height: 1;
+    }
+
+    .dr-wide-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: #FFFFFF;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .dr-wide-val {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #D2B2BC;
+      line-height: 1;
+    }
+
+    .dr-span-3 .dr-wide-val {
+      color: var(--gold-bright);
+    }
+
+    /* Zone 3: Pinned Footer (Zero Repetition) */
+    .dr-footer {
+      flex-shrink: 0;
+      padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
+      background-color: var(--bg-sheet);
+      border-top: 1px solid var(--border-hair);
+      z-index: 5;
+    }
+
+    .dr-claim-btn {
+      width: 100%;
+      height: 48px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #F8CA5C 0%, #DF9B24 100%);
+      color: #141008;
+      font-size: 14.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 18px rgba(0, 0, 0, 0.35);
+      transition: transform 0.13s ease, filter 0.15s ease;
+    }
+
+    .dr-claim-btn:hover {
+      filter: brightness(1.03);
+    }
+
+    .dr-claim-btn:active {
+      transform: scale(0.98);
+      filter: brightness(0.96);
+    }
+
+    .dr-claimed-bar {
+      width: 100%;
+      height: 46px;
+      padding: 0 14px;
+      border-radius: 14px;
+      background-color: #17171C;
+      border: 1px solid var(--border-hair);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .dr-claimed-check {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background-color: rgba(52, 211, 153, 0.14);
+      color: var(--emerald);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
 
     /* Flying Coin Particle */
@@ -216,386 +954,235 @@
       pointer-events: none;
       will-change: transform, opacity;
     }
+
+    /* Discreet External Desktop Toggle Link (Strictly Outside Phone Frame) */
+    .desktop-preview-bar {
+      display: none;
+      margin-top: 12px;
+      font-size: 12px;
+      color: #686875;
+    }
+
+    @media (min-width: 460px) {
+      .desktop-preview-bar {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+    }
+
+    .desktop-preview-link {
+      font-size: 12px;
+      font-weight: 500;
+      color: #8A8A96;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      transition: color 0.15s ease;
+    }
+
+    .desktop-preview-link:hover {
+      color: #FFFFFF;
+    }
   </style>
 </head>
-<body class="w-full h-full flex flex-col items-center justify-center sm:p-4">
+<body>
 
   <!-- ============================================================
-       SHARED BESPOKE SVG DEFINITIONS (METALLIC COIN, CARDS, CROWN)
-       Zero flame icons or emojis anywhere in this document.
+       SHARED BESPOKE SVG DEFS (METALLIC COIN, CARDS, CROWN)
+       Zero flame icons or emojis anywhere in this file.
   ============================================================ -->
-  <svg width="0" height="0" class="absolute pointer-events-none" aria-hidden="true">
+  <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
     <defs>
-      <!-- Brushed Metallic Gold Coin -->
-      <linearGradient id="coinOuter" x1="15%" y1="10%" x2="85%" y2="90%">
-        <stop offset="0%" stop-color="#FEF08A" />
-        <stop offset="48%" stop-color="#EAB308" />
-        <stop offset="100%" stop-color="#A16207" />
+      <linearGradient id="wrCoinOuter" x1="15%" y1="10%" x2="85%" y2="90%">
+        <stop offset="0%" stop-color="#FFE694" />
+        <stop offset="52%" stop-color="#F2B134" />
+        <stop offset="100%" stop-color="#B97510" />
       </linearGradient>
-      <radialGradient id="coinInner" cx="35%" cy="30%" r="70%">
+      <radialGradient id="wrCoinInner" cx="35%" cy="30%" r="70%">
         <stop offset="0%" stop-color="#FDE047" />
-        <stop offset="55%" stop-color="#CA8A04" />
-        <stop offset="100%" stop-color="#854D0E" />
+        <stop offset="58%" stop-color="#CA8A04" />
+        <stop offset="100%" stop-color="#8A540E" />
       </radialGradient>
-
-      <!-- Collectible Card Gradients -->
-      <linearGradient id="cardBackGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#2D141D" />
-        <stop offset="100%" stop-color="#140D11" />
+      <linearGradient id="wrCrownGold" x1="10%" y1="0%" x2="90%" y2="100%">
+        <stop offset="0%" stop-color="#FFE694" />
+        <stop offset="52%" stop-color="#F2B134" />
+        <stop offset="100%" stop-color="#B97510" />
       </linearGradient>
-      <linearGradient id="cardFrontGrad" x1="10%" y1="0%" x2="90%" y2="100%">
-        <stop offset="0%" stop-color="#3B1522" />
-        <stop offset="55%" stop-color="#211018" />
-        <stop offset="100%" stop-color="#120C10" />
-      </linearGradient>
-      <linearGradient id="cardTrimGold" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#FDE047" />
-        <stop offset="50%" stop-color="#EAB308" />
-        <stop offset="100%" stop-color="#92400E" />
+      <linearGradient id="wrCardCenter" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#471828" />
+        <stop offset="58%" stop-color="#29111A" />
+        <stop offset="100%" stop-color="#170B10" />
       </linearGradient>
 
-      <!-- Brushed Gold Crown Gradient -->
-      <linearGradient id="crownGold" x1="10%" y1="0%" x2="90%" y2="100%">
-        <stop offset="0%" stop-color="#FEF08A" />
-        <stop offset="50%" stop-color="#EAB308" />
-        <stop offset="100%" stop-color="#A16207" />
-      </linearGradient>
-
-      <!-- Reusable Metallic Gold Coin Symbol -->
-      <symbol id="ico-coin" viewBox="0 0 36 36">
-        <circle cx="18" cy="18" r="16.5" fill="url(#coinOuter)" />
-        <circle cx="18" cy="18" r="14" fill="url(#coinInner)" />
-        <circle cx="18" cy="18" r="11.8" fill="none" stroke="#FEF9C3" stroke-opacity="0.52" stroke-width="1.15" />
-        <path d="M18 11L21.5 18L18 25L14.5 18L18 11Z" fill="#FEF9C3" fill-opacity="0.9" />
-        <ellipse cx="12.5" cy="11.5" rx="3.8" ry="1.6" transform="rotate(-34 12.5 11.5)" fill="#FFFFFF" fill-opacity="0.45" />
+      <symbol id="ico-gold-coin" viewBox="0 0 28 28">
+        <circle cx="14" cy="14" r="12.2" fill="url(#wrCoinOuter)" />
+        <circle cx="14" cy="14" r="10" fill="url(#wrCoinInner)" />
+        <circle cx="14" cy="14" r="8.6" fill="none" stroke="#FFF2BE" stroke-opacity="0.52" stroke-width="1.1" />
+        <path d="M14 9.2L16.5 14L14 18.8L11.5 14L14 9.2Z" fill="#FFF5CE" />
+        <ellipse cx="10.2" cy="9.4" rx="2.8" ry="1.15" transform="rotate(-35 10.2 9.4)" fill="#FFFFFF" fill-opacity="0.42" />
       </symbol>
 
-      <!-- Dark Coin Icon for Primary Gold Button -->
-      <symbol id="ico-coin-dark" viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2" />
-        <path d="M12 7.2L14.6 12L12 16.8L9.4 12L12 7.2Z" fill="currentColor" />
+      <symbol id="ico-coin-btn" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="2" />
+        <path d="M12 7.2L14.5 12L12 16.8L9.5 12L12 7.2Z" fill="currentColor" />
       </symbol>
     </defs>
   </svg>
 
-  <!-- ============================================================
-       CENTERED MOBILE VIEWPORT (100% CLEAN SHIPPING MINI APP UI)
-  ============================================================ -->
-  <div id="phoneFrame" class="phone-frame">
+  <div class="stage">
+    <div id="phoneFrame" class="phone-frame">
 
-    <!-- ============================================================
-         AUTHENTIC DIMMED WAIFU REALM BACKGROUND HEADER
-    ============================================================ -->
-    <div id="bgHeader" class="shrink-0 h-[72px] px-4 pt-3 pb-2 flex items-center justify-between bg-[#09090B] relative select-none">
-      <!-- Left: Brand Wordmark + Tagline -->
-      <div class="flex flex-col">
-        <span class="text-[16px] font-bold tracking-[-0.02em] text-white/45 leading-tight">Waifu Realm</span>
-        <span class="text-[9.5px] font-medium tracking-[0.12em] text-white/25 uppercase mt-0.5">COLLECT · TRADE · WIN</span>
-      </div>
-
-      <!-- Right: Search, Live Wallet Pill (2,450 -> 2,850), Bell -->
-      <div class="flex items-center gap-1.5">
-        <div class="w-8 h-8 rounded-full bg-white/[0.04] border border-white/[0.06] flex items-center justify-center text-white/35">
-          <svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20L16.2 16.2" />
-          </svg>
-        </div>
-
-        <div
-          id="walletPill"
-          class="h-8 px-2.5 rounded-full bg-[#15151A] border border-white/[0.09] flex items-center gap-1.5 transition-colors"
-        >
-          <svg width="14.5" height="14.5" viewBox="0 0 36 36" class="shrink-0" aria-hidden="true">
-            <use href="#ico-coin" />
-          </svg>
-          <span id="walletBalanceText" class="text-[12.5px] font-semibold text-[#F4F4F5] tabular">2,450</span>
-        </div>
-
-        <div class="w-8 h-8 rounded-full bg-white/[0.04] border border-white/[0.06] flex items-center justify-center text-white/35">
-          <svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-          </svg>
-        </div>
-      </div>
-
-      <!-- Subtle Dimming Scrim -->
-      <div class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 to-black/55"></div>
-    </div>
-
-    <!-- Clean Tap-to-Reopen Background Card (Shown only if user closes sheet with ×) -->
-    <div id="closedBgState" class="hidden absolute inset-x-0 top-[72px] bottom-0 px-4 pt-6 z-10 bg-[#09090B]">
-      <h2 class="text-[22px] font-bold tracking-[-0.02em] text-white mb-3.5">Arcade</h2>
-      <button
-        type="button"
-        onclick="openSheet()"
-        class="tactile w-full text-left rounded-[20px] bg-[#141418] border border-white/[0.08] p-4 flex items-center justify-between"
-      >
-        <div>
-          <div class="flex items-baseline gap-1.5">
-            <span id="bgStreakNum" class="text-[24px] font-bold text-white tabular leading-none">7</span>
-            <span class="text-[13.5px] font-medium text-[#A1A1AA]">day streak</span>
-          </div>
-          <p class="mt-1.5 text-[12px] text-[#71717A]">Tap to open 30-day rewards</p>
-        </div>
-        <span class="h-8 px-3 rounded-full bg-[#24242B] text-[12px] font-semibold text-white flex items-center">
-          Open
-        </span>
-      </button>
-    </div>
-
-    <!-- ============================================================
-         DAILY REWARDS BOTTOM SHEET
-    ============================================================ -->
-    <section
-      id="rewardsSheet"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Daily Rewards"
-      class="rewards-sheet relative z-20 flex-1 min-h-0 flex flex-col overflow-hidden"
-    >
       <!-- ============================================================
-           1. CLEAN NON-SCROLLING SHEET HEADER (ZERO FLAME ICONS)
+           SUBTLY DIMMED WAIFU REALM TOP CONTEXT HEADER
       ============================================================ -->
-      <header class="shrink-0 px-4 pt-2.5 pb-3.5 bg-[#121216] border-b border-white/[0.07] z-20">
-        <!-- Centered Top Drag Handle (36px x 4px) -->
-        <div class="w-9 h-1 rounded-full bg-white/[0.16] mx-auto mb-3"></div>
+      <header class="top-context">
+        <span class="brand-wordmark">Waifu Realm</span>
+        <div class="top-right">
+          <button type="button" class="top-search-btn" aria-label="Search" tabindex="-1">
+            <svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20L16.2 16.2" />
+            </svg>
+          </button>
 
-        <!-- Row 1: Title + Segmented Toggle (Weekly | All 30) + Close × -->
-        <div class="flex items-center justify-between gap-2">
-          <h1 class="text-[19px] font-bold tracking-[-0.02em] text-white leading-none">Daily Rewards</h1>
-
-          <div class="flex items-center gap-2 shrink-0">
-            <!-- Sleek Compact Segmented Pill Toggle -->
-            <div class="p-[3px] rounded-full bg-[#1A1A20] border border-white/[0.07] flex items-center">
-              <button
-                id="btnModeWeekly"
-                type="button"
-                onclick="setViewMode('weekly')"
-                class="tactile h-[26px] px-2.5 rounded-full text-[11.5px] font-semibold bg-[#282830] text-white"
-              >
-                Weekly
-              </button>
-              <button
-                id="btnModeAll30"
-                type="button"
-                onclick="setViewMode('all30')"
-                class="tactile h-[26px] px-2.5 rounded-full text-[11.5px] font-semibold text-[#8A8A96] hover:text-white"
-              >
-                All 30
-              </button>
-            </div>
-
-            <!-- Circular Close Button (32px) -->
-            <button
-              type="button"
-              onclick="closeSheet()"
-              aria-label="Close daily rewards"
-              class="tactile w-8 h-8 rounded-full bg-[#1A1A20] hover:bg-[#24242C] border border-white/[0.08] text-[#A1A1AA] hover:text-white flex items-center justify-center"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
-                <path d="M18 6L6 18M6 6L18 18" />
+          <div id="walletPill" class="wallet-pill" aria-label="Wallet balance">
+            <span class="wallet-icon" aria-hidden="true">
+              <svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18a2 2 0 0 1 2 2v1.5" />
+                <rect x="3" y="7.5" width="18" height="11.5" rx="2.5" />
+                <path d="M16.5 13.25h.01" stroke-width="2.8" />
               </svg>
-            </button>
+            </span>
+            <span id="walletBalance" class="wallet-balance">2,450</span>
           </div>
-        </div>
-
-        <!-- Row 2: Flat, Borderless Streak Summary (Pure Editorial Typography) -->
-        <div class="mt-3.5 flex items-end justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-baseline gap-1.5">
-              <span id="streakNumber" class="text-[28px] font-bold tracking-[-0.02em] text-white leading-none tabular">7</span>
-              <span class="text-[14px] font-medium text-[#A1A1AA] leading-none">day streak</span>
-            </div>
-            <p id="streakSubline" class="mt-1.5 text-[12px] text-[#71717A] leading-none tabular">
-              Day 8 of 30 · Next character on Day 14
-            </p>
-          </div>
-
-          <span id="headerCountdown" class="text-[12px] font-medium text-[#8A8A96] leading-none tabular shrink-0 pb-[1px]">
-            Resets 14h 04m
-          </span>
-        </div>
-
-        <!-- Row 3: Razor-Clean Proportional 5px Progress Bar (Subtle 1px Notch Dividers Only) -->
-        <div class="mt-3 relative h-[5px] w-full rounded-full bg-[#222228] overflow-hidden">
-          <div
-            id="progressFill"
-            class="h-full rounded-full"
-            style="width: 23.33%; background: linear-gradient(90deg, #CA8A04 0%, #FACC15 100%);"
-          ></div>
-          <!-- Subtle 1px vertical notch dividers at Days 7, 14, 21, 28 -->
-          <span class="absolute top-0 bottom-0 w-px bg-[#121216]/85 pointer-events-none" style="left: 23.33%;"></span>
-          <span class="absolute top-0 bottom-0 w-px bg-[#121216]/85 pointer-events-none" style="left: 46.67%;"></span>
-          <span class="absolute top-0 bottom-0 w-px bg-[#121216]/85 pointer-events-none" style="left: 70.00%;"></span>
-          <span class="absolute top-0 bottom-0 w-px bg-[#121216]/85 pointer-events-none" style="left: 93.33%;"></span>
         </div>
       </header>
 
-      <!-- ============================================================
-           2. SCROLLABLE BODY (WEEKLY VIEW & ALL-30 FLUSH GRID)
-      ============================================================ -->
-      <div id="sheetBody" class="relative flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3.5 pb-5">
-
-        <!-- Subtle Click Feedback Toast (Locked Days / Claim Confirmation) -->
-        <div
-          id="feedbackToast"
-          role="status"
-          aria-live="polite"
-          class="feedback-toast sticky top-0 z-30 h-0 overflow-visible flex justify-center"
-        >
-          <div class="h-8 px-3.5 rounded-full bg-[#1D1D24]/95 backdrop-blur-md border border-white/[0.10] shadow-[0_10px_24px_rgba(0,0,0,0.65)] inline-flex items-center gap-2 text-[12px] font-medium text-[#F4F4F5] whitespace-nowrap">
-            <span id="toastDot" class="w-1.5 h-1.5 rounded-full bg-[#EAB308] shrink-0"></span>
-            <span id="toastText">Unlocks on Day 14</span>
-          </div>
-        </div>
-
-        <!-- WEEKLY VIEW (DEFAULT: WEEK 2) -->
-        <div id="weeklyView">
-          <!-- 4-Column Segmented Week Switcher -->
-          <div class="grid grid-cols-4 gap-1 p-1 rounded-[14px] bg-[#18181D] border border-white/[0.06] mb-3">
-            <button type="button" data-week="1" onclick="selectWeek(1)" class="week-tab tactile h-[34px] rounded-[10px] text-[12px] font-semibold flex items-center justify-center gap-1.5 text-[#8A8A96]">
-              <span>Week 1</span>
-              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="#34D399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3.2 8.4L6.4 11.6L12.8 4.8" />
-              </svg>
-            </button>
-            <button type="button" data-week="2" onclick="selectWeek(2)" class="week-tab tactile h-[34px] rounded-[10px] text-[12px] font-semibold flex items-center justify-center gap-1.5 bg-[#24242B] text-white">
-              <span>Week 2</span>
-              <span id="week2Dot" class="w-1.5 h-1.5 rounded-full bg-[#EAB308]"></span>
-            </button>
-            <button type="button" data-week="3" onclick="selectWeek(3)" class="week-tab tactile h-[34px] rounded-[10px] text-[12px] font-semibold flex items-center justify-center gap-1.5 text-[#8A8A96]">
-              <span>Week 3</span>
-            </button>
-            <button type="button" data-week="4" onclick="selectWeek(4)" class="week-tab tactile h-[34px] rounded-[10px] text-[12px] font-semibold flex items-center justify-center gap-1.5 text-[#8A8A96]">
-              <span>Week 4</span>
-            </button>
-          </div>
-
-          <!-- Dynamic Weekly Content (3x2 Grid + Character Banner + Week 4 Finale Row) -->
-          <div id="weeklyContent" class="space-y-2.5"></div>
-        </div>
-
-        <!-- ALL-30 VIEW (100% FLUSH 4-COLUMN GRID — ZERO ORPHAN GAPS) -->
-        <div id="all30View" class="hidden">
-          <div id="all30Grid" class="grid grid-cols-4 gap-2"></div>
-        </div>
-
+      <!-- Minimal Re-Open State (Visible only after clicking Close ×) -->
+      <div class="arcade-underlay">
+        <p id="underlayMeta" class="reopen-meta">7 day streak · Day 8 ready to claim</p>
+        <button id="reopenBtn" type="button" class="reopen-btn">Open Daily Rewards</button>
       </div>
 
+      <!-- Background Dim Scrim -->
+      <div id="sheetScrim" class="sheet-scrim" aria-hidden="true"></div>
+
       <!-- ============================================================
-           3. PINNED BOTTOM FOOTER (SOLID #121216, HAIRLINE TOP BORDER)
+           DAILY REWARDS BOTTOM SHEET (OPEN BY DEFAULT)
       ============================================================ -->
-      <footer class="shrink-0 px-4 pt-3 pb-4 bg-[#121216] border-t border-white/[0.07] z-20">
-        <!-- Unclaimed State -->
-        <div id="footerUnclaimed">
-          <button
-            id="claimBtn"
-            type="button"
-            onclick="claimTodayReward(this)"
-            class="btn-claim w-full h-[50px] rounded-[14px] text-[15px] font-bold tracking-[-0.015em] flex items-center justify-center gap-2"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" class="shrink-0" aria-hidden="true">
-              <use href="#ico-coin-dark" />
-            </svg>
-            <span>Claim 400 Coins</span>
-          </button>
-        </div>
+      <section id="drSheet" class="dr-sheet" role="dialog" aria-modal="true" aria-labelledby="drTitle">
 
-        <!-- Claimed State (Quiet Single-Line Collected Bar) -->
-        <div id="footerClaimed" class="hidden">
-          <div class="footer-collected w-full h-[50px] px-4 rounded-[14px] flex items-center justify-center gap-2">
-            <span class="w-5 h-5 rounded-full bg-[#34D399]/15 flex items-center justify-center text-[#34D399] shrink-0">
-              <svg width="11.5" height="11.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3.2 8.4L6.4 11.6L12.8 4.8" />
-              </svg>
-            </span>
-            <span id="footerCollectedText" class="text-[13px] font-medium text-[#D4D4D8] tabular">
-              Day 8 claimed · Next reward in 14h 04m
-            </span>
+        <!-- 1. FIXED NON-SCROLLING HEADER -->
+        <header class="dr-header">
+          <div class="dr-handle" aria-hidden="true"></div>
+
+          <div class="dr-header-bar">
+            <h1 id="drTitle" class="dr-title">Daily Rewards</h1>
+            <div class="dr-header-actions">
+              <div class="dr-view-toggle" role="tablist" aria-label="Calendar view">
+                <button id="viewWeeklyBtn" type="button" class="dr-view-btn active" role="tab" aria-selected="true">Weekly</button>
+                <button id="viewAllBtn" type="button" class="dr-view-btn" role="tab" aria-selected="false">All 30</button>
+              </div>
+              <button id="closeBtn" type="button" class="dr-close-btn" aria-label="Close Daily Rewards">
+                <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
           </div>
+
+          <!-- Unified Borderless Streak Summary (Zero Flame Icons) -->
+          <div class="dr-streak-row">
+            <div class="dr-streak-main">
+              <span id="streakNum" class="dr-streak-num">7</span>
+              <span class="dr-streak-unit">day streak</span>
+            </div>
+            <span id="resetPill" class="dr-reset-pill">Resets 14h 04m</span>
+          </div>
+
+          <div class="dr-sub-meta">
+            <span id="dayProgressText">Day 8 of 30</span>
+            <span id="nextCharText"><strong>6 days</strong> to next character</span>
+          </div>
+
+          <!-- Razor-Clean 5px Progress Bar with 1.5px Milestone Notches -->
+          <div class="dr-progress-track" aria-hidden="true">
+            <div id="progressFill" class="dr-progress-fill" style="width: 23.33%;"></div>
+            <span class="dr-notch" style="left: 23.33%;"></span>
+            <span class="dr-notch" style="left: 46.66%;"></span>
+            <span class="dr-notch" style="left: 70%;"></span>
+            <span class="dr-notch" style="left: 93.33%;"></span>
+          </div>
+        </header>
+
+        <!-- 2. WEEK SELECTOR TABS (WEEKLY VIEW ONLY) -->
+        <nav id="weekTabs" class="dr-week-tabs" aria-label="Reward weeks">
+          <button type="button" class="dr-week-tab" data-week="1">Week 1<span>Days 1–7</span></button>
+          <button type="button" class="dr-week-tab active" data-week="2">Week 2<span>Days 8–14</span></button>
+          <button type="button" class="dr-week-tab" data-week="3">Week 3<span>Days 15–21</span></button>
+          <button type="button" class="dr-week-tab" data-week="4">Week 4<span>Days 22–30</span></button>
+        </nav>
+
+        <!-- 3. SCROLLABLE REWARDS BODY -->
+        <div id="drBody" class="dr-body">
+          <div id="sheetToast" class="sheet-toast" role="status" aria-live="polite"></div>
+          <div id="rewardsContent"></div>
         </div>
-      </footer>
-    </section>
 
+        <!-- 4. PINNED FOOTER (ZERO REPETITION) -->
+        <footer id="drFooter" class="dr-footer"></footer>
+
+      </section>
+    </div>
+
+    <!-- Discreet Desktop-Only External Toggle Link (Strictly Outside Phone Frame) -->
+    <div class="desktop-preview-bar">
+      <button id="externalToggleBtn" type="button" class="desktop-preview-link">Preview Claimed State</button>
+    </div>
   </div>
 
-  <!-- ============================================================
-       DISCREET EXTERNAL TEST CONTROL (STRICTLY OUTSIDE PHONE FRAME)
-  ============================================================ -->
-  <div class="hidden sm:flex items-center gap-3 mt-3 text-[12px] text-[#71717A]">
-    <span>Interactive prototype</span>
-    <span class="text-white/15">·</span>
-    <button
-      id="externalResetBtn"
-      type="button"
-      onclick="toggleReplayState()"
-      class="text-[#A1A1AA] hover:text-white underline underline-offset-4 transition-colors"
-    >
-      Preview Claimed State
-    </button>
-  </div>
-
-  <!-- ============================================================
-       INTERACTIVE LOGIC: REWARDS, RENDERERS, CLAIM & LIVE IST TIMER
-  ============================================================ -->
   <script>
     (function () {
       'use strict';
 
-      // Exact 30-Day Waifu Realm Economy
+      // ============================================================
+      // 1. EXACT 30-DAY REWARD SCHEDULE
+      // ============================================================
       const REWARDS = [
-        { day: 1,  coins: 100,  type: 'coin' },
-        { day: 2,  coins: 150,  type: 'coin' },
-        { day: 3,  coins: 200,  type: 'coin' },
-        { day: 4,  coins: 250,  type: 'coin' },
-        { day: 5,  coins: 300,  type: 'coin' },
-        { day: 6,  coins: 350,  type: 'coin' },
-        { day: 7,  coins: 500,  type: 'character' },
-
-        { day: 8,  coins: 400,  type: 'coin' },
-        { day: 9,  coins: 450,  type: 'coin' },
-        { day: 10, coins: 500,  type: 'coin' },
-        { day: 11, coins: 550,  type: 'coin' },
-        { day: 12, coins: 600,  type: 'coin' },
-        { day: 13, coins: 650,  type: 'coin' },
-        { day: 14, coins: 750,  type: 'character' },
-
-        { day: 15, coins: 800,  type: 'coin' },
-        { day: 16, coins: 850,  type: 'coin' },
-        { day: 17, coins: 900,  type: 'coin' },
-        { day: 18, coins: 950,  type: 'coin' },
-        { day: 19, coins: 1000, type: 'coin' },
-        { day: 20, coins: 1100, type: 'coin' },
-        { day: 21, coins: 1250, type: 'character' },
-
-        { day: 22, coins: 1300, type: 'coin' },
-        { day: 23, coins: 1400, type: 'coin' },
-        { day: 24, coins: 1500, type: 'coin' },
-        { day: 25, coins: 1600, type: 'coin' },
-        { day: 26, coins: 1700, type: 'coin' },
-        { day: 27, coins: 1800, type: 'coin' },
-        { day: 28, coins: 2000, type: 'character' },
-
-        { day: 29, coins: 2200, type: 'coin' },
-        { day: 30, coins: 3000, type: 'finale' }
+        { day: 1,  coins: 100 },  { day: 2,  coins: 150 },  { day: 3,  coins: 200 },
+        { day: 4,  coins: 250 },  { day: 5,  coins: 300 },  { day: 6,  coins: 350 },
+        { day: 7,  coins: 500,  type: 'character', title: 'Mystery Character' },
+        { day: 8,  coins: 400 },  { day: 9,  coins: 450 },  { day: 10, coins: 500 },
+        { day: 11, coins: 550 },  { day: 12, coins: 600 },  { day: 13, coins: 650 },
+        { day: 14, coins: 750,  type: 'character', title: 'Mystery Character' },
+        { day: 15, coins: 800 },  { day: 16, coins: 850 },  { day: 17, coins: 900 },
+        { day: 18, coins: 950 },  { day: 19, coins: 1000 }, { day: 20, coins: 1100 },
+        { day: 21, coins: 1250, type: 'character', title: 'Mystery Character' },
+        { day: 22, coins: 1300 }, { day: 23, coins: 1400 }, { day: 24, coins: 1500 },
+        { day: 25, coins: 1600 }, { day: 26, coins: 1700 }, { day: 27, coins: 1800 },
+        { day: 28, coins: 2000, type: 'character', title: 'Mystery Character' },
+        { day: 29, coins: 2200 },
+        { day: 30, coins: 3000, type: 'grand',     title: 'Grand Reward' }
       ];
+
+      const BASE_WALLET = 2450;
 
       const state = {
         todayDay: 8,
-        todayClaimed: false,
-        walletCoins: 2450,
-        activeWeek: 2,
-        viewMode: 'weekly', // 'weekly' | 'all30'
+        claimedToday: false,
         isClaiming: false,
-        toastTimer: null,
-        countdownShort: '14h 04m'
+        walletCoins: BASE_WALLET,
+        view: 'weekly',   // 'weekly' | 'all'
+        activeWeek: 2,    // 1..4
+        countdown: '14h 04m',
+        toastTimer: null
       };
 
-      // Subtle Synthesized Audio (Zero external URLs, try/catch guarded)
+      // ============================================================
+      // 2. AUDIO CHIME (SYNTHESIZED, ZERO EXTERNAL ASSETS)
+      // ============================================================
       let audioCtx = null;
-      function playTone(kind) {
+      function playSound(kind) {
         try {
           const AC = window.AudioContext || window.webkitAudioContext;
           if (!AC) return;
@@ -604,430 +1191,321 @@
             const p = audioCtx.resume();
             if (p && typeof p.catch === 'function') p.catch(function () {});
           }
-          const now = audioCtx.currentTime;
-          const seq = kind === 'claim'
-            ? [[587.33, 0, 0.08, 0.045], [880, 0.07, 0.11, 0.055], [1174.66, 0.14, 0.2, 0.05]]
-            : [[520, 0, 0.035, 0.022]];
-          seq.forEach(function (n) {
+          const t = audioCtx.currentTime;
+          const notes = kind === 'claim'
+            ? [[587.33, 0, 0.08, 0.04], [880, 0.065, 0.11, 0.05], [1174.66, 0.13, 0.2, 0.045]]
+            : [[480, 0, 0.032, 0.018]];
+          notes.forEach(function (n) {
             const osc = audioCtx.createOscillator();
             const g = audioCtx.createGain();
             osc.type = 'sine';
-            osc.frequency.setValueAtTime(n[0], now + n[1]);
-            g.gain.setValueAtTime(0.0001, now + n[1]);
-            g.gain.linearRampToValueAtTime(n[3], now + n[1] + 0.008);
-            g.gain.exponentialRampToValueAtTime(0.0001, now + n[1] + n[2]);
+            osc.frequency.setValueAtTime(n[0], t + n[1]);
+            g.gain.setValueAtTime(0.0001, t + n[1]);
+            g.gain.linearRampToValueAtTime(n[3], t + n[1] + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + n[1] + n[2]);
             osc.connect(g);
             g.connect(audioCtx.destination);
-            osc.start(now + n[1]);
-            osc.stop(now + n[1] + n[2] + 0.02);
+            osc.start(t + n[1]);
+            osc.stop(t + n[1] + n[2] + 0.02);
           });
         } catch (err) {}
       }
 
+      // ============================================================
+      // 3. HELPERS & BESPOKE VECTOR SVGs
+      // ============================================================
       function fmt(n) {
         return n.toLocaleString('en-US');
       }
 
-      function getCompletedCount() {
-        return state.todayClaimed ? state.todayDay : state.todayDay - 1;
+      function getStreakCount() {
+        return state.claimedToday ? state.todayDay : state.todayDay - 1;
       }
 
-      function isClaimed(day) {
-        return day < state.todayDay || (day === state.todayDay && state.todayClaimed);
+      function getItemStatus(day) {
+        if (day < state.todayDay) return 'claimed';
+        if (day === state.todayDay) return state.claimedToday ? 'claimed' : 'today';
+        return 'upcoming';
       }
 
-      function isTodayUnclaimed(day) {
-        return day === state.todayDay && !state.todayClaimed;
-      }
-
-      // ============================================================
-      // BESPOKE MINIMALIST VECTOR ARTWORK (FANNED CARDS & GOLD CROWN)
-      // ============================================================
-      function getFannedCardsSVG(compact) {
-        const sizeCls = compact ? 'w-[50px] h-[42px]' : 'w-[74px] h-[54px]';
-        return `
-          <svg viewBox="0 0 84 60" class="${sizeCls} shrink-0 select-none pointer-events-none" aria-hidden="true">
-            <!-- Back Card -->
-            <g transform="translate(29, 31) rotate(-14)">
-              <rect x="-14" y="-21" width="28" height="42" rx="4.5" fill="url(#cardBackGrad)" stroke="#EAB308" stroke-opacity="0.34" stroke-width="1" />
-              <rect x="-10.5" y="-17.5" width="21" height="35" rx="2.5" fill="none" stroke="#FDA4AF" stroke-opacity="0.16" stroke-width="0.75" />
-            </g>
-            <!-- Front Card -->
-            <g transform="translate(52, 30) rotate(8)">
-              <rect x="-15" y="-22" width="30" height="44" rx="5" fill="#000000" fill-opacity="0.42" transform="translate(-1.5, 2.5)" />
-              <rect x="-15" y="-22" width="30" height="44" rx="5" fill="url(#cardFrontGrad)" stroke="url(#cardTrimGold)" stroke-width="1.2" />
-              <rect x="-11.5" y="-18.5" width="23" height="37" rx="3" fill="none" stroke="#EAB308" stroke-opacity="0.26" stroke-width="0.7" />
-              <!-- Clean Geometric Emblem / Silhouette -->
-              <path d="M0 -10.5L7 0L0 10.5L-7 0Z" fill="#E11D48" fill-opacity="0.26" stroke="#FDA4AF" stroke-opacity="0.72" stroke-width="1" />
-              <circle cx="0" cy="0" r="2.2" fill="#FEF08A" />
-              <!-- Subtle Diagonal Foil Glint -->
-              <polygon points="-11.5,-7 8,-18.5 11.5,-18.5 11.5,-13 -11.5,0.5" fill="#FFFFFF" fill-opacity="0.14" />
-            </g>
-          </svg>
-        `;
-      }
-
-      function getGoldCrownSVG(compact) {
-        const sizeCls = compact ? 'w-[38px] h-[32px]' : 'w-[54px] h-[44px]';
-        return `
-          <svg viewBox="0 0 64 52" class="${sizeCls} shrink-0 select-none pointer-events-none" aria-hidden="true">
-            <path d="M10 35 L7 15 L21 23 L32 9 L43 23 L57 15 L54 35 Z" fill="url(#crownGold)" stroke="#FEF9C3" stroke-opacity="0.55" stroke-width="1" stroke-linejoin="round" />
-            <rect x="10" y="35" width="44" height="6.5" rx="2.5" fill="#A16207" stroke="#FDE047" stroke-opacity="0.45" stroke-width="0.85" />
-            <path d="M32 20L35.2 25.5L32 31L28.8 25.5Z" fill="#E11D48" stroke="#FFE4E6" stroke-width="0.7" />
-            <circle cx="7" cy="13.5" r="2.2" fill="#FEF08A" />
-            <circle cx="32" cy="7.5" r="2.6" fill="#FEF08A" />
-            <circle cx="57" cy="13.5" r="2.2" fill="#FEF08A" />
-          </svg>
-        `;
-      }
-
-      // ============================================================
-      // RENDER HEADER & PROGRESS BAR
-      // ============================================================
-      function renderHeader(animatePop) {
-        const completed = getCompletedCount();
-        const numEl = document.getElementById('streakNumber');
-        const bgNumEl = document.getElementById('bgStreakNum');
-        const fillEl = document.getElementById('progressFill');
-        const week2Dot = document.getElementById('week2Dot');
-
-        numEl.textContent = String(completed);
-        if (bgNumEl) bgNumEl.textContent = String(completed);
-
-        if (animatePop) {
-          numEl.classList.remove('streak-pop');
-          void numEl.offsetWidth;
-          numEl.classList.add('streak-pop');
-        }
-
-        const pct = Math.min(100, (completed / 30) * 100);
-        fillEl.style.width = `${pct.toFixed(2)}%`;
-
-        if (week2Dot) {
-          week2Dot.classList.toggle('hidden', state.todayClaimed);
+      function getISTResetCountdown() {
+        try {
+          const istMs = Date.now() + 5.5 * 3600 * 1000;
+          const ist = new Date(istMs);
+          const passed = ist.getUTCHours() * 3600 + ist.getUTCMinutes() * 60 + ist.getUTCSeconds();
+          let rem = 86400 - passed;
+          if (rem <= 0) rem = 86400;
+          const h = Math.floor(rem / 3600);
+          const m = Math.floor((rem % 3600) / 60);
+          return h + 'h ' + String(m).padStart(2, '0') + 'm';
+        } catch (err) {
+          return '14h 04m';
         }
       }
 
+      function coinSVG(size) {
+        return '<svg class="dr-coin-svg" width="' + size + '" height="' + size + '" viewBox="0 0 28 28" aria-hidden="true"><use href="#ico-gold-coin"/></svg>';
+      }
+
+      function checkSVG(size) {
+        return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+          '<path d="M3.4 8.3L6.6 11.5L12.7 4.8" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '</svg>';
+      }
+
+      function fannedCardsSVG(compact) {
+        const w = compact ? 44 : 62;
+        const h = compact ? 38 : 48;
+        return '<svg class="dr-banner-art" width="' + w + '" height="' + h + '" viewBox="0 0 64 52" fill="none" style="flex-shrink:0;" aria-hidden="true">' +
+          '<g transform="rotate(-12 22 30)">' +
+            '<rect x="7" y="8" width="23" height="34" rx="4.5" fill="#2A1520" stroke="rgba(251,113,133,0.36)" stroke-width="1.15"/>' +
+          '</g>' +
+          '<g transform="rotate(11 42 30)">' +
+            '<rect x="33" y="8" width="23" height="34" rx="4.5" fill="#23121A" stroke="rgba(251,113,133,0.32)" stroke-width="1.15"/>' +
+          '</g>' +
+          '<rect x="19.5" y="5" width="25" height="36" rx="5" fill="url(#wrCardCenter)" stroke="#FB7185" stroke-width="1.35"/>' +
+          '<rect x="22.8" y="8.2" width="18.4" height="29.6" rx="3" stroke="rgba(255,228,230,0.2)" stroke-width="0.9"/>' +
+          '<path d="M32 15.5L35.8 23L32 30.5L28.2 23L32 15.5Z" fill="#FDA4AF"/>' +
+          '<circle cx="32" cy="23" r="1.8" fill="#FFF1F2"/>' +
+          '</svg>';
+      }
+
+      function crownSVG(size) {
+        return '<svg class="dr-banner-art" width="' + size + '" height="' + size + '" viewBox="0 0 36 36" fill="none" style="flex-shrink:0;" aria-hidden="true">' +
+          '<path d="M6 25L4 12L12.5 17.5L18 9L23.5 17.5L32 12L30 25H6Z" fill="url(#wrCrownGold)" stroke="#FFF0B8" stroke-width="1.25" stroke-linejoin="round"/>' +
+          '<rect x="6" y="26.5" width="24" height="3.2" rx="1.6" fill="#C47E14"/>' +
+          '<path d="M18 16.5L20.3 20L18 23.5L15.7 20L18 16.5Z" fill="#FFF7D6"/>' +
+          '</svg>';
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('sheetToast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        if (state.toastTimer) clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(function () {
+          el.classList.remove('show');
+        }, 1900);
+      }
+
       // ============================================================
-      // RENDER STANDARD DAY ITEM SLOT (96px WEEKLY / 82px ALL-30)
+      // 4. RENDER HEADER, WEEKLY / ALL-30 BODY & PINNED FOOTER
       // ============================================================
-      function renderDayTile(item, compact) {
-        const claimed = isClaimed(item.day);
-        const today = isTodayUnclaimed(item.day);
-
-        let surface = 'slot-upcoming';
-        if (claimed) surface = 'slot-claimed';
-        else if (today) surface = 'slot-today';
-
-        const sizeCls = compact
-          ? 'h-[82px] py-2 px-1.5 rounded-[14px]'
-          : 'h-[96px] py-[10px] px-2 rounded-[16px]';
-
-        const coinCls = compact ? 'w-[24px] h-[24px]' : 'w-[28px] h-[28px]';
-        const valCls = compact ? 'text-[13px]' : 'text-[15px]';
-
-        const topLabel = today
-          ? `<span class="text-[10.5px] font-bold tracking-[0.06em] uppercase text-[#FACC15] leading-none">TODAY</span>`
-          : `<span class="text-[11px] font-medium text-[#7E7E8A] leading-none tabular">Day ${item.day}</span>`;
-
-        const checkBadge = claimed
-          ? `<span class="absolute top-1.5 right-1.5 w-[14px] h-[14px] rounded-full bg-[#34D399]/16 flex items-center justify-center text-[#34D399]" aria-label="Claimed">
-               <svg width="8.5" height="8.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-                 <path d="M3.2 8.4L6.4 11.6L12.8 4.8" />
-               </svg>
-             </span>`
+      function renderSlotHTML(item) {
+        const status = getItemStatus(item.day);
+        const topLabel = status === 'today' ? 'TODAY' : 'Day ' + item.day;
+        const badge = status === 'claimed'
+          ? '<span class="dr-check-badge" aria-label="Claimed">' + checkSVG(10) + '</span>'
           : '';
-
-        const action = today ? `claimTodayReward(this)` : `onTileTap(${item.day})`;
-
-        return `
-          <button
-            type="button"
-            onclick="${action}"
-            class="${surface} ${sizeCls} tactile relative flex flex-col items-center justify-between text-center focus:outline-none"
-          >
-            ${checkBadge}
-            <div class="h-[13px] flex items-center justify-center ${claimed ? 'opacity-55' : ''}">
-              ${topLabel}
-            </div>
-            <div class="flex items-center justify-center ${claimed ? 'opacity-55' : ''}">
-              <svg class="${coinCls}" viewBox="0 0 36 36" aria-hidden="true">
-                <use href="#ico-coin" />
-              </svg>
-            </div>
-            <div class="${valCls} font-semibold tracking-[-0.015em] leading-none tabular ${claimed ? 'text-[#F4F4F5]/55' : 'text-[#F4F4F5]'}">
-              ${fmt(item.coins)}
-            </div>
-          </button>
-        `;
+        return '<button type="button" class="dr-slot ' + status + '" data-day="' + item.day + '" data-status="' + status + '">' +
+          badge +
+          '<span class="dr-slot-day">' + topLabel + '</span>' +
+          coinSVG(24) +
+          '<span class="dr-slot-val">' + fmt(item.coins) + '</span>' +
+          '</button>';
       }
 
-      // ============================================================
-      // RENDER CHARACTER DAY SPOTLIGHT CARD (DAYS 7, 14, 21, 28)
-      // ============================================================
-      function renderCharacterCard(item, compact) {
-        const claimed = isClaimed(item.day);
-
-        if (compact) {
-          // 2-Column Span inside All-30 4-Column Grid (exact 82px height)
-          return `
-            <button
-              type="button"
-              onclick="onTileTap(${item.day})"
-              class="col-span-2 h-[82px] banner-character ${claimed ? 'is-claimed' : ''} tactile relative overflow-hidden rounded-[14px] px-3 py-2 flex items-center justify-between text-left focus:outline-none"
-            >
-              <div class="min-w-0 flex-1 pr-1 ${claimed ? 'opacity-65' : ''}">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-[10.5px] font-semibold text-[#FB7185] leading-none tabular">Day ${item.day}</span>
-                  ${claimed
-                    ? `<span class="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#34D399] leading-none">
-                         <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4L6.4 11.6L12.8 4.8"/></svg>
-                         Collected
-                       </span>`
-                    : ''}
-                </div>
-                <p class="mt-1 text-[12.5px] font-bold text-white leading-tight truncate">Mystery Character</p>
-                <div class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#E4E4E7] leading-none tabular">
-                  <svg width="12" height="12" viewBox="0 0 36 36" class="shrink-0"><use href="#ico-coin"/></svg>
-                  <span>+${fmt(item.coins)}</span>
-                </div>
-              </div>
-              <div class="${claimed ? 'opacity-55' : ''}">
-                ${getFannedCardsSVG(true)}
-              </div>
-            </button>
-          `;
+      function renderHeader(animateNum) {
+        const streak = getStreakCount();
+        const numEl = document.getElementById('streakNum');
+        numEl.textContent = String(streak);
+        if (animateNum) {
+          numEl.classList.remove('tick');
+          void numEl.offsetWidth;
+          numEl.classList.add('tick');
         }
 
-        // Full-Width Spotlight Banner inside Weekly View
-        return `
-          <button
-            type="button"
-            onclick="onTileTap(${item.day})"
-            class="w-full banner-character ${claimed ? 'is-claimed' : ''} tactile relative overflow-hidden rounded-[18px] px-4 py-3.5 flex items-center justify-between text-left focus:outline-none"
-          >
-            <div class="min-w-0 flex-1 pr-3 ${claimed ? 'opacity-70' : ''}">
-              <div class="flex items-center gap-2">
-                <span class="text-[11px] font-semibold text-[#FB7185] leading-none tabular">Day ${item.day} · Character Reward</span>
-                ${claimed
-                  ? `<span class="inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full bg-[#34D399]/15 text-[#34D399] text-[10px] font-semibold leading-none">
-                       <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4L6.4 11.6L12.8 4.8"/></svg>
-                       Collected
-                     </span>`
-                  : ''}
-              </div>
-              <h3 class="mt-1.5 text-[16px] font-bold tracking-[-0.02em] text-white leading-tight">Mystery Character</h3>
-              <div class="mt-1.5 flex items-center gap-1.5 text-[12px] font-medium text-[#D4D4D8] leading-none tabular">
-                <svg width="13.5" height="13.5" viewBox="0 0 36 36" class="shrink-0"><use href="#ico-coin"/></svg>
-                <span>+${fmt(item.coins)} coins · Guaranteed card</span>
-              </div>
-            </div>
+        document.getElementById('resetPill').textContent = 'Resets ' + state.countdown;
+        document.getElementById('dayProgressText').textContent = 'Day ' + state.todayDay + ' of 30';
 
-            <div class="shrink-0 ${claimed ? 'opacity-60' : ''}">
-              ${getFannedCardsSVG(false)}
-            </div>
-          </button>
-        `;
+        // Next Character countdown (6 days after Day 8; updates cleanly from 7 -> 6 on claim, or past milestones)
+        const milestones = [7, 14, 21, 28];
+        const nextMilestone = milestones.find(function (d) { return d > streak; });
+        const nextCharEl = document.getElementById('nextCharText');
+        if (nextMilestone) {
+          const diff = nextMilestone - streak;
+          nextCharEl.innerHTML = '<strong>' + diff + ' ' + (diff === 1 ? 'day' : 'days') + '</strong> to next character';
+        } else {
+          const remGrand = 30 - streak;
+          nextCharEl.innerHTML = remGrand > 0
+            ? '<strong>' + remGrand + ' ' + (remGrand === 1 ? 'day' : 'days') + '</strong> to Grand Reward'
+            : '<strong>All milestones</strong> completed';
+        }
+
+        document.getElementById('progressFill').style.width = ((streak / 30) * 100).toFixed(2) + '%';
+
+        // Underlay summary & external desktop link
+        document.getElementById('underlayMeta').textContent = state.claimedToday
+          ? streak + ' day streak · Next reward in ' + state.countdown
+          : streak + ' day streak · Day ' + state.todayDay + ' ready to claim';
+
+        const extBtn = document.getElementById('externalToggleBtn');
+        if (extBtn) {
+          extBtn.textContent = state.claimedToday ? 'Reset Day 8' : 'Preview Claimed State';
+        }
       }
 
-      // ============================================================
-      // RENDER DAY 30 GRAND REWARD SPOTLIGHT CARD
-      // ============================================================
-      function renderDay30Card(compact) {
-        const heightCls = compact ? 'col-span-3 h-[82px] rounded-[14px] px-3.5 py-2.5' : 'h-[96px] rounded-[16px] px-4 py-3';
-        return `
-          <button
-            type="button"
-            onclick="onTileTap(30)"
-            class="${heightCls} banner-finale tactile relative overflow-hidden flex items-center justify-between text-left focus:outline-none"
-          >
-            <div class="min-w-0 flex-1 pr-2">
-              <span class="text-[11px] font-semibold text-[#FACC15] leading-none tabular">Day 30 · Grand Reward</span>
-              <div class="mt-1.5 text-[16px] font-bold tracking-[-0.02em] text-white leading-tight tabular">3,000 coins</div>
-              <p class="mt-1 text-[11px] font-medium text-[#A1A1AA] leading-none">Final milestone bonus</p>
-            </div>
-            <div class="shrink-0">
-              ${getGoldCrownSVG(compact)}
-            </div>
-          </button>
-        `;
-      }
+      function renderBody() {
+        const isWeekly = state.view === 'weekly';
+        document.getElementById('viewWeeklyBtn').classList.toggle('active', isWeekly);
+        document.getElementById('viewWeeklyBtn').setAttribute('aria-selected', String(isWeekly));
+        document.getElementById('viewAllBtn').classList.toggle('active', !isWeekly);
+        document.getElementById('viewAllBtn').setAttribute('aria-selected', String(!isWeekly));
+        document.getElementById('weekTabs').style.display = isWeekly ? 'grid' : 'none';
 
-      // ============================================================
-      // RENDER WEEKLY VIEW & ALL-30 FLUSH GRID
-      // ============================================================
-      function renderWeekly() {
-        const wk = state.activeWeek;
-        document.querySelectorAll('.week-tab').forEach(function (btn) {
-          const w = parseInt(btn.getAttribute('data-week'), 10);
-          if (w === wk) {
-            btn.classList.add('bg-[#24242B]', 'text-white');
-            btn.classList.remove('text-[#8A8A96]');
-          } else {
-            btn.classList.remove('bg-[#24242B]', 'text-white');
-            btn.classList.add('text-[#8A8A96]');
-          }
+        document.querySelectorAll('.dr-week-tab').forEach(function (btn) {
+          btn.classList.toggle('active', Number(btn.getAttribute('data-week')) === state.activeWeek);
         });
 
-        const startIdx = (wk - 1) * 7;
-        const regularDays = REWARDS.slice(startIdx, startIdx + 6);
-        const charDay = REWARDS[startIdx + 6];
+        const container = document.getElementById('rewardsContent');
 
-        let html = `
-          <div class="grid grid-cols-3 gap-2.5">
-            ${regularDays.map(function (item) { return renderDayTile(item, false); }).join('')}
-          </div>
-          ${renderCharacterCard(charDay, false)}
-        `;
+        if (isWeekly) {
+          const startIdx = (state.activeWeek - 1) * 7;
+          const regularDays = REWARDS.slice(startIdx, startIdx + 6);
+          const charDay = REWARDS[startIdx + 6];
+          const charStatus = getItemStatus(charDay.day);
 
-        // Week 4 Finale Row: 1fr (Day 29, 96px) + 2fr (Day 30 Grand Reward, 96px)
-        if (wk === 4) {
-          html += `
-            <div class="grid gap-2.5" style="grid-template-columns: 1fr 2fr;">
-              ${renderDayTile(REWARDS[28], false)}
-              ${renderDay30Card(false)}
-            </div>
-          `;
+          let html = '<div class="dr-week-grid">' + regularDays.map(renderSlotHTML).join('') + '</div>';
+
+          html += '<button type="button" class="dr-char-banner ' + charStatus + '" data-day="' + charDay.day + '" data-status="' + charStatus + '">' +
+            (charStatus === 'claimed' ? '<span class="dr-check-badge" aria-label="Claimed">' + checkSVG(10) + '</span>' : '') +
+            '<div class="dr-banner-content">' +
+              '<div class="dr-char-tag">Day ' + charDay.day + ' Milestone</div>' +
+              '<div class="dr-char-title">' + charDay.title + '</div>' +
+              '<div class="dr-char-sub">' + coinSVG(15) + '<span>+' + fmt(charDay.coins) + ' coins bonus</span></div>' +
+            '</div>' +
+            fannedCardsSVG(false) +
+          '</button>';
+
+          // Week 4 Finale Split: Day 29 + Day 30 Grand Reward
+          if (state.activeWeek === 4) {
+            const d29 = REWARDS[28];
+            const d30 = REWARDS[29];
+            const d30Status = getItemStatus(30);
+            html += '<div class="dr-finale-row">' +
+              renderSlotHTML(d29) +
+              '<button type="button" class="dr-grand-card ' + d30Status + '" data-day="30" data-status="' + d30Status + '">' +
+                '<div class="dr-banner-content">' +
+                  '<div class="dr-grand-tag">Day 30 Finale</div>' +
+                  '<div class="dr-grand-title">' + d30.title + '</div>' +
+                  '<div class="dr-grand-val">' + coinSVG(15) + '<span>' + fmt(d30.coins) + ' coins</span></div>' +
+                '</div>' +
+                crownSVG(36) +
+              '</button>' +
+            '</div>';
+          }
+
+          container.innerHTML = html;
+        } else {
+          // Strictly Flush 4-Column All-30 Spotlight Grid (Zero Empty Gaps)
+          const cells = REWARDS.map(function (item) {
+            const status = getItemStatus(item.day);
+            const badge = status === 'claimed'
+              ? '<span class="dr-check-badge" aria-label="Claimed">' + checkSVG(10) + '</span>'
+              : '';
+
+            if (item.type === 'character') {
+              return '<button type="button" class="dr-slot dr-span-2 ' + status + '" data-day="' + item.day + '" data-status="' + status + '">' +
+                badge +
+                '<div class="dr-wide-left">' +
+                  '<span class="dr-wide-tag" style="color:#FB7185;">Day ' + item.day + '</span>' +
+                  '<span class="dr-wide-title">' + item.title + '</span>' +
+                  '<span class="dr-wide-val">' + coinSVG(13) + '+' + fmt(item.coins) + '</span>' +
+                '</div>' +
+                fannedCardsSVG(true) +
+              '</button>';
+            }
+
+            if (item.type === 'grand') {
+              return '<button type="button" class="dr-slot dr-span-3 ' + status + '" data-day="30" data-status="' + status + '">' +
+                badge +
+                '<div class="dr-wide-left">' +
+                  '<span class="dr-wide-tag" style="color:#FCD377;">Day 30 Finale</span>' +
+                  '<span class="dr-wide-title">' + item.title + '</span>' +
+                  '<span class="dr-wide-val">' + coinSVG(14) + fmt(item.coins) + ' coins</span>' +
+                '</div>' +
+                crownSVG(34) +
+              '</button>';
+            }
+
+            return renderSlotHTML(item);
+          }).join('');
+
+          container.innerHTML = '<div class="dr-all-grid">' + cells + '</div>';
         }
 
-        document.getElementById('weeklyContent').innerHTML = html;
-      }
-
-      function renderAll30() {
-        const grid = document.getElementById('all30Grid');
-        grid.innerHTML = REWARDS.map(function (item) {
-          if (item.type === 'character') return renderCharacterCard(item, true);
-          if (item.type === 'finale') return renderDay30Card(true);
-          return renderDayTile(item, true);
-        }).join('');
+        // Bind tile click handlers
+        container.querySelectorAll('[data-day]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            const day = Number(el.getAttribute('data-day'));
+            const status = el.getAttribute('data-status');
+            if (status === 'today') {
+              claimToday(el);
+            } else if (status === 'claimed') {
+              playSound('tap');
+              showToast('Day ' + day + ' already collected');
+            } else {
+              playSound('tap');
+              showToast('Unlocks on Day ' + day);
+            }
+          });
+        });
       }
 
       function renderFooter() {
-        const unclaimedEl = document.getElementById('footerUnclaimed');
-        const claimedEl = document.getElementById('footerClaimed');
-        const extBtn = document.getElementById('externalResetBtn');
+        const footer = document.getElementById('drFooter');
+        const todayReward = REWARDS[state.todayDay - 1];
 
-        if (state.todayClaimed) {
-          unclaimedEl.classList.add('hidden');
-          claimedEl.classList.remove('hidden');
-          if (extBtn) extBtn.textContent = 'Reset Day 8';
+        if (!state.claimedToday) {
+          footer.innerHTML =
+            '<button id="claimBtn" type="button" class="dr-claim-btn">' +
+              '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-coin-btn"/></svg>' +
+              '<span>Claim ' + fmt(todayReward.coins) + ' Coins</span>' +
+            '</button>';
+          document.getElementById('claimBtn').addEventListener('click', function (e) {
+            claimToday(e.currentTarget);
+          });
         } else {
-          unclaimedEl.classList.remove('hidden');
-          claimedEl.classList.add('hidden');
-          if (extBtn) extBtn.textContent = 'Preview Claimed State';
+          footer.innerHTML =
+            '<div class="dr-claimed-bar">' +
+              '<span class="dr-claimed-check">' + checkSVG(11) + '</span>' +
+              '<span id="footerCountdownText">Day ' + state.todayDay + ' claimed · Next reward in ' + state.countdown + '</span>' +
+            '</div>';
         }
       }
 
       function renderAll(animateStreak) {
         renderHeader(animateStreak);
-        renderWeekly();
-        renderAll30();
+        renderBody();
         renderFooter();
       }
 
       // ============================================================
-      // INTERACTIONS: VIEW MODE, WEEK SWITCH, FEEDBACK TOAST, SHEET
+      // 5. CLAIM FLOW: 8 FLYING COINS + WALLET COUNT-UP & PULSE
       // ============================================================
-      window.setViewMode = function (mode) {
-        if (state.viewMode === mode) return;
-        state.viewMode = mode;
-        playTone('tap');
-
-        const wBtn = document.getElementById('btnModeWeekly');
-        const aBtn = document.getElementById('btnModeAll30');
-        const wView = document.getElementById('weeklyView');
-        const aView = document.getElementById('all30View');
-
-        if (mode === 'all30') {
-          wView.classList.add('hidden');
-          aView.classList.remove('hidden');
-          aBtn.classList.add('bg-[#282830]', 'text-white');
-          aBtn.classList.remove('text-[#8A8A96]');
-          wBtn.classList.remove('bg-[#282830]', 'text-white');
-          wBtn.classList.add('text-[#8A8A96]');
-        } else {
-          aView.classList.add('hidden');
-          wView.classList.remove('hidden');
-          wBtn.classList.add('bg-[#282830]', 'text-white');
-          wBtn.classList.remove('text-[#8A8A96]');
-          aBtn.classList.remove('bg-[#282830]', 'text-white');
-          aBtn.classList.add('text-[#8A8A96]');
-        }
-
-        document.getElementById('sheetBody').scrollTop = 0;
-      };
-
-      window.selectWeek = function (wk) {
-        if (state.activeWeek === wk) return;
-        state.activeWeek = wk;
-        playTone('tap');
-        renderWeekly();
-      };
-
-      function showToast(msg, dotColor) {
-        const el = document.getElementById('feedbackToast');
-        const txt = document.getElementById('toastText');
-        const dot = document.getElementById('toastDot');
-        if (!el || !txt || !dot) return;
-
-        txt.textContent = msg;
-        dot.style.backgroundColor = dotColor || '#EAB308';
-        el.classList.add('show');
-
-        if (state.toastTimer) clearTimeout(state.toastTimer);
-        state.toastTimer = setTimeout(function () {
-          el.classList.remove('show');
-        }, 2100);
-      }
-
-      window.onTileTap = function (day) {
-        const item = REWARDS[day - 1];
-        if (!item) return;
-        playTone('tap');
-
-        if (isClaimed(day)) {
-          showToast(`Day ${day} already collected`, '#34D399');
-        } else {
-          showToast(`Unlocks on Day ${day}`, item.type === 'character' ? '#FB7185' : '#EAB308');
-        }
-      };
-
-      window.closeSheet = function () {
-        playTone('tap');
-        document.getElementById('rewardsSheet').classList.add('closed');
-        document.getElementById('closedBgState').classList.remove('hidden');
-      };
-
-      window.openSheet = function () {
-        playTone('tap');
-        document.getElementById('closedBgState').classList.add('hidden');
-        document.getElementById('rewardsSheet').classList.remove('closed');
-      };
-
-      // ============================================================
-      // CLAIM ANIMATION: 8 FLYING COINS + WALLET COUNT-UP
-      // ============================================================
-      function animateWallet(from, to, ms) {
-        const el = document.getElementById('walletBalanceText');
-        const pill = document.getElementById('walletPill');
+      function animateWallet(from, to, duration) {
+        const balEl = document.getElementById('walletBalance');
+        const pillEl = document.getElementById('walletPill');
         const start = performance.now();
 
         function step(now) {
-          const t = Math.min(1, (now - start) / ms);
+          const t = Math.min(1, (now - start) / duration);
           const eased = 1 - Math.pow(1 - t, 3);
-          el.textContent = fmt(Math.round(from + (to - from) * eased));
+          balEl.textContent = fmt(Math.round(from + (to - from) * eased));
           if (t < 1) {
             requestAnimationFrame(step);
-          } else if (pill) {
-            pill.classList.remove('wallet-bump');
-            void pill.offsetWidth;
-            pill.classList.add('wallet-bump');
+          } else {
+            balEl.textContent = fmt(to);
+            pillEl.classList.remove('pulse');
+            void pillEl.offsetWidth;
+            pillEl.classList.add('pulse');
           }
         }
         requestAnimationFrame(step);
       }
 
-      function launchCoinParticles(originEl) {
+      function launchCoinArc(originEl) {
         const frame = document.getElementById('phoneFrame');
         const target = document.getElementById('walletPill');
         if (!frame || !target) return;
@@ -1037,110 +1515,145 @@
         const oRect = (originEl || document.getElementById('claimBtn')).getBoundingClientRect();
 
         const sx = oRect.left - fRect.left + oRect.width * 0.5;
-        const sy = oRect.top - fRect.top + oRect.height * 0.45;
-        const ex = tRect.left - fRect.left + 15;
+        const sy = oRect.top - fRect.top + oRect.height * 0.48;
+        const ex = tRect.left - fRect.left + 18;
         const ey = tRect.top - fRect.top + tRect.height * 0.5;
 
         for (let i = 0; i < 8; i++) {
-          const p = document.createElement('div');
-          p.className = 'fly-coin';
-          p.innerHTML = '<svg width="18" height="18" viewBox="0 0 36 36"><use href="#ico-coin"/></svg>';
-          p.style.left = `${sx - 9}px`;
-          p.style.top = `${sy - 9}px`;
-          frame.appendChild(p);
+          const coin = document.createElement('div');
+          coin.className = 'fly-coin';
+          coin.innerHTML = coinSVG(18);
+          coin.style.left = (sx - 9) + 'px';
+          coin.style.top = (sy - 9) + 'px';
+          coin.style.opacity = '0';
+          frame.appendChild(coin);
 
-          const cx = sx + (Math.random() - 0.5) * 95;
-          const cy = sy - 30 - Math.random() * 45;
-          const delay = i * 40;
+          const cx = sx + (Math.random() - 0.5) * 110;
+          const cy = sy - 36 - Math.random() * 52;
+          const delay = i * 42;
           const dur = 540 + Math.random() * 140;
           const t0 = performance.now() + delay;
 
-          function tick(now) {
-            const elapsed = now - t0;
-            if (elapsed < 0) {
-              p.style.opacity = '0';
-              requestAnimationFrame(tick);
-              return;
+          (function runParticle(el, startAt, ms, ctrlX, ctrlY) {
+            function tick(now) {
+              const elapsed = now - startAt;
+              if (elapsed < 0) {
+                requestAnimationFrame(tick);
+                return;
+              }
+              const t = Math.min(1, elapsed / ms);
+              const inv = 1 - t;
+              const x = inv * inv * sx + 2 * inv * t * ctrlX + t * t * ex;
+              const y = inv * inv * sy + 2 * inv * t * ctrlY + t * t * ey;
+              const sc = t < 0.25 ? 0.72 + t * 1.25 : 1.03 - t * 0.45;
+              const alpha = t > 0.82 ? (1 - t) / 0.18 : 1;
+
+              el.style.transform = 'translate3d(' + (x - sx).toFixed(1) + 'px,' + (y - sy).toFixed(1) + 'px,0) scale(' + sc.toFixed(2) + ')';
+              el.style.opacity = String(alpha);
+
+              if (t < 1) requestAnimationFrame(tick);
+              else el.remove();
             }
-            const t = Math.min(1, elapsed / dur);
-            const inv = 1 - t;
-            const x = inv * inv * sx + 2 * inv * t * cx + t * t * ex;
-            const y = inv * inv * sy + 2 * inv * t * cy + t * t * ey;
-            const scale = t < 0.25 ? 0.72 + t * 1.3 : 1.04 - t * 0.44;
-            const alpha = t > 0.82 ? (1 - t) / 0.18 : 1;
-
-            p.style.transform = `translate3d(${(x - sx).toFixed(1)}px, ${(y - sy).toFixed(1)}px, 0) scale(${scale.toFixed(2)})`;
-            p.style.opacity = String(alpha);
-
-            if (t < 1) requestAnimationFrame(tick);
-            else p.remove();
-          }
-          requestAnimationFrame(tick);
+            requestAnimationFrame(tick);
+          })(coin, t0, dur, cx, cy);
         }
       }
 
-      window.claimTodayReward = function (triggerEl) {
-        if (state.todayClaimed || state.isClaiming) return;
+      function claimToday(originEl) {
+        if (state.claimedToday || state.isClaiming) return;
         state.isClaiming = true;
 
-        playTone('claim');
+        playSound('claim');
         try {
           if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(12);
         } catch (err) {}
 
-        launchCoinParticles(triggerEl);
+        const reward = REWARDS[state.todayDay - 1];
+        launchCoinArc(originEl);
 
-        const prev = state.walletCoins;
-        state.walletCoins += 400;
-        state.todayClaimed = true;
+        const prevCoins = state.walletCoins;
+        state.walletCoins += reward.coins;
+        state.claimedToday = true;
 
         setTimeout(function () {
           renderAll(true);
-          animateWallet(prev, state.walletCoins, 500);
+          animateWallet(prevCoins, state.walletCoins, 520);
           state.isClaiming = false;
         }, 160);
-      };
-
-      window.toggleReplayState = function () {
-        playTone('tap');
-        if (state.todayClaimed) {
-          state.todayClaimed = false;
-          state.walletCoins = 2450;
-          document.getElementById('walletBalanceText').textContent = fmt(state.walletCoins);
-          renderAll(false);
-        } else {
-          state.todayClaimed = true;
-          state.walletCoins = 2850;
-          document.getElementById('walletBalanceText').textContent = fmt(state.walletCoins);
-          renderAll(true);
-        }
-      };
-
-      // ============================================================
-      // LIVE IST MIDNIGHT COUNTDOWN (UTC+5:30)
-      // ============================================================
-      function updateISTCountdown() {
-        const istOffsetMs = 5.5 * 60 * 60 * 1000;
-        const istNow = new Date(Date.now() + istOffsetMs);
-        const passed = istNow.getUTCHours() * 3600 + istNow.getUTCMinutes() * 60 + istNow.getUTCSeconds();
-        let rem = 86400 - passed;
-        if (rem <= 0) rem = 86400;
-
-        const h = Math.floor(rem / 3600);
-        const m = Math.floor((rem % 3600) / 60);
-        const formatted = `${h}h ${String(m).padStart(2, '0')}m`;
-        state.countdownShort = formatted;
-
-        const headerEl = document.getElementById('headerCountdown');
-        const footerEl = document.getElementById('footerCollectedText');
-        if (headerEl) headerEl.textContent = `Resets ${formatted}`;
-        if (footerEl) footerEl.textContent = `Day 8 claimed · Next reward in ${formatted}`;
       }
 
-      // Initialize
+      // ============================================================
+      // 6. EVENT WIRING & LIVE IST MIDNIGHT TIMER
+      // ============================================================
+      function updateCountdown() {
+        state.countdown = getISTResetCountdown();
+        const pill = document.getElementById('resetPill');
+        if (pill) pill.textContent = 'Resets ' + state.countdown;
+        const foot = document.getElementById('footerCountdownText');
+        if (foot) foot.textContent = 'Day ' + state.todayDay + ' claimed · Next reward in ' + state.countdown;
+        if (state.claimedToday) {
+          document.getElementById('underlayMeta').textContent = getStreakCount() + ' day streak · Next reward in ' + state.countdown;
+        }
+      }
+
+      function closeSheet() {
+        playSound('tap');
+        document.getElementById('phoneFrame').classList.add('sheet-closed');
+      }
+
+      function openSheet() {
+        playSound('tap');
+        document.getElementById('phoneFrame').classList.remove('sheet-closed');
+      }
+
+      document.getElementById('closeBtn').addEventListener('click', closeSheet);
+      document.getElementById('sheetScrim').addEventListener('click', closeSheet);
+      document.getElementById('reopenBtn').addEventListener('click', openSheet);
+
+      document.getElementById('viewWeeklyBtn').addEventListener('click', function () {
+        if (state.view === 'weekly') return;
+        playSound('tap');
+        state.view = 'weekly';
+        renderBody();
+        document.getElementById('drBody').scrollTop = 0;
+      });
+
+      document.getElementById('viewAllBtn').addEventListener('click', function () {
+        if (state.view === 'all') return;
+        playSound('tap');
+        state.view = 'all';
+        renderBody();
+        document.getElementById('drBody').scrollTop = 0;
+      });
+
+      document.querySelectorAll('.dr-week-tab').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const wk = Number(btn.getAttribute('data-week'));
+          if (wk === state.activeWeek) return;
+          playSound('tap');
+          state.activeWeek = wk;
+          renderBody();
+          document.getElementById('drBody').scrollTop = 0;
+        });
+      });
+
+      document.getElementById('externalToggleBtn').addEventListener('click', function () {
+        playSound('tap');
+        if (state.claimedToday) {
+          state.claimedToday = false;
+          state.walletCoins = BASE_WALLET;
+        } else {
+          state.claimedToday = true;
+          state.walletCoins = BASE_WALLET + REWARDS[state.todayDay - 1].coins;
+        }
+        document.getElementById('walletBalance').textContent = fmt(state.walletCoins);
+        renderAll(state.claimedToday);
+      });
+
+      // Boot
+      state.countdown = getISTResetCountdown();
       renderAll(false);
-      updateISTCountdown();
-      setInterval(updateISTCountdown, 1000);
+      setInterval(updateCountdown, 1000);
     })();
   </script>
 </body>
