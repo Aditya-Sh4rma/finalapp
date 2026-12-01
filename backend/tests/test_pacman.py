@@ -19,6 +19,8 @@ def test_progress_validation_blocks_impossible_runs():
     assert engine.validate_progress(1, 9999999, 15000)[0] is False
     assert engine.validate_progress(1, 500, 15000, prev_level=2)[0] is False
     assert engine.validate_progress(1, 500, 15000, prev_score=600)[0] is False
+    assert engine.validate_progress(0, 16000, 60000)[0] is True
+    assert engine.validate_progress(0, 9999999, 60000)[0] is False
 
 
 def test_stats_caps():

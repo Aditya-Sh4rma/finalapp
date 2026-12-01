@@ -6,10 +6,10 @@ import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from 
 import { haptic, openInvoice } from '../tg.js?v=20261126ah';
 import { telegramStarIcon } from '../telegramStar.js?v=20261126ah';
 import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261126ah';
-import { renderEntry as renderBsEntry } from '../../brickstacker/entry.js?v=20261126ah';
-import { renderEntry as renderMnEntry } from '../../mines/entry.js?v=20261126ah';
-import { renderEntry as renderPmEntry } from '../../pacman/entry.js?v=20261126ah';
-import { renderStreakCard } from '../../streak/card.js?v=20261126ah';
+import { openStreakSheet } from '../../streak/card.js?v=20261126ah';
+import {
+  WHEEL_SVG, STACKER_SVG, MINES_SVG, MAZE_SVG, COIN_SVG,
+} from '../arcadeArt.js?v=20261126ah';
 
 let spinning = false;
 let rotation = 0;
@@ -56,61 +56,328 @@ function consumeStreakQuery() {
   }
 }
 
+function arcadeCoin() {
+  return el('span', { class: 'arcade-coin', html: COIN_SVG });
+}
+
+function arcadeSep() {
+  return el('span', { class: 'arc-sep', text: '·' });
+}
+
+function setMeta(meta, parts) {
+  meta.replaceChildren(...parts.filter(Boolean));
+}
+
+function paintSpinBadge(badgeText, dot, subtitle, info) {
+  if (!info) {
+    badgeText.textContent = 'Daily Spin';
+    subtitle.textContent = 'Tap to open the wheel';
+    dot.classList.remove('is-ready');
+    return;
+  }
+  if (info.free_available) {
+    badgeText.textContent = '1 Free Spin';
+    subtitle.textContent = 'Daily wheel is ready to spin';
+    dot.classList.remove('is-ready');
+  } else if (info.ad_available) {
+    badgeText.textContent = 'Ad Spin Ready';
+    subtitle.textContent = 'Watch an ad for another spin';
+    dot.classList.add('is-ready');
+  } else if (!info.paid_maxed && info.paid_cost > 0) {
+    badgeText.textContent = `${info.paid_cost}★ Spin`;
+    subtitle.textContent = 'Continue with Telegram Stars';
+    dot.classList.remove('is-ready');
+  } else {
+    badgeText.textContent = 'Come back tomorrow';
+    subtitle.textContent = 'Daily spins are finished';
+    dot.classList.remove('is-ready');
+  }
+}
+
+function paintStreak(card, st) {
+  const maxDay = (st && st.max_day) || 30;
+  const day = st ? (st.current_day || 0) : 0;
+  const claimable = !!(st && st.can_claim);
+  const broken = !!(st && st.broken);
+  const claimDay = (st && st.claim_day) || 1;
+  const display = !st ? '—' : (day > maxDay ? '30+' : String(day));
+  const done = !st ? 0 : Math.min(claimable ? claimDay - 1 : day, 7);
+  const today = !st ? 0 : (broken || day === 0 ? 1 : Math.min(claimable ? claimDay : day, 7));
+  const progressBase = !st ? 1 : Math.min(7, done + (claimable && done < 7 ? 1 : 0));
+  const progress = progressBase > 1 ? ((progressBase - 1) / 6) * 100 : 0;
+
+  let status;
+  if (!st) {
+    status = el('span', { class: 'arcade-streak-status', text: '' });
+  } else if (claimable) {
+    status = el('span', { class: 'arcade-streak-status' },
+      icon('check', '', 2.2), el('span', { text: 'Claim' }));
+  } else if (broken) {
+    status = el('span', { class: 'arcade-streak-status is-reset', text: 'Reset' });
+  } else {
+    status = el('span', { class: 'arcade-streak-status' },
+      icon('check', '', 2.2), el('span', { text: 'Claimed' }));
+  }
+
+  const note = !st ? "Loading today's streak…"
+    : broken ? 'Streak reset · Claim Day 1 to restart'
+      : day === 0 ? 'Claim Day 1 to start your streak'
+        : claimable ? `Day ${claimDay} reward ready · Tap to claim`
+          : "Today's reward collected · Come back tomorrow";
+
+  const days = el('div', { class: 'arcade-streak-days' },
+    el('div', { class: 'arcade-streak-track' },
+      el('i', { style: `width:${progress.toFixed(2)}%` })),
+    ...Array.from({ length: 7 }, (_, i) => {
+      const d = i + 1;
+      const isDone = d <= done;
+      const isToday = !isDone && d === today;
+      const cls = 'arcade-day '
+        + (isDone ? 'is-done' : isToday ? 'is-today' : 'is-upcoming')
+        + (isDone && d === done ? ' is-current' : '');
+      return el('span', {
+        class: cls,
+        'aria-label': `Day ${d}${isDone ? ' claimed' : isToday ? ' today' : ''}`,
+      }, isDone ? icon('check', '', 2.6) : String(d));
+    }));
+
+  card.setAttribute(
+    'aria-label',
+    `Daily streak, ${display} day${display === '1' ? '' : 's'}${claimable ? ', reward ready to claim' : ''}`,
+  );
+  card.replaceChildren(
+    el('div', { class: 'arcade-streak-top' },
+      el('div', { class: 'arcade-streak-countline' },
+        el('span', { class: 'arcade-streak-count', text: display }),
+        el('span', { class: 'arcade-streak-label', text: 'day streak' })),
+      status),
+    days,
+    el('p', { class: 'arcade-streak-note', text: note }),
+  );
+}
+
+function paintStackerMeta(meta, cfg) {
+  if (!cfg) {
+    setMeta(meta, [arcadeCoin(), el('b', { text: '—' })]);
+    return;
+  }
+  const parts = [];
+  if (cfg.cost > 0) {
+    parts.push(arcadeCoin(), el('b', { text: fmt(cfg.cost) }));
+  } else {
+    parts.push(el('b', { text: 'FREE PLAY' }));
+  }
+  if (cfg.best_height > 0) {
+    parts.push(arcadeSep(), el('span', { text: `Best ${fmt(cfg.best_height)}` }));
+  }
+  setMeta(meta, parts);
+}
+
+function paintMinesMeta(meta, cfg) {
+  if (!cfg) {
+    setMeta(meta, [arcadeCoin(), el('b', { text: '—' })]);
+    return;
+  }
+  const parts = [arcadeCoin(), el('b', { text: `${fmt(cfg.min_bet)}+` })];
+  if (cfg.max_multiplier) {
+    parts.push(arcadeSep(), el('span', { text: `Up to ${Math.round(cfg.max_multiplier)}×` }));
+  }
+  setMeta(meta, parts);
+}
+
+function paintMazeMeta(meta, cfg) {
+  if (!cfg) {
+    setMeta(meta, [arcadeCoin(), el('b', { text: '—' })]);
+    return;
+  }
+  const parts = [];
+  if (cfg.cost > 0) {
+    parts.push(arcadeCoin(), el('b', { text: fmt(cfg.cost) }));
+  } else {
+    parts.push(el('b', { text: 'FREE PLAY' }));
+  }
+  if (cfg.best_score > 0) {
+    parts.push(arcadeSep(), el('span', { text: `Best ${fmt(cfg.best_score)}` }));
+  }
+  setMeta(meta, parts);
+}
+
 export async function render(container, params, query = {}) {
   const autoStreak = query.streak === '1' || String(query.streak) === '1';
   if (autoStreak) consumeStreakQuery();
-  container.classList.add('jp-page');
+  container.classList.add('arcade-page');
 
-  const sparkles = el('div', { class: 'jp-sparkles' },
-    ...[0, 1, 2, 3, 4, 5].map((i) => el('i', { class: `jp-spark s${i % 3}`, style: `animation-delay:${i * 1.3}s;left:${8 + i * 15}%` })));
+  let disposed = false;
+  onCleanup(() => { disposed = true; });
 
-  /* The streak card does not need spin info, so mount it (and honour the
-     Home handoff) before the arcade request finishes. */
-  const gameStack = el('section', { class: 'game-stack', 'aria-label': 'Arcade games' },
-    loadingState('Loading Arcade…'));
+  let streakStatus = null;
+  let autoOpened = false;
+  const handleStreakUpdate = (st) => {
+    if (!st || disposed || !streakCard.isConnected) return;
+    streakStatus = st;
+    paintStreak(streakCard, st);
+  };
 
-  container.append(
-    el('div', { class: 'spk-head' },
-      el('div', { class: 'spk-head-title' },
-        el('span', { class: 'spk-kicker', text: 'GAME' }),
-        el('span', { class: 'spk-name', text: 'Arcade' })),
-    ),
-    sparkles,
-    renderStreakCard({ autoOpen: autoStreak }),
-    gameStack,
-  );
+  /* Daily streak */
+  const streakCard = el('button', {
+    class: 'arcade-streak arcade-tap',
+    type: 'button',
+    'aria-label': 'Daily streak',
+    onclick: () => {
+      openStreakSheet({ status: streakStatus, onChange: handleStreakUpdate });
+    },
+  });
+  paintStreak(streakCard, null);
 
-  let info;
-  try {
-    info = await api.get('/spin/info', undefined, { timeout: 20000 });
-  } catch (e) {
-    gameStack.replaceChildren(el('p', { class: 'muted center mt-20', text: e.message }));
-    return;
-  }
-  store.refreshMe();
-  gameStack.replaceChildren(jackpotPost(info), renderBsEntry(), renderMnEntry(), renderPmEntry());
+  let midnightTimer = null;
+  const refreshStreak = () => api.get('/streak/status')
+    .then((st) => {
+      if (!st || disposed || !streakCard.isConnected) return null;
+      streakStatus = st;
+      paintStreak(streakCard, st);
+      return st;
+    })
+    .catch(() => null);
+  const refreshIfVisible = () => {
+    if (document.visibilityState === 'visible') refreshStreak();
+  };
+  const scheduleMidnightRefresh = () => {
+    clearTimeout(midnightTimer);
+    const now = Date.now();
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const ist = new Date(now + istOffset);
+    const nextIstMidnight = Date.UTC(
+      ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + 1, 0, 0, 2,
+    ) - istOffset;
+    midnightTimer = setTimeout(() => {
+      refreshStreak();
+      scheduleMidnightRefresh();
+    }, Math.max(1000, nextIstMidnight - now));
+  };
+  document.addEventListener('visibilitychange', refreshIfVisible);
+  window.addEventListener('focus', refreshIfVisible);
+  scheduleMidnightRefresh();
+  onCleanup(() => {
+    clearTimeout(midnightTimer);
+    document.removeEventListener('visibilitychange', refreshIfVisible);
+    window.removeEventListener('focus', refreshIfVisible);
+  });
 
-  function jackpotPost(info) {
-    return el('button', { class: 'jp-post game-card', onclick: () => {
+  /* Jackpot Spin */
+  const spinBadgeText = el('span', { class: 'arcade-spin-badge-text', text: 'Daily Spin' });
+  const spinDot = el('span', { class: 'arcade-spin-dot' });
+  const spinSub = el('p', { class: 'arcade-spin-sub', text: 'Tap to open the wheel' });
+  const spinCard = el('button', {
+    class: 'arcade-spin arcade-tap',
+    type: 'button',
+    'aria-label': 'Open Jackpot Spin',
+    onclick: () => {
       haptic('medium');
       navigate('/spin/play');
-    } },
-      el('div', { class: 'jp-post-art' },
-        el('div', { class: 'jp-mini-wheel' },
-          el('div', { class: 'wheel-face', style: `background:conic-gradient(${SEGMENTS.map((s, i) => `${s.bg} ${i * SEG}deg ${(i + 1) * SEG}deg`).join(',')})` }),
-          el('div', { class: 'jp-mini-hub' })),
-        el('i', { class: 'jp-post-star s1' }),
-        el('i', { class: 'jp-post-star s2' }),
-      ),
-      el('div', { class: 'jp-post-body' },
-        el('div', { class: 'jp-post-kicker' }, 'WHEEL OF FORTUNE'),
-        el('div', { class: 'jp-post-title', text: 'JACKPOT SPIN' }),
-        el('div', { class: 'jp-post-sub' }, 'Spin • Win • Collect'),
-        el('div', { class: 'jp-post-cost' }, icon('gift'),
-          el('span', {}, info.free_available ? 'FREE SPIN READY' : 'DAILY FREE SPIN')),
-      ),
-      el('div', { class: 'jp-post-chev', 'aria-hidden': 'true' }),
-    );
+    },
+  },
+    el('div', { class: 'arcade-spin-copy' },
+      el('div', {},
+        el('div', { class: 'arcade-spin-badge' }, spinDot, spinBadgeText)),
+      el('div', {},
+        el('h2', { class: 'arcade-spin-title', text: 'Jackpot Spin' }),
+        spinSub)),
+    el('div', { class: 'arcade-spin-art', html: WHEEL_SVG }),
+  );
+
+  /* Brick Stacker + Mines */
+  const stackerMeta = el('div', { class: 'arcade-meta' });
+  paintStackerMeta(stackerMeta, null);
+  const stackerArt = el('div', { class: 'arcade-game-art', html: STACKER_SVG });
+  stackerArt.append(el('span', { class: 'arcade-combo', text: '×3' }));
+  const stackerCard = el('button', {
+    class: 'arcade-game is-stacker arcade-tap',
+    type: 'button',
+    'aria-label': 'Open Brick Stacker',
+    onclick: () => {
+      haptic('medium');
+      navigate('/brickstacker');
+    },
+  },
+    stackerArt,
+    el('div', {},
+      el('h3', { class: 'arcade-game-title', text: 'Brick Stacker' }),
+      el('p', { class: 'arcade-game-sub', text: 'Drop blocks, build your tower' }),
+      stackerMeta),
+  );
+
+  const minesMeta = el('div', { class: 'arcade-meta' });
+  paintMinesMeta(minesMeta, null);
+  const minesCard = el('button', {
+    class: 'arcade-game is-mines arcade-tap',
+    type: 'button',
+    'aria-label': 'Open Mines',
+    onclick: () => {
+      haptic('medium');
+      navigate('/mines');
+    },
+  },
+    el('div', { class: 'arcade-game-art', html: MINES_SVG }),
+    el('div', {},
+      el('h3', { class: 'arcade-game-title', text: 'Mines' }),
+      el('p', { class: 'arcade-game-sub', text: 'Find gems, dodge the bombs' }),
+      minesMeta),
+  );
+
+  /* Maze Chase */
+  const mazeMeta = el('div', { class: 'arcade-meta' });
+  paintMazeMeta(mazeMeta, null);
+  const mazeCard = el('button', {
+    class: 'arcade-maze arcade-tap',
+    type: 'button',
+    'aria-label': 'Open Maze Chase',
+    onclick: () => {
+      haptic('medium');
+      navigate('/pacman');
+    },
+  },
+    el('div', { class: 'arcade-maze-copy' },
+      el('h3', { class: 'arcade-maze-title', text: 'Maze Chase' }),
+      el('p', { class: 'arcade-maze-sub', text: 'Sweep the maze, beat the ghosts' }),
+      mazeMeta),
+    el('div', { class: 'arcade-maze-art', html: MAZE_SVG }),
+  );
+
+  container.append(
+    el('h1', { class: 'arcade-title', text: 'Arcade' }),
+    streakCard,
+    spinCard,
+    el('div', { class: 'arcade-grid' }, stackerCard, minesCard),
+    mazeCard,
+  );
+
+  const [infoRes, streakRes, stackerRes, minesRes, mazeRes] = await Promise.allSettled([
+    api.get('/spin/info', undefined, { timeout: 20000 }),
+    refreshStreak(),
+    api.get('/brickstacker/config'),
+    api.get('/mines/config'),
+    api.get('/pacman/config'),
+  ]);
+
+  if (disposed || !container.isConnected) return;
+
+  if (infoRes.status === 'fulfilled' && infoRes.value) {
+    paintSpinBadge(spinBadgeText, spinDot, spinSub, infoRes.value);
+    store.refreshMe();
+  }
+
+  if (streakRes.status === 'fulfilled' && streakRes.value) {
+    streakStatus = streakRes.value;
+    paintStreak(streakCard, streakStatus);
+  }
+
+  if (stackerRes.status === 'fulfilled') paintStackerMeta(stackerMeta, stackerRes.value);
+  if (minesRes.status === 'fulfilled') paintMinesMeta(minesMeta, minesRes.value);
+  if (mazeRes.status === 'fulfilled') paintMazeMeta(mazeMeta, mazeRes.value);
+
+  if (autoStreak && !autoOpened) {
+    autoOpened = true;
+    openStreakSheet({ status: streakStatus, onChange: handleStreakUpdate });
   }
 }
 

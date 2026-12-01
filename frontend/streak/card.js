@@ -25,6 +25,60 @@ function cachedStatus() {
     : null;
 }
 
+function watchOverlay() {
+  const opened = activeOverlay;
+  if (!opened) return;
+  onCleanup(() => {
+    if (activeOverlay !== opened) return;
+    activeOverlay = null;
+    document.body.classList.remove('sk-lock');
+    opened.remove();
+  });
+}
+
+/* The Arcade lobby paints its own compact weekly card, but the full
+   30-day calendar still belongs to this module. Expose one opener so the
+   lobby does not have to keep a hidden card mounted just to trigger it. */
+export async function openStreakSheet({ status = null, onChange = null } = {}) {
+  if (activeOverlay) return;
+  haptic('medium');
+
+  const refresh = () => api.get('/streak/status')
+    .then((fresh) => {
+      if (!fresh) return null;
+      cacheStatus(fresh);
+      if (onChange) {
+        try { onChange(fresh); } catch (_) {}
+      }
+      return fresh;
+    })
+    .catch(() => null);
+
+  const boot = status || cachedStatus();
+  if (boot) {
+    openCalendar(boot, refresh, null);
+    watchOverlay();
+    refresh();
+    return;
+  }
+
+  try {
+    const fresh = await api.get('/streak/status');
+    if (!fresh) {
+      toast('Could not load daily streak', 'error');
+      return;
+    }
+    cacheStatus(fresh);
+    if (onChange) {
+      try { onChange(fresh); } catch (_) {}
+    }
+    openCalendar(fresh, refresh, null);
+    watchOverlay();
+  } catch (e) {
+    toast(e.message || 'Could not load daily streak', 'error');
+  }
+}
+
 function svgIcon(paths, cls = '') {
   const s = el('span', { class: `sk-ic ${cls}`.trim() });
   s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;

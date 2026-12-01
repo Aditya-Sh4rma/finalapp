@@ -8,7 +8,7 @@ export function renderEntry() {
   const metaEl = el('div', { class: 'pm-entry-meta' });
   api.get('/pacman/config').then((cfg) => {
     if (!metaEl.isConnected || !cfg) return;
-    metaEl.append(coin(12), el('span', { text: String(cfg.cost) }));
+    metaEl.append(coin(cfg.cost), el('span', { text: String(cfg.cost) }));
     if (cfg.best_score > 0) {
       metaEl.append(el('span', { text: '•' }), el('span', { text: `BEST ${cfg.best_score}` }));
     }
