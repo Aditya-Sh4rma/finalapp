@@ -3,7 +3,6 @@ import { store } from '../store.js?v=20261126ah';
 import { navigate, onCleanup } from '../router.js?v=20261126ah';
 import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261126ah';
 import { haptic } from '../tg.js?v=20261126ah';
-import { renderStreakCard } from '../../streak/card.js?v=20261126ah';
 
 function sectionHead(title, href, label = 'View all') {
   return el('div', { class: 'section-head' },
@@ -168,13 +167,6 @@ export async function render(container) {
       qaItem('trophy', 'Ranks', () => navigate('/leaderboard')),
     ),
   );
-
-  /* Daily streak card (with claim) */
-  /* Tapping the streak card hops to the Arcade, where the sheet opens
-     immediately using the status this card already loaded. */
-  container.append(renderStreakCard({
-    navigateOnClick: true,
-  }));
 
   /* Fresh Drops */
   const dropsRail = el('div', { class: 'hscroll home-rail' });

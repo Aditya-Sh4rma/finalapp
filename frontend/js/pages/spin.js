@@ -101,44 +101,51 @@ function paintStreak(card, st) {
   const broken = !!(st && st.broken);
   const claimDay = (st && st.claim_day) || 1;
   const display = !st ? '—' : (day > maxDay ? '30+' : String(day));
-  const done = !st ? 0 : Math.min(claimable ? claimDay - 1 : day, 7);
-  const today = !st ? 0 : (broken || day === 0 ? 1 : Math.min(claimable ? claimDay : day, 7));
-  const progressBase = !st ? 1 : Math.min(7, done + (claimable && done < 7 ? 1 : 0));
-  const progress = progressBase > 1 ? ((progressBase - 1) / 6) * 100 : 0;
 
-  let status;
+  /* The seven circles show the current 7-day cycle, not the whole streak.
+     Day 8 starts a fresh row, so day 9 shows two filled circles. */
+  const streakDay = !st ? 1 : (broken || day === 0 ? 1 : (claimable ? claimDay : day));
+  const cycleDay = ((Math.max(1, streakDay) - 1) % 7) + 1;
+  const cycleStart = Math.max(1, streakDay - (cycleDay - 1));
+  const done = !st ? 0 : (claimable ? cycleDay - 1 : cycleDay);
+  const today = cycleDay;
+  const activeIndex = !st ? 1 : Math.min(7, done + (claimable && done < 7 ? 1 : 0));
+  const progress = activeIndex > 1 ? ((activeIndex - 1) / 6) : 0;
+
+  let pill;
   if (!st) {
-    status = el('span', { class: 'arcade-streak-status', text: '' });
-  } else if (claimable) {
-    status = el('span', { class: 'arcade-streak-status' },
-      icon('check', '', 2.2), el('span', { text: 'Claim' }));
+    pill = el('span', { class: 'streak-pill ready', text: '…' });
   } else if (broken) {
-    status = el('span', { class: 'arcade-streak-status is-reset', text: 'Reset' });
+    pill = el('span', { class: 'streak-pill reset', text: 'Reset' });
+  } else if (claimable) {
+    pill = el('span', { class: 'streak-pill ready' },
+      coin(12), el('span', { text: 'Claim' }));
   } else {
-    status = el('span', { class: 'arcade-streak-status' },
-      icon('check', '', 2.2), el('span', { text: 'Claimed' }));
+    pill = el('span', { class: 'streak-pill claimed' },
+      icon('check', '', 2.6), el('span', { text: 'Claimed' }));
   }
 
-  const note = !st ? "Loading today's streak…"
+  const caption = !st ? "Loading today's streak…"
     : broken ? 'Streak reset · Claim Day 1 to restart'
       : day === 0 ? 'Claim Day 1 to start your streak'
         : claimable ? `Day ${claimDay} reward ready · Tap to claim`
           : "Today's reward collected · Come back tomorrow";
 
-  const days = el('div', { class: 'arcade-streak-days' },
-    el('div', { class: 'arcade-streak-track' },
-      el('i', { style: `width:${progress.toFixed(2)}%` })),
+  const stepper = el('div', { class: 'streak-stepper' },
+    el('div', { class: 'streak-track-bg' }),
+    el('div', {
+      class: 'streak-track-fill',
+      style: `width:calc((100% - 32px) * ${progress.toFixed(4)})`,
+    }),
     ...Array.from({ length: 7 }, (_, i) => {
       const d = i + 1;
       const isDone = d <= done;
       const isToday = !isDone && d === today;
-      const cls = 'arcade-day '
-        + (isDone ? 'is-done' : isToday ? 'is-today' : 'is-upcoming')
-        + (isDone && d === done ? ' is-current' : '');
+      const actualDay = cycleStart + i;
       return el('span', {
-        class: cls,
-        'aria-label': `Day ${d}${isDone ? ' claimed' : isToday ? ' today' : ''}`,
-      }, isDone ? icon('check', '', 2.6) : String(d));
+        class: 'step-node ' + (isDone ? 'done' : isToday ? 'today' : 'upcoming'),
+        'aria-label': `Day ${actualDay}${isDone ? ' claimed' : isToday ? ' today' : ''}`,
+      }, isDone ? icon('check', '', 2.8) : String(d));
     }));
 
   card.setAttribute(
@@ -146,13 +153,13 @@ function paintStreak(card, st) {
     `Daily streak, ${display} day${display === '1' ? '' : 's'}${claimable ? ', reward ready to claim' : ''}`,
   );
   card.replaceChildren(
-    el('div', { class: 'arcade-streak-top' },
-      el('div', { class: 'arcade-streak-countline' },
-        el('span', { class: 'arcade-streak-count', text: display }),
-        el('span', { class: 'arcade-streak-label', text: 'day streak' })),
-      status),
-    days,
-    el('p', { class: 'arcade-streak-note', text: note }),
+    el('div', { class: 'streak-card-top' },
+      el('div', { class: 'streak-count-wrap' },
+        el('span', { class: 'streak-num', text: display }),
+        el('span', { class: 'streak-label', text: 'day streak' })),
+      pill),
+    stepper,
+    el('div', { class: 'streak-card-caption', text: caption }),
   );
 }
 
@@ -220,7 +227,8 @@ export async function render(container, params, query = {}) {
 
   /* Daily streak */
   const streakCard = el('button', {
-    class: 'arcade-streak arcade-tap',
+    id: 'arcadeStreakCard',
+    class: 'streak-card arcade-tap',
     type: 'button',
     'aria-label': 'Daily streak',
     onclick: () => {
