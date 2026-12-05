@@ -1,0 +1,698 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tasks</title>
+  <style>
+    /* Reset & native mobile touch feel */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background-color: #000000;
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      letter-spacing: -0.015em;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Centered mobile-first container */
+    .screen {
+      min-height: 100%;
+      width: 100%;
+      max-width: 420px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    /* Native iOS / Telegram grouped dark card */
+    .task-card {
+      width: 100%;
+      background-color: #1C1C1E;
+      border-radius: 18px;
+      overflow: hidden;
+    }
+
+    /* Individual task row */
+    .task-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      padding: 13px 16px;
+      gap: 12px;
+    }
+
+    /* Crisp 0.5px inset hairline divider aligned with text column */
+    .task-row:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      left: 72px;
+      right: 0;
+      bottom: 0;
+      height: 0.5px;
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+
+    /* Left-side 44x44 rounded-square icon image */
+    .task-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      object-fit: cover;
+      flex-shrink: 0;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    /* Middle text column */
+    .task-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .task-title {
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 1.25;
+      letter-spacing: -0.012em;
+      color: #FFFFFF;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 0.22s ease;
+    }
+
+    .task-reward {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.25;
+      color: #E5E5EA;
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 0.2s ease;
+    }
+
+    /* Inline verification error state (muted coral-red) */
+    .task-reward.is-error {
+      color: #FF6961;
+      font-weight: 500;
+    }
+
+    .progress-dot,
+    .progress-count {
+      font-weight: 500;
+      color: #8E8E93;
+    }
+
+    /* Smoothly dimmed text states when claimed */
+    .task-row.is-claimed .task-title {
+      color: #8E8E93;
+    }
+
+    .task-row.is-claimed .task-reward,
+    .task-row.is-claimed .progress-dot,
+    .task-row.is-claimed .progress-count {
+      color: #6E6E73;
+    }
+
+    /* Right-side action column */
+    .task-action {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    /* Action group for [Open] -> [Open] [Check] slide transition */
+    .action-group {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0;
+      transition: gap 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .action-group.is-opened {
+      gap: 6px;
+    }
+
+    /* Active "Open" / "Invite" pill (Translucent Telegram blue tint) */
+    .btn-open {
+      min-width: 68px;
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background-color: rgba(10, 132, 255, 0.16);
+      color: #3390EC;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition:
+        transform 140ms ease,
+        background-color 220ms ease,
+        padding 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        min-width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        font-size 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Compact left-shifted "Open" pill once opened */
+    .action-group.is-opened .btn-open {
+      min-width: 0;
+      padding: 0 11px;
+      background-color: rgba(10, 132, 255, 0.14);
+      font-size: 13px;
+    }
+
+    .btn-open:active {
+      transform: scale(0.96);
+      background-color: rgba(10, 132, 255, 0.24);
+    }
+
+    /* Subtle pulse when re-tapping Open */
+    .btn-open.is-pulsing {
+      animation: soft-pulse 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes soft-pulse {
+      0% { transform: scale(1); }
+      45% { transform: scale(0.93); background-color: rgba(10, 132, 255, 0.26); }
+      100% { transform: scale(1); }
+    }
+
+    /* Expanding right-side solid Telegram blue "Check" pill */
+    .btn-check {
+      max-width: 0;
+      min-width: 0;
+      padding: 0;
+      height: 32px;
+      border-radius: 999px;
+      background-color: #0A84FF;
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateX(8px) scale(0.92);
+      pointer-events: none;
+      transition:
+        max-width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        min-width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        padding 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 140ms ease;
+    }
+
+    .action-group.is-opened .btn-check {
+      max-width: 84px;
+      min-width: 64px;
+      padding: 0 13px;
+      opacity: 1;
+      transform: translateX(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .btn-check:active {
+      transform: scale(0.96);
+      background-color: #0070E0;
+    }
+
+    /* Native horizontal shake when verification fails */
+    .btn-check.is-shaking {
+      animation: check-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    @keyframes check-shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-4px); }
+      40% { transform: translateX(4px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(2px); }
+    }
+
+    /* Solid native Telegram blue "Claim" pill when invite target is reached */
+    .btn-claim {
+      background-color: #0A84FF;
+      color: #FFFFFF;
+    }
+
+    .btn-claim:active {
+      background-color: #0070E0;
+    }
+
+    .btn-open:disabled,
+    .btn-check:disabled {
+      cursor: default;
+      pointer-events: none;
+    }
+
+    /* Minimal 14px inline CSS spinner */
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(51, 144, 236, 0.28);
+      border-top-color: #3390EC;
+      border-radius: 50%;
+      animation: spin 0.65s linear infinite;
+    }
+
+    .btn-claim .spinner,
+    .btn-check .spinner {
+      border-color: rgba(255, 255, 255, 0.32);
+      border-top-color: #FFFFFF;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* Matte neutral dark graphite "Claimed" pill (strictly no green) */
+    .badge-claimed {
+      min-width: 78px;
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background-color: #2C2C2E;
+      color: #8E8E93;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: default;
+      pointer-events: none;
+      user-select: none;
+      animation: badge-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes badge-in {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+  </style>
+</head>
+<body>
+  <main class="screen">
+    <section class="task-card" id="task-list" aria-label="Tasks"></section>
+  </main>
+
+  <script>
+    // Encode inline SVG strings as crisp data:image/svg+xml Data URIs
+    function svgToDataUri(svg) {
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg.trim());
+    }
+
+    // Authentic Telegram sky-blue (#29A9EB) squircle with crisp white paper-plane logo
+    const TELEGRAM_ICON = svgToDataUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88">
+        <rect width="88" height="88" fill="#29A9EB"/>
+        <path d="M64.6 25.1L57.1 60.5C56.5 63.1 55.0 63.7 52.9 62.5L41.4 54.0L35.9 59.3C35.3 59.9 34.8 60.4 33.6 60.4L34.4 48.7L55.7 29.5C56.6 28.7 55.5 28.2 54.3 29.0L28.0 45.6L16.7 42.1C14.2 41.3 14.2 39.6 17.2 38.4L61.4 21.4C63.5 20.6 65.3 21.9 64.6 25.1Z" fill="#FFFFFF"/>
+      </svg>
+    `);
+
+    // Flat vermilion (#E5484D) squircle with clean white geometric prize-wheel icon
+    const DAILY_SPIN_ICON = svgToDataUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88">
+        <rect width="88" height="88" fill="#E5484D"/>
+        <polygon points="44,19 38.5,10 49.5,10" fill="#FFFFFF"/>
+        <circle cx="44" cy="48" r="24" fill="none" stroke="#FFFFFF" stroke-width="4.5"/>
+        <g stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round">
+          <line x1="44" y1="24" x2="44" y2="72"/>
+          <line x1="23.2" y1="36" x2="64.8" y2="60"/>
+          <line x1="64.8" y1="36" x2="23.2" y2="60"/>
+        </g>
+        <circle cx="44" cy="48" r="7.5" fill="#E5484D"/>
+        <circle cx="44" cy="48" r="4.8" fill="#FFFFFF"/>
+      </svg>
+    `);
+
+    // Native iOS Indigo (#5856D6) squircle with crisp white two-friends silhouette icon
+    const INVITE_FRIENDS_ICON = svgToDataUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88">
+        <rect width="88" height="88" fill="#5856D6"/>
+        <circle cx="36" cy="34" r="10" fill="#FFFFFF"/>
+        <path d="M18 62C18 52.6 25.6 46 36 46C46.4 46 54 52.6 54 62V64H18V62Z" fill="#FFFFFF"/>
+        <circle cx="57" cy="37" r="7.5" fill="#FFFFFF" fill-opacity="0.88"/>
+        <path d="M51 47.5C53 46.8 55 46.5 57.2 46.5C64.8 46.5 70.5 51.5 70.5 59.5V62H56.5C56.2 55.6 54.1 50.6 51 47.5Z" fill="#FFFFFF" fill-opacity="0.88"/>
+      </svg>
+    `);
+
+    /**
+     * Task configuration array.
+     * Swap any `image` with a .png/.jpg path or URL in 1 line.
+     */
+    const TASKS = [
+      {
+        id: 'support-group',
+        type: 'action',
+        kind: 'telegram',
+        title: 'Join Support Group',
+        reward: '+1,000',
+        image: TELEGRAM_ICON,
+        url: 'https://t.me/your_support_group',
+        opened: false,
+        openedAt: 0,
+        openCount: 0,
+        checking: false,
+        errorMsg: '',
+        errorTimer: null,
+        claimed: false
+      },
+      {
+        id: 'updates-channel',
+        type: 'action',
+        kind: 'telegram',
+        title: 'Join Updates Channel',
+        reward: '+1,000',
+        image: TELEGRAM_ICON,
+        url: 'https://t.me/your_updates_channel',
+        opened: false,
+        openedAt: 0,
+        openCount: 0,
+        checking: false,
+        errorMsg: '',
+        errorTimer: null,
+        claimed: false
+      },
+      {
+        id: 'daily-spin',
+        type: 'action',
+        kind: 'spin',
+        title: 'Daily Spin',
+        reward: '+500',
+        image: DAILY_SPIN_ICON,
+        url: '#daily-spin',
+        opened: false,
+        openedAt: 0,
+        openCount: 0,
+        checking: false,
+        errorMsg: '',
+        errorTimer: null,
+        claimed: false
+      },
+      {
+        id: 'invite-friends',
+        type: 'invite',
+        title: 'Invite 3 friends',
+        reward: '+3,000',
+        target: 3,
+        current: 0,
+        image: INVITE_FRIENDS_ICON,
+        url: 'https://t.me/share/url',
+        claimed: false,
+        loading: false
+      }
+    ];
+
+    // Optional backend endpoint for real Telegram Bot API `getChatMember` verification
+    const VERIFY_API_URL = '';
+
+    const listEl = document.getElementById('task-list');
+
+    // Safe Telegram WebApp haptic feedback helper
+    function triggerHaptic(type, style) {
+      const haptic = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback;
+      if (!haptic) return;
+      if (type === 'impact' && haptic.impactOccurred) {
+        haptic.impactOccurred(style || 'light');
+      } else if (type === 'notification' && haptic.notificationOccurred) {
+        haptic.notificationOccurred(style || 'success');
+      }
+    }
+
+    // Open external Telegram link or in-app action without breaking preview placeholders
+    function openTaskLink(task) {
+      const isPlaceholder =
+        !task.url ||
+        task.url.startsWith('#') ||
+        task.url.includes('your_support_group') ||
+        task.url.includes('your_updates_channel');
+
+      if (isPlaceholder) return;
+
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg && typeof tg.openTelegramLink === 'function' && task.url.startsWith('https://t.me/')) {
+        tg.openTelegramLink(task.url);
+      } else {
+        window.open(task.url, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    /**
+     * Async task verification.
+     * When VERIFY_API_URL is set, posts taskId + Telegram initData to your backend
+     * so your bot can verify membership via `getChatMember`.
+     */
+    async function verifyTask(task) {
+      if (VERIFY_API_URL) {
+        try {
+          const res = await fetch(VERIFY_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              taskId: task.id,
+              initData: window.Telegram?.WebApp?.initData || ''
+            })
+          });
+          const data = await res.json();
+          return Boolean(data && data.verified);
+        } catch (err) {
+          return false;
+        }
+      }
+
+      // Preview verification simulation (~1000ms)
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+
+      // If Check is clicked within 2.2s of first opening, simulate incomplete task
+      const elapsed = Date.now() - task.openedAt;
+      if (task.openCount === 1 && elapsed < 2200) {
+        return false;
+      }
+      return true;
+    }
+
+    // Build initial DOM once so CSS transitions ([Open] -> [Open] [Check]) animate smoothly
+    function initList() {
+      listEl.innerHTML = TASKS.map((task) => {
+        const actionMarkup =
+          task.type === 'action'
+            ? `
+              <div class="action-group" data-group="${task.id}">
+                <button type="button" class="btn-open" data-action="open" data-id="${task.id}">Open</button>
+                <button type="button" class="btn-check" data-action="check" data-id="${task.id}">Check</button>
+              </div>
+            `
+            : `<button type="button" class="btn-open" data-action="invite" data-id="${task.id}">Invite</button>`;
+
+        return `
+          <div class="task-row" data-row="${task.id}">
+            <img class="task-icon" src="${task.image}" alt="${task.title}" width="44" height="44" />
+            <div class="task-body">
+              <div class="task-title">${task.title}</div>
+              <div class="task-reward" data-subtitle="${task.id}"></div>
+            </div>
+            <div class="task-action" data-action-slot="${task.id}">
+              ${actionMarkup}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      TASKS.forEach(updateTaskRow);
+    }
+
+    // Update a single task row in place to preserve smooth CSS animations
+    function updateTaskRow(task) {
+      const row = listEl.querySelector(`[data-row="${task.id}"]`);
+      if (!row) return;
+
+      const subtitleEl = row.querySelector(`[data-subtitle="${task.id}"]`);
+      const actionSlot = row.querySelector(`[data-action-slot="${task.id}"]`);
+
+      row.classList.toggle('is-claimed', task.claimed);
+
+      // Update subtitle (reward, invite progress, or inline error message)
+      if (task.type === 'invite') {
+        subtitleEl.classList.remove('is-error');
+        subtitleEl.innerHTML = `<span class="reward">${task.reward}</span><span class="progress-dot">·</span><span class="progress-count">${task.current}/${task.target}</span>`;
+      } else if (task.errorMsg) {
+        subtitleEl.classList.add('is-error');
+        subtitleEl.textContent = task.errorMsg;
+      } else {
+        subtitleEl.classList.remove('is-error');
+        subtitleEl.textContent = task.reward;
+      }
+
+      // Claimed state replaces action buttons with matte neutral "Claimed" pill
+      if (task.claimed) {
+        if (!actionSlot.querySelector('.badge-claimed')) {
+          actionSlot.innerHTML = '<span class="badge-claimed">Claimed</span>';
+        }
+        return;
+      }
+
+      if (task.type === 'action') {
+        const group = actionSlot.querySelector('.action-group');
+        const openBtn = group.querySelector('.btn-open');
+        const checkBtn = group.querySelector('.btn-check');
+
+        group.classList.toggle('is-opened', task.opened);
+        openBtn.disabled = task.checking;
+        checkBtn.disabled = task.checking;
+
+        if (task.checking) {
+          checkBtn.innerHTML = '<span class="spinner" aria-label="Checking"></span>';
+        } else {
+          checkBtn.textContent = 'Check';
+        }
+      } else {
+        const isReadyToClaim = task.current >= task.target;
+        const btn = actionSlot.querySelector('.btn-open');
+        btn.classList.toggle('btn-claim', isReadyToClaim);
+        btn.disabled = task.loading;
+
+        if (task.loading) {
+          btn.innerHTML = '<span class="spinner" aria-label="Loading"></span>';
+        } else {
+          btn.textContent = isReadyToClaim ? 'Claim' : 'Invite';
+        }
+      }
+    }
+
+    // Handle Open, Check, and Invite/Claim button clicks
+    listEl.addEventListener('click', async (event) => {
+      const btn = event.target.closest('button[data-action]');
+      if (!btn || btn.disabled) return;
+
+      const task = TASKS.find((t) => t.id === btn.dataset.id);
+      if (!task || task.claimed) return;
+
+      const action = btn.dataset.action;
+
+      if (action === 'open') {
+        triggerHaptic('impact', 'light');
+        task.openedAt = Date.now();
+        task.openCount += 1;
+
+        if (task.errorTimer) {
+          clearTimeout(task.errorTimer);
+          task.errorTimer = null;
+          task.errorMsg = '';
+        }
+
+        openTaskLink(task);
+
+        if (task.opened) {
+          btn.classList.remove('is-pulsing');
+          void btn.offsetWidth;
+          btn.classList.add('is-pulsing');
+        } else {
+          task.opened = true;
+        }
+        updateTaskRow(task);
+        return;
+      }
+
+      if (action === 'check') {
+        if (task.checking) return;
+        triggerHaptic('impact', 'light');
+
+        if (task.errorTimer) {
+          clearTimeout(task.errorTimer);
+          task.errorTimer = null;
+          task.errorMsg = '';
+        }
+
+        task.checking = true;
+        updateTaskRow(task);
+
+        const verified = await verifyTask(task);
+        task.checking = false;
+
+        if (verified) {
+          triggerHaptic('notification', 'success');
+          task.claimed = true;
+          updateTaskRow(task);
+        } else {
+          triggerHaptic('notification', 'error');
+          task.errorMsg = task.kind === 'spin' ? 'Spin not completed' : 'Not joined yet';
+          updateTaskRow(task);
+
+          const checkBtn = listEl.querySelector(`[data-row="${task.id}"] .btn-check`);
+          if (checkBtn) {
+            checkBtn.classList.remove('is-shaking');
+            void checkBtn.offsetWidth;
+            checkBtn.classList.add('is-shaking');
+          }
+
+          task.errorTimer = setTimeout(() => {
+            task.errorMsg = '';
+            task.errorTimer = null;
+            updateTaskRow(task);
+          }, 2400);
+        }
+        return;
+      }
+
+      if (action === 'invite') {
+        if (task.loading) return;
+        triggerHaptic('impact', 'light');
+        task.loading = true;
+        updateTaskRow(task);
+
+        if (task.current < task.target) {
+          setTimeout(() => {
+            task.current += 1;
+            task.loading = false;
+            updateTaskRow(task);
+          }, 450);
+        } else {
+          setTimeout(() => {
+            triggerHaptic('notification', 'success');
+            task.loading = false;
+            task.claimed = true;
+            updateTaskRow(task);
+          }, 600);
+        }
+      }
+    });
+
+    initList();
+  </script>
+</body>
+</html>
+```
