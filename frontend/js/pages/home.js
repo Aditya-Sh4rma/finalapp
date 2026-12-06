@@ -1,8 +1,10 @@
-import { api } from '../api.js?v=20261126ah';
-import { store } from '../store.js?v=20261126ah';
-import { navigate, onCleanup } from '../router.js?v=20261126ah';
-import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261126ah';
-import { haptic } from '../tg.js?v=20261126ah';
+import { api } from '../api.js?v=20261205b';
+import { store } from '../store.js?v=20261205b';
+import { navigate, onCleanup } from '../router.js?v=20261205b';
+import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261205b';
+import { haptic } from '../tg.js?v=20261205b';
+import { taskRow } from '../taskUi.js?v=20261205b';
+import { getHomeTasks } from '../taskStore.js?v=20261205b';
 
 function sectionHead(title, href, label = 'View all') {
   return el('div', { class: 'section-head' },
@@ -167,6 +169,52 @@ export async function render(container) {
       qaItem('trophy', 'Ranks', () => navigate('/leaderboard')),
     ),
   );
+
+  /* Earn coins — inserted below shortcuts, above Fresh Drops. */
+  const earnHost = el('div', { class: 'earn-home' },
+    el('div', { class: 'skeleton', style: 'height:68px;border-radius:16px' }),
+    el('div', { class: 'skeleton', style: 'height:68px;border-radius:16px' }),
+  );
+  const earnSection = el('section', { class: 'earn-section' },
+    sectionHead('Earn coins', '#/tasks', 'See all'),
+    earnHost,
+  );
+  container.append(earnSection);
+
+  getHomeTasks().then((data) => {
+    if (!container.isConnected) return;
+    earnHost.innerHTML = '';
+    const tasks = data.tasks || [];
+    if (!tasks.length) {
+      earnHost.append(el('button', {
+        class: 'earn-caught-up',
+        type: 'button',
+        onclick: () => { haptic(); navigate('/tasks'); },
+      },
+        el('span', { class: 'earn-caught-ic' }, icon('check')),
+        el('span', {},
+          el('b', { text: 'All caught up' }),
+          el('span', { text: 'No tasks waiting right now' }),
+        ),
+      ));
+      return;
+    }
+    const list = el('div', { class: 'task-list earn-task-list' });
+    tasks.forEach((task) => list.append(taskRow(task, {
+      compact: true,
+      onOpen: () => { haptic(); navigate('/tasks'); },
+      progress: task.type === 'invite_friend'
+        ? {
+            current: Number((data.referral || {}).invited_total) || 0,
+            target: Number(task.target_count) || 1,
+          }
+        : null,
+    })));
+    earnHost.append(list);
+  }).catch(() => {
+    /* Silent by design: a failed tasks request must not disturb Home. */
+    earnSection.remove();
+  });
 
   /* Fresh Drops */
   const dropsRail = el('div', { class: 'hscroll home-rail' });

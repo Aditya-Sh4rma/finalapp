@@ -1366,10 +1366,10 @@ body.gcx-active .page { padding: 0; }
 
 /* ===== Dock-based keyboard/sticker switching ===== */
 .gcx-page {
-  top: 0;
+  top: var(--gcx-vtop, 0px);
   bottom: auto;
   height: var(--gcx-vh, 100dvh);
-  transition: none;
+  transition: none !important;
 }
 
 .gcx-page.gcx-expanded { bottom: auto; }
@@ -1379,18 +1379,21 @@ body.gcx-active .page { padding: 0; }
   height: 0;
   overflow: hidden;
   background: var(--surface);
-  border-top: 1px solid var(--border);
+  border-top: 0;
   animation: none !important;
   transition: none;
+}
+.gcx-page.dock-panel .gcx-panel {
+  border-top: 1px solid var(--border);
 }
 .gcx-panel-inner {
   height: 100%;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  transform: translateY(100%);
+  transform: translateY(16px);
   opacity: 0;
-  transition: transform .3s cubic-bezier(.32,.72,0,1), opacity .2s ease;
+  transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .16s ease;
 }
 .gcx-page.dock-panel .gcx-panel-inner {
   transform: translateY(0);

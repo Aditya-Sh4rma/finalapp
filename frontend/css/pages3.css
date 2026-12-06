@@ -2670,10 +2670,10 @@ body.no-topbar .tabbar {
 
 @media (max-width: 380px) {
   .topbar { padding-left: 10px; padding-right: 10px; gap: 8px; }
-  .brand { min-width: 0; gap: 7px; font-size: 15.5px; }
+  .brand { min-width: 0; gap: 7px; font-size: 22px; letter-spacing: -0.01em; }
   .brand-copy { min-width: 0; }
   .brand-copy span {
-    display: block; max-width: 118px;
+    display: block; max-width: 150px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .brand small { display: none; }
@@ -2688,9 +2688,11 @@ body.no-topbar .tabbar {
 
 @media (max-width: 340px) {
   .topbar { padding-left: 8px; padding-right: 8px; }
-  .brand { font-size: 14.2px; letter-spacing: 0; gap: 6px; }
-  .brand-copy span { max-width: 104px; }
+  .brand { font-size: 22px; letter-spacing: -0.01em; gap: 6px; }
+  .brand-copy span { max-width: 140px; }
   .top-actions { gap: 5px; }
+  .topbar .wallet-pill { padding: 0 9px; }
+  .wallet-pill-label { display: none; }
   .coin-pill { padding-right: 8px; font-size: 12px; }
 }
 

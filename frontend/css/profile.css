@@ -750,43 +750,59 @@ button.pr-stat:active { opacity: .65; }
   font-size: 13px;
   line-height: 1.4;
 }
-.badge-picker-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 14px;
+.badge-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px 4px;
+  margin-top: 16px;
 }
-.badge-picker-row {
+.badge-picker-cell {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
   width: 100%;
-  min-height: 52px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface-2);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
-  font-size: 14px;
-  font-weight: 700;
-  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease;
 }
-.badge-picker-row.is-active {
-  border-color: var(--gold-border);
-  background: var(--gold-soft);
+.badge-picker-cell:active { transform: scale(.9); }
+.badge-picker-cell:disabled { opacity: .55; }
+.badge-picker-cell.is-active { transform: scale(1.08); }
+.badge-picker-cell.is-active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--gold);
 }
-.badge-picker-row:disabled { opacity: .6; }
-.badge-picker-ic {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-  color: var(--gold);
+.badge-picker-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  box-shadow: none;
 }
-.badge-picker-label { flex: 1; min-width: 0; }
-.badge-picker-check {
+.badge-picker-art .wr-badge {
+  margin-left: 0;
+}
+.badge-picker-note {
+  margin: 16px 0 0;
   color: var(--text-muted);
   font-size: 12px;
-  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
 }
 
 /* ============================================================

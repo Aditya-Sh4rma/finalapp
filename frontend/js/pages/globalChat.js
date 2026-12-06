@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261126ah';
-import { store } from '../store.js?v=20261126ah';
-import { onCleanup, navigate } from '../router.js?v=20261126ah';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261126ah';
-import { haptic } from '../tg.js?v=20261126ah';
-import { idText } from '../usernames.js?v=20261126ah';
-import { mountCommunityDrawer } from '../community.js?v=20261126ah';
-import { badgeEl } from '../badges.js?v=20261126ah';
-import { openBadgeSheet } from '../premium.js?v=20261126ah';
+import { api } from '../api.js?v=20261205b';
+import { store } from '../store.js?v=20261205b';
+import { onCleanup, navigate } from '../router.js?v=20261205b';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261205b';
+import { haptic, setBackButton } from '../tg.js?v=20261205b';
+import { idText } from '../usernames.js?v=20261205b';
+import { mountCommunityDrawer } from '../community.js?v=20261205b';
+import { badgeEl } from '../badges.js?v=20261205b';
+import { openBadgeSheet } from '../premium.js?v=20261205b';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -19,10 +19,6 @@ const REDUCED_MOTION = (() => {
   } catch (_) {
     return false;
   }
-})();
-
-const DOCK_SWITCH_V2 = (() => {
-  try { return localStorage.getItem('wr_chat_dock') !== '0'; } catch (_) { return true; }
 })();
 
 const FREE_STYLE = {
@@ -150,21 +146,37 @@ export async function render(container) {
   let stickerIdleRendered = false;
   const DOCK = { NONE: 'none', KEYBOARD: 'keyboard', PANEL: 'panel' };
   let dockState = DOCK.NONE;
-  let dockLock = 0;
-  let dockQueued = null;
   let panelTab = 'stickers';
   let kbHeight = (() => {
     const raw = Number(localStorage.getItem('kbHeight') || 0);
     return raw >= 220 && raw <= 420 ? raw : 300;
   })();
-  let fullHeight = window.innerHeight;
-  let dockBaseTimer = null;
-  const DOCK_TRANSITION_MS = 320;
+  let fullHeight = Math.max(320, Math.round(window.visualViewport?.height || window.innerHeight));
   let keyboardOpen = false;
+  let awaitingKeyboard = false;
+  let sawKeyboardInset = false;
+  let peakKbInset = 0;
+  let keyboardWaitTimer = null;
+  let viewportRaf = 0;
 
   let recent = readRecent();
   let bottomResizeObserver = null;
   let tapTimers = [];
+  const stickerMediaPool = new Map();
+  let videoObserver = null;
+  function observeStickerVideo(vid) {
+    if (typeof IntersectionObserver === 'undefined') return;
+    if (!videoObserver) {
+      videoObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const v = entry.target;
+          if (entry.isIntersecting) v.play().catch(() => {});
+          else v.pause();
+        }
+      }, { root: scrollEl, rootMargin: '120px 0px' });
+    }
+    videoObserver.observe(vid);
+  }
 
   const page = el('div', { class: 'gcx-page' });
   const scrollEl = el('div', {
@@ -547,29 +559,41 @@ export async function render(container) {
     if (!m.sticker_url) {
       return el('div', { class: 'gcx-bubble is-deleted', text: 'Sticker unavailable' });
     }
+    const key = String(m.id);
+    const cached = stickerMediaPool.get(key);
+    if (cached && cached.url === m.sticker_url && cached.el) {
+      return cached.el;
+    }
     if (m.sticker_is_video) {
-      return el('video', {
+      const attrs = {
         class: 'gcx-sticker',
         src: m.sticker_url,
         autoplay: true,
         loop: true,
         muted: true,
         playsinline: true,
-        preload: 'metadata',
+        preload: 'auto',
         'aria-label': 'Sticker',
-      });
+      };
+      if (m.sticker_preview_url) attrs.poster = m.sticker_preview_url;
+      const vid = el('video', attrs);
+      observeStickerVideo(vid);
+      stickerMediaPool.set(key, { url: m.sticker_url, el: vid });
+      return vid;
     }
     const img = el('img', {
       class: 'gcx-sticker',
       src: m.sticker_url,
       alt: 'Sticker',
-      loading: 'lazy',
-      decoding: 'async',
+      loading: 'eager',
+      decoding: 'sync',
       referrerpolicy: 'no-referrer',
     });
     img.addEventListener('error', () => {
+      stickerMediaPool.delete(key);
       img.replaceWith(el('div', { class: 'gcx-bubble is-deleted', text: 'Sticker unavailable' }));
     });
+    stickerMediaPool.set(key, { url: m.sticker_url, el: img });
     return img;
   }
 
@@ -688,6 +712,82 @@ export async function render(container) {
         el('div', { class: 'gcx-skel-bubble', style: `width:${width}px` })));
     }
     innerEl.append(wrap);
+  }
+
+  function findMsgNode(id) {
+    const safe = String(id).replace(/"/g, '\\"');
+    return innerEl.querySelector(`.gcx-msg[data-mid="${safe}"]`);
+  }
+
+  function patchMessageNode(m) {
+    const existing = findMsgNode(m.id);
+    if (!existing) {
+      renderMessages('preserve');
+      return;
+    }
+    existing.replaceWith(messageNode(m, m.user_id === meId));
+  }
+
+  function promoteLocalNode(localId, serverMsg) {
+    const oldKey = String(localId);
+    const newKey = String(serverMsg.id);
+    if (stickerMediaPool.has(oldKey)) {
+      const entry = stickerMediaPool.get(oldKey);
+      stickerMediaPool.delete(oldKey);
+      if (!stickerMediaPool.has(newKey)) {
+        stickerMediaPool.set(newKey, entry);
+      }
+    }
+    const existingServer = findMsgNode(newKey);
+    const localNode = findMsgNode(oldKey);
+    if (existingServer) {
+      if (localNode) localNode.remove();
+      return true;
+    }
+    if (!localNode) return false;
+    localNode.dataset.mid = newKey;
+    localNode.classList.remove('is-sending');
+    const failBtn = localNode.querySelector('.gcx-fail');
+    if (failBtn) failBtn.remove();
+    bindLongPress(localNode, serverMsg);
+    return true;
+  }
+
+  function appendIncremental(newItems, mode = 'bottom') {
+    if (!newItems.length) return;
+    if (loadingInitial || loadError || !innerEl.querySelector('.gcx-group')) {
+      renderMessages(mode);
+      return;
+    }
+    const wasNear = nearBottom();
+    for (const m of newItems) {
+      if (findMsgNode(m.id)) continue;
+      const idx = messages.indexOf(m);
+      const prev = idx > 0 ? messages[idx - 1] : null;
+      if (needsDivider(prev, m)) {
+        innerEl.append(el('div', { class: 'gcx-date' },
+          el('b', { text: dateLabel(m).split(' ').slice(0, -1).join(' ') }),
+          document.createTextNode(` ${dateLabel(m).split(' ').slice(-1)[0]}`)));
+        appendGroup([m]);
+      } else if (prev
+          && prev.user_id === m.user_id
+          && timeOf(m) - timeOf(prev) <= GROUP_WINDOW_MS
+          && innerEl.lastElementChild?.classList.contains('gcx-group')) {
+        const col = innerEl.lastElementChild.querySelector('.gcx-bubbles');
+        if (col) col.append(messageNode(m, m.user_id === meId));
+        else appendGroup([m]);
+      } else {
+        appendGroup([m]);
+      }
+    }
+    requestAnimationFrame(() => {
+      if (disposed) return;
+      if (mode === 'bottom' || (mode === 'live' && wasNear)) {
+        scrollEl.scrollTop = scrollEl.scrollHeight;
+        clearUnread();
+      }
+      updateJump();
+    });
   }
 
   function renderMessages(mode = 'preserve') {
@@ -943,7 +1043,7 @@ export async function render(container) {
           const res = await api.post(`/chat/global/${m.id}/edit`, { text });
           m.text = res.text;
           m.edited_at = res.edited_at;
-          renderMessages('preserve');
+          patchMessageNode(m);
           ov.close();
           toast('Message updated');
         } catch (e) {
@@ -975,7 +1075,7 @@ export async function render(container) {
       haptic('light');
       const res = await api.post(`/chat/global/${m.id}/reaction`, { emoji });
       m.reactions = res.reactions || [];
-      renderMessages('preserve');
+      patchMessageNode(m);
     } catch (e) {
       toast(e.message || 'Could not add reaction', 'error');
     }
@@ -1062,54 +1162,6 @@ export async function render(container) {
     updateJumpPosition();
   }
 
-  function syncViewport() {
-    if (disposed) return;
-
-    if (dockState === DOCK.NONE && !awaitingKeyboard) {
-      if (dockBaseTimer) clearTimeout(dockBaseTimer);
-      dockBaseTimer = setTimeout(() => {
-        dockBaseTimer = null;
-        if (dockState === DOCK.NONE && !keyboardOpen && !disposed) {
-          const app = window.Telegram && window.Telegram.WebApp;
-          if (app && Number(app.viewportStableHeight)) {
-            fullHeight = Math.max(320, Math.round(Number(app.viewportStableHeight)));
-          }
-          applyRootHeight();
-        }
-      }, 260);
-      updateJumpPosition();
-      return;
-    }
-
-    if (dockState === DOCK.KEYBOARD || awaitingKeyboard) {
-      const inset = measureKeyboardInset();
-      if (inset > 0) {
-        if (keyboardGoneTimer) {
-          clearTimeout(keyboardGoneTimer);
-          keyboardGoneTimer = null;
-        }
-        if (awaitingKeyboard) {
-          finishKeyboardWait();
-        } else {
-          setDockHeight(kbHeight, { animate: false });
-        }
-      } else if (dockState === DOCK.KEYBOARD) {
-        /* The keyboard was dismissed without opening stickers. Without this
-           the reserved dock would stay behind as a blank strip. */
-        if (!keyboardGoneTimer) {
-          keyboardGoneTimer = setTimeout(() => {
-            keyboardGoneTimer = null;
-            if (dockState === DOCK.KEYBOARD && !disposed
-                && measureKeyboardInset() === 0) {
-              transitionDock(DOCK.NONE);
-            }
-          }, 650);
-        }
-      }
-    }
-    updateJumpPosition();
-  }
-
   function syncBottomChrome() {
     const expanded = dockState !== DOCK.NONE;
     page.classList.toggle('gcx-expanded', expanded);
@@ -1117,7 +1169,7 @@ export async function render(container) {
     page.classList.remove('dock-none');
     if (tabbar) tabbar.style.display = 'none';
     if (expanded && quickOpen) setQuickOpen(false);
-    syncViewport();
+    updateJumpPosition();
   }
 
   function autoGrow() {
@@ -1168,52 +1220,51 @@ export async function render(container) {
     } catch (_) {}
   }
 
-  function togglePanel() {
-    haptic('light');
-    if (dockState === DOCK.PANEL) switchToKeyboard();
-    else openPanel();
-  }
-
   const prefersReduced = () => {
     try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
     catch (_) { return false; }
   };
 
-  function applyRootHeight() {
+  function currentVisibleHeight() {
+    const vv = window.visualViewport;
+    if (vv && vv.height > 0) return Math.round(vv.height);
     const app = window.Telegram && window.Telegram.WebApp;
-    const stable = Number(app && app.viewportStableHeight) || window.innerHeight;
-    fullHeight = Math.max(320, Math.round(stable));
-    page.style.setProperty('--gcx-vh', `${fullHeight}px`);
-    page.style.height = '';
-    page.style.top = '';
-    page.style.bottom = '';
+    if (app && Number(app.viewportHeight) > 0) return Math.round(Number(app.viewportHeight));
+    return Math.round(window.innerHeight);
+  }
+
+  function currentViewportTop() {
+    const vv = window.visualViewport;
+    return vv && vv.offsetTop > 0 ? Math.round(vv.offsetTop) : 0;
   }
 
   function saveKbHeight(px) {
-    kbHeight = Math.max(220, Math.min(420, Math.round(px)));
-    try { localStorage.setItem('kbHeight', String(kbHeight)); } catch (_) {}
+    const next = Math.max(220, Math.min(420, Math.round(px)));
+    if (Math.abs(next - kbHeight) > 4) {
+      kbHeight = next;
+      try { localStorage.setItem('kbHeight', String(kbHeight)); } catch (_) {}
+    }
   }
 
-  function measureKeyboardInset() {
-    const app = window.Telegram && window.Telegram.WebApp;
-    const vv = window.visualViewport;
-    const candidates = [];
-    if (vv && vv.height) candidates.push(vv.height);
-    if (app && Number(app.viewportHeight)) candidates.push(Number(app.viewportHeight));
-    candidates.push(window.innerHeight);
-    const visible = Math.min(...candidates.filter((n) => n > 0));
-    const inset = fullHeight - visible;
-    if (inset > 100) {
-      const next = Math.max(220, Math.min(420, Math.round(inset)));
-      if (Math.abs(next - kbHeight) > 1) saveKbHeight(next);
-      return next;
-    }
-    return 0;
+  function applyPageViewport(heightPx, topPx = 0) {
+    const h = Math.max(240, Math.round(heightPx));
+    page.style.setProperty('--gcx-vh', `${h}px`);
+    page.style.setProperty('--gcx-vtop', `${Math.max(0, Math.round(topPx))}px`);
+    page.style.height = '';
+    page.style.top = '';
+    page.style.bottom = '';
+    if (window.scrollY !== 0) window.scrollTo(0, 0);
+  }
+
+  function applyRootHeight() {
+    const visible = currentVisibleHeight();
+    fullHeight = Math.max(320, visible);
+    applyPageViewport(fullHeight, 0);
   }
 
   function setDockHeight(px, { animate = false } = {}) {
     const useAnim = animate && !prefersReduced();
-    panel.style.transition = useAnim ? 'height .28s cubic-bezier(.32,.72,0,1)' : 'none';
+    panel.style.transition = useAnim ? 'height .22s cubic-bezier(.2,.8,.2,1)' : 'none';
     panel.style.height = `${Math.max(0, Math.round(px))}px`;
   }
 
@@ -1223,150 +1274,170 @@ export async function render(container) {
   }
 
   function paintDockIcon() {
-    page.classList.toggle('dock-panel-open', dockState === DOCK.PANEL);
-    smileyBtn.classList.toggle('is-panel', dockState === DOCK.PANEL);
     const open = dockState === DOCK.PANEL;
+    page.classList.toggle('dock-panel-open', open);
+    smileyBtn.classList.toggle('is-panel', open);
     smileyBtn.setAttribute('aria-label', open ? 'Keyboard' : 'Stickers');
     smileyBtn.setAttribute('aria-pressed', String(open));
   }
 
-  function setDockState(next, { animate = false } = {}) {
-    dockState = next;
-    dockLock = Date.now() + DOCK_TRANSITION_MS;
-
-    if (next === DOCK.NONE) {
-      setDockHeight(0, { animate });
-      setPanelShown(false);
-      composerInput.setAttribute('inputmode', 'text');
-      if (document.activeElement === composerInput) composerInput.blur();
-    } else if (next === DOCK.KEYBOARD) {
-      setDockHeight(kbHeight, { animate: false });
-      setPanelShown(false);
-      composerInput.setAttribute('inputmode', 'text');
-    } else {
-      setDockHeight(kbHeight, { animate: false });
-      setPanelShown(true);
-      composerInput.setAttribute('inputmode', 'none');
-    }
-
-    paintDockIcon();
-    syncBottomChrome();
-    setTimeout(() => {
-      if (dockQueued != null && Date.now() >= dockLock) {
-        const next = dockQueued;
-        dockQueued = null;
-        runDock(next);
-      }
-    }, DOCK_TRANSITION_MS + 10);
-  }
-
-  function runDock(target) {
-    if (Date.now() < dockLock) {
-      dockQueued = target;
-      return;
-    }
-    transitionDock(target);
-  }
-
-  let keyboardWaitTimer = null;
-  let keyboardGoneTimer = null;
-  let awaitingKeyboard = false;
-
-  function finishKeyboardWait() {
-    if (!awaitingKeyboard) return;
+  function clearKeyboardWait() {
     awaitingKeyboard = false;
     if (keyboardWaitTimer) {
       clearTimeout(keyboardWaitTimer);
       keyboardWaitTimer = null;
     }
-    setDockState(DOCK.KEYBOARD);
   }
 
-  function transitionDock(target) {
-    if (!DOCK_SWITCH_V2) {
-      // Rollback path: simple swap without the dock state machine.
-      dockState = target;
-      if (target === DOCK.PANEL) {
-        panel.style.height = `${kbHeight}px`;
-        setPanelShown(true);
-        composerInput.setAttribute('inputmode', 'none');
-        composerInput.blur();
-      } else {
-        if (keyboardWaitTimer) clearTimeout(keyboardWaitTimer);
-        setPanelShown(false);
-        panel.style.height = '0px';
-        composerInput.setAttribute('inputmode', 'text');
-        composerInput.focus({ preventScroll: true });
-      }
-      paintDockIcon();
+  function enterKeyboardState() {
+    clearKeyboardWait();
+    dockState = DOCK.KEYBOARD;
+    keyboardOpen = true;
+    setPanelShown(false);
+    setDockHeight(0, { animate: false });
+    paintDockIcon();
+    applyPageViewport(currentVisibleHeight(), currentViewportTop());
+    syncBottomChrome();
+  }
+
+  function setDockState(next, { animate = false } = {}) {
+    clearKeyboardWait();
+    dockState = next;
+
+    if (next === DOCK.NONE) {
+      keyboardOpen = false;
+      sawKeyboardInset = false;
+      peakKbInset = 0;
+      setPanelShown(false);
+      setDockHeight(0, { animate });
+      applyPageViewport(currentVisibleHeight(), currentViewportTop());
+    } else if (next === DOCK.KEYBOARD) {
+      keyboardOpen = true;
+      setPanelShown(false);
+      setDockHeight(0, { animate: false });
+      applyPageViewport(currentVisibleHeight(), currentViewportTop());
+    } else {
+      keyboardOpen = false;
+      sawKeyboardInset = false;
+      peakKbInset = 0;
+      applyPageViewport(fullHeight, 0);
+      setPanelShown(true);
+      setDockHeight(kbHeight, { animate });
+    }
+
+    paintDockIcon();
+    syncBottomChrome();
+  }
+
+  function syncViewportNow() {
+    viewportRaf = 0;
+    if (disposed) return;
+
+    const visible = currentVisibleHeight();
+    const vTop = currentViewportTop();
+
+    if (dockState === DOCK.NONE && !awaitingKeyboard) {
+      fullHeight = Math.max(320, visible);
+      applyPageViewport(visible, vTop);
+      updateJumpPosition();
       return;
     }
 
-    const from = dockState;
-    if (from === target) return;
+    if (visible > fullHeight) {
+      fullHeight = visible;
+    }
+    const inset = Math.max(0, fullHeight - visible);
 
-    if (target === DOCK.PANEL) {
-      if (from === DOCK.KEYBOARD) {
-        // Keyboard is open and the viewport is already short by exactly the
-        // dock height. Occupying that space does not move the composer.
-        setDockState(DOCK.PANEL, { animate: false });
-        composerInput.setAttribute('inputmode', 'none');
-        // Keep focus for the caret; if a device ignores inputmode, blur.
-        setTimeout(() => {
-          if (dockState === DOCK.PANEL && measureKeyboardInset() > 100) {
-            composerInput.blur();
-          }
-        }, 80);
-      } else {
-        // NONE -> PANEL: dock grows from 0 while the panel slides up.
-        setPanelShown(true);
-        dockState = DOCK.PANEL;
-        paintDockIcon();
-        composerInput.setAttribute('inputmode', 'none');
-        setDockHeight(kbHeight, { animate: !prefersReduced() });
-        if (document.activeElement === composerInput) composerInput.blur();
-        dockLock = Date.now() + DOCK_TRANSITION_MS;
-        syncBottomChrome();
+    if (awaitingKeyboard) {
+      if (inset > 100) {
+        sawKeyboardInset = true;
+        peakKbInset = inset;
+        saveKbHeight(inset);
+        enterKeyboardState();
       }
-      renderPanel();
-      ensureStickerPacks();
       return;
     }
 
-    if (target === DOCK.KEYBOARD) {
-      composerInput.setAttribute('inputmode', 'text');
-      composerInput.focus({ preventScroll: true });
-      if (document.activeElement !== composerInput) {
-        composerInput.blur();
-        composerInput.focus({ preventScroll: true });
+    if (dockState === DOCK.KEYBOARD) {
+      applyPageViewport(visible, vTop);
+
+      if (inset > 100) {
+        sawKeyboardInset = true;
+        /* Only save keyboard height while expanding/peaking, never mid-close. */
+        if (inset > peakKbInset) {
+          peakKbInset = inset;
+          saveKbHeight(inset);
+        }
+      } else if (sawKeyboardInset && inset < 60) {
+        /* Keyboard dismissed (e.g. Android Back button without firing blur). */
+        sawKeyboardInset = false;
+        peakKbInset = 0;
+        if (document.activeElement === composerInput) {
+          composerInput.blur();
+        }
+        setDockState(DOCK.NONE, { animate: false });
+        return;
       }
-      // Keep the panel visible and the dock height unchanged until the
-      // keyboard has actually covered that area.
-      awaitingKeyboard = true;
-      keyboardWaitTimer = setTimeout(finishKeyboardWait, 450);
+
+      updateJumpPosition();
+      if (!userScrolledUp) scrollToBottom(false);
       return;
     }
 
-    if (target === DOCK.NONE) {
-      if (from === DOCK.KEYBOARD) {
-        composerInput.setAttribute('inputmode', 'none');
-        composerInput.blur();
-      }
-      setDockState(DOCK.NONE, { animate: from !== DOCK.KEYBOARD || !prefersReduced() });
+    if (dockState === DOCK.PANEL) {
+      applyPageViewport(fullHeight, 0);
+      updateJumpPosition();
     }
+  }
+
+  function syncViewport() {
+    if (disposed || viewportRaf) return;
+    viewportRaf = requestAnimationFrame(syncViewportNow);
+  }
+
+  function togglePanel() {
+    haptic('light');
+    if (dockState === DOCK.PANEL) switchToKeyboard();
+    else openPanel();
   }
 
   function openPanel(tab = 'stickers') {
     panelTab = tab;
-    runDock(DOCK.PANEL);
+    const fromKeyboard = dockState === DOCK.KEYBOARD || keyboardOpen;
+    if (fromKeyboard) {
+      const inset = Math.max(0, fullHeight - currentVisibleHeight());
+      if (inset > 120) saveKbHeight(inset);
+    }
+    setDockState(DOCK.PANEL, { animate: !fromKeyboard });
+    if (document.activeElement === composerInput) {
+      composerInput.blur();
+    }
+    renderPanel();
+    ensureStickerPacks();
   }
 
   function switchToKeyboard() {
-    runDock(DOCK.KEYBOARD);
+    if (dockState === DOCK.KEYBOARD) {
+      composerInput.focus({ preventScroll: true });
+      return;
+    }
+    awaitingKeyboard = true;
+    composerInput.focus({ preventScroll: true });
+    clearTimeout(keyboardWaitTimer);
+    keyboardWaitTimer = setTimeout(() => {
+      if (!disposed && awaitingKeyboard) enterKeyboardState();
+    }, 260);
   }
 
   function closePanel() {
-    runDock(DOCK.NONE);
+    if (dockState === DOCK.PANEL) {
+      setDockState(DOCK.NONE, { animate: true });
+      return;
+    }
+    if (document.activeElement === composerInput) {
+      composerInput.blur();
+    }
+    setDockState(DOCK.NONE, { animate: false });
   }
 
   function setPanelTab(tab) {
@@ -1695,6 +1766,7 @@ export async function render(container) {
       sticker_id: kind === 'sticker' ? payload.sticker_id : null,
       sticker_pack_id: kind === 'sticker' ? (payload.pack_id || null) : null,
       sticker_url: kind === 'sticker' ? payload.sticker_url : null,
+      sticker_preview_url: kind === 'sticker' ? (payload.sticker_preview_url || null) : null,
       sticker_is_video: kind === 'sticker' ? !!payload.sticker_is_video : null,
       reply_to_message_id: replyingTo ? replyingTo.id : null,
       reply_preview: reply,
@@ -1711,7 +1783,7 @@ export async function render(container) {
   function retryMessage(m) {
     if (m._status !== 'failed' || !m._body) return;
     m._status = 'sending';
-    renderMessages('preserve');
+    patchMessageNode(m);
     dispatchSend(m, m._body);
   }
 
@@ -1727,12 +1799,16 @@ export async function render(container) {
       sortMessages();
       rememberTs(server);
       closeReplyBar();
-      renderMessages('bottom');
+      if (!promoteLocalNode(local.id, server)) {
+        renderMessages('bottom');
+      } else if (!userScrolledUp) {
+        scrollToBottom(false);
+      }
       api.post('/chat/global/read').catch(() => {});
     } catch (e) {
       if (disposed) return;
       local._status = 'failed';
-      renderMessages('preserve');
+      patchMessageNode(local);
       if (e.status === 429 || e.code === 'RATE_LIMITED') toast('Slow down a little.', 'error');
       else toast(e.message || 'Could not send message', 'error');
     }
@@ -1756,7 +1832,7 @@ export async function render(container) {
     updateComposer();
     closeReplyBar();
     haptic('light');
-    renderMessages('bottom');
+    appendIncremental([local], 'bottom');
     dispatchSend(local, body);
   }
 
@@ -1768,6 +1844,7 @@ export async function render(container) {
       sticker_id: sticker.id,
       /* The sent message uses the full media file, not the still preview. */
       sticker_url: sticker.url,
+      sticker_preview_url: sticker.preview_url || null,
       sticker_is_video: !!sticker.is_video,
       pack_id: pack?.id || null,
       body,
@@ -1777,7 +1854,7 @@ export async function render(container) {
     rememberRecent(sticker, pack);
     haptic('light');
     closeReplyBar();
-    renderMessages('bottom');
+    appendIncremental([local], 'bottom');
     dispatchSend(local, body);
   }
 
@@ -1829,24 +1906,26 @@ export async function render(container) {
       const items = fresh.items || [];
       if (!items.length) return;
       const existing = new Set(messages.map((m) => m.id));
+      const added = [];
       let incoming = 0;
       items.forEach((m) => {
         if (existing.has(m.id)) return;
         messages.push(m);
         existing.add(m.id);
+        added.push(m);
         if (m.user_id !== meId) incoming += 1;
       });
-      if (!items.length) return;
+      if (!added.length) return;
       sortMessages();
-      const latest = items[items.length - 1];
+      const latest = added[added.length - 1];
       if (!lastTs || latest.created_at > lastTs) lastTs = latest.created_at;
-      if (!oldestTs || items[0].created_at < oldestTs) oldestTs = items[0].created_at;
+      if (!oldestTs || added[0].created_at < oldestTs) oldestTs = added[0].created_at;
       if (near) {
         clearUnread();
-        renderMessages('bottom');
+        appendIncremental(added, 'bottom');
       } else {
         unread += incoming;
-        renderMessages('live');
+        appendIncremental(added, 'live');
         updateJump();
       }
     } catch (_) {}
@@ -1901,28 +1980,24 @@ export async function render(container) {
 
   composerInput.addEventListener('input', updateComposer);
   composerInput.addEventListener('focus', () => {
-    keyboardOpen = true;
-    if (DOCK_SWITCH_V2) {
-      if (dockState === DOCK.PANEL) {
-        switchToKeyboard();
-      } else if (dockState === DOCK.NONE) {
-        setDockState(DOCK.KEYBOARD, { animate: true });
-      }
+    clearTimeout(blurTimer);
+    if (dockState === DOCK.PANEL && !awaitingKeyboard) {
+      switchToKeyboard();
+    } else if (dockState === DOCK.NONE) {
+      setDockState(DOCK.KEYBOARD, { animate: false });
     }
-    syncBottomChrome();
-    setTimeout(() => { if (!userScrolledUp) scrollToBottom(false); }, 250);
+    syncViewport();
+    setTimeout(() => { if (!disposed && !userScrolledUp) scrollToBottom(false); }, 180);
   });
   composerInput.addEventListener('blur', () => {
     keyboardOpen = false;
     clearTimeout(blurTimer);
     blurTimer = setTimeout(() => {
       if (disposed) return;
-      if (dockState === DOCK.KEYBOARD) {
-        transitionDock(DOCK.NONE);
-      } else if (dockState === DOCK.NONE) {
-        syncBottomChrome();
+      if (dockState === DOCK.KEYBOARD && !awaitingKeyboard) {
+        setDockState(DOCK.NONE, { animate: false });
       }
-    }, 150);
+    }, 80);
   });
   composerInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -1961,6 +2036,23 @@ export async function render(container) {
 
   applyRootHeight();
   setDockState(DOCK.NONE);
+  setBackButton(true, () => {
+    if (quickOpen) {
+      setQuickOpen(false);
+      return;
+    }
+    if (dockState === DOCK.PANEL) {
+      closePanel();
+      return;
+    }
+    if (document.activeElement === composerInput || keyboardOpen || dockState === DOCK.KEYBOARD) {
+      composerInput.blur();
+      setDockState(DOCK.NONE, { animate: false });
+      return;
+    }
+    if (window.history.length > 1) history.back();
+    else navigate('/');
+  });
   const tgViewport = window.Telegram && window.Telegram.WebApp;
   try {
     tgViewport?.expand?.();
@@ -1986,8 +2078,12 @@ export async function render(container) {
     clearInterval(pollIv);
     clearInterval(presenceIv);
     clearTimeout(blurTimer);
+    clearTimeout(keyboardWaitTimer);
+    if (viewportRaf) cancelAnimationFrame(viewportRaf);
     tapTimers.forEach((t) => clearTimeout(t));
     if (bottomResizeObserver) bottomResizeObserver.disconnect();
+    if (videoObserver) videoObserver.disconnect();
+    stickerMediaPool.clear();
     window.removeEventListener('online', updatePresence);
     if (tgViewport && typeof tgViewport.offEvent === 'function') {
       try { tgViewport.offEvent('viewportChanged', syncViewport); } catch (_) {}

@@ -27,7 +27,7 @@
   border: none; border-radius: 12px;
   background: transparent;
   color: var(--text-muted, rgba(255,255,255,.55));
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   font-size: 12px; font-weight: 800; letter-spacing: .6px;
   cursor: pointer;
   transition: background .18s ease, color .18s ease;

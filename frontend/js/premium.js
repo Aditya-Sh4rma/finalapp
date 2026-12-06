@@ -1,10 +1,10 @@
-import { api } from './api.js?v=20261126ah';
-import { store } from './store.js?v=20261126ah';
-import { navigate, onCleanup } from './router.js?v=20261126ah';
-import { openInvoice, haptic } from './tg.js?v=20261126ah';
-import { getTheme } from './theme.js?v=20261126ah';
-import { avatarEl, el, icon, openSheet, toast } from './ui.js?v=20261126ah';
-import { badgeEl, badgeLabel } from './badges.js?v=20261126ah';
+import { api } from './api.js?v=20261205b';
+import { store } from './store.js?v=20261205b';
+import { navigate, onCleanup } from './router.js?v=20261205b';
+import { openInvoice, haptic } from './tg.js?v=20261205b';
+import { getTheme } from './theme.js?v=20261205b';
+import { avatarEl, el, icon, openSheet, toast } from './ui.js?v=20261205b';
+import { badgeEl, badgeLabel, badgeName } from './badges.js?v=20261205b';
 
 const POLL_INTERVAL_MS = 1200;
 const POLL_TIMEOUT_MS = 10000;
@@ -144,39 +144,51 @@ export function openBadgeSheet({
   return ov;
 }
 
-/* Own-badge picker. Options come from the server's available_badges. */
+/* Own-badge picker. Options come from the server's available_badges, so a
+   badge can never be selected just because its artwork exists on the client. */
 export function openBadgePicker(me, onUpdated) {
   const available = Array.isArray(me?.available_badges)
-    ? me.available_badges : [];
+    ? me.available_badges.filter((badge) => !!badgeLabel(badge)) : [];
   if (!available.length) return null;
 
-  const list = el('div', { class: 'badge-picker-list' });
+  const list = el('div', { class: 'badge-picker-grid' });
+  const current = badgeName(me?.badge) || 'None';
   const content = el('div', { class: 'badge-picker' },
-    el('h2', { class: 'badge-picker-title', text: 'Choose your badge' }),
+    el('h2', { class: 'badge-picker-title', text: 'Your badge' }),
     el('p', {
       class: 'badge-picker-sub',
-      text: 'Only badges the server lists for your account can be selected.',
+      text: 'This is what appears next to your name.',
     }),
     list,
+    el('p', {
+      class: 'badge-picker-note',
+      text: `Selected: ${current} · Tap an emoji to change it anytime.`,
+    }),
   );
 
   const ov = openSheet(content, { sheetClass: 'badge-picker-sheet' });
 
   available.forEach((badge) => {
     const active = badge === me?.badge;
-    const row = el('button', {
-      class: `badge-picker-row${active ? ' is-active' : ''}`,
+    const name = badgeName(badge) || badge;
+    const cell = el('button', {
+      class: `badge-picker-cell${active ? ' is-active' : ''}`,
       type: 'button',
       'aria-pressed': String(active),
+      'aria-label': active ? `${name} badge, selected` : `Use the ${name} badge`,
+      title: name,
     },
-      el('span', { class: 'badge-picker-label', text: badgeLabel(badge) || badge }),
-      badgeEl(badge, { size: 24 }),
-      el('span', { class: 'badge-picker-check', text: active ? 'Selected' : '' }),
+      el('span', { class: 'badge-picker-art' },
+        badgeEl(badge, { size: 36 })),
     );
-    row.onclick = async () => {
-      if (active || row.disabled) return;
+    cell.onclick = async () => {
+      if (cell.disabled) return;
       haptic();
-      row.disabled = true;
+      if (active) {
+        ov?.close();
+        return;
+      }
+      cell.disabled = true;
       try {
         await api.put('/me/badge', { badge });
         const fresh = await store.refreshMe();
@@ -184,7 +196,7 @@ export function openBadgePicker(me, onUpdated) {
         toast('Badge updated');
         ov?.close();
       } catch (e) {
-        row.disabled = false;
+        cell.disabled = false;
         if (e.status === 403) {
           toast('That badge is not available on this account', 'error');
         } else {
@@ -192,7 +204,7 @@ export function openBadgePicker(me, onUpdated) {
         }
       }
     };
-    list.append(row);
+    list.append(cell);
   });
 
   return ov;

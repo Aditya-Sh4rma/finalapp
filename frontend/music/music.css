@@ -190,7 +190,7 @@
   border: none; border-radius: 14px;
   background: var(--gradient);
   color: var(--on-accent);
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   font-size: 13px; font-weight: 800; letter-spacing: 1.5px;
   cursor: pointer;
 }
@@ -202,7 +202,7 @@
   border: none; border-radius: 16px;
   background: var(--gradient);
   color: var(--on-accent);
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   font-size: 15px; font-weight: 800; letter-spacing: 2px;
   cursor: pointer;
   transition: transform .12s ease;
@@ -229,7 +229,7 @@
   color: var(--text);
   font-size: 18px; font-weight: 800; letter-spacing: 4px;
   text-align: center;
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   outline: none;
   text-transform: uppercase;
 }
@@ -244,7 +244,7 @@
   border-radius: 14px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   font-size: 14px; font-weight: 800; letter-spacing: 1.5px;
   cursor: pointer;
 }
@@ -323,7 +323,7 @@
   background: var(--input-bg);
   color: var(--text);
   font-size: 15px; font-weight: 700;
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   outline: none;
   text-align: center;
 }
@@ -344,7 +344,7 @@
   border-radius: 13px;
   background: var(--chip-bg);
   color: var(--text);
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   font-size: 13px; font-weight: 800; letter-spacing: 1.5px;
   cursor: pointer;
   transition: transform .12s ease;
@@ -749,7 +749,7 @@
   background: var(--input-bg);
   color: var(--text);
   font-size: 16px;
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   outline: none;
 }
 .mr-chat-input:focus {
@@ -1411,7 +1411,7 @@
   border-radius: 999px;
   background: var(--chip-bg);
   color: var(--text-muted);
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   font-size: 10px; font-weight: 800; letter-spacing: .2px;
   cursor: pointer;
   white-space: nowrap;

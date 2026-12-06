@@ -1,4 +1,4 @@
-import { Coin } from './coin.js?v=20261126ah';
+import { Coin } from './coin.js?v=20261205b';
 
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -87,7 +87,7 @@ const I = {
   volumeOn: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
   volumeOff: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/>',
   sticker:
-    '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M14 4v5a1 1 0 0 0 1 1h5"/><circle cx="9" cy="10" r="0.5" fill="currentColor" stroke="none"/><path d="M8 15c1 1 2.5 1.5 4 1.5s3-.5 4-1.5"/>',
+    '<circle cx="12" cy="12" r="8.5"/><circle cx="9.2" cy="10.2" r="1.05" fill="currentColor" stroke="none"/><circle cx="14.8" cy="10.2" r="1.05" fill="currentColor" stroke="none"/><path d="M8.8 14.4C9.55 15.65 10.7 16.25 12 16.25C13.3 16.25 14.45 15.65 15.2 14.4"/>',
   reply:
     '<path d="M9 17l-6-6 6-6"/><path d="M3 11h13a6 6 0 0 1 6 6v2"/>',
   smile:

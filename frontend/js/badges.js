@@ -1,4 +1,4 @@
-import { el } from './ui.js?v=20261126ah';
+import { el } from './ui.js?v=20261205b';
 
 /* The only frontend badge map. To add a badge, add one entry here and one
    entry to BADGES in backend/app/status.py. Unknown ids render nothing. */
@@ -22,9 +22,27 @@ const BADGE_SVG = {
 </svg>`,
 };
 
+/* Badges whose artwork is a full SVG file instead of inline paths. The server
+   badge list is still the source of truth for whether one can be selected. */
+const BADGE_ASSET = {
+  verified: '/Badge/004_5222349734202595249.svg',
+  waifu: '/Badge/031_5226660966539743182.svg',
+};
+
 const BADGE_LABEL = {
   star: 'Premium',
   shield: 'Admin',
+  verified: 'Verified',
+  waifu: 'Waifu',
+};
+
+/* What the badge is called when the user is choosing it. The label above is
+   the meaning of the badge; the name is the artwork itself. */
+const BADGE_NAME = {
+  star: 'Star',
+  shield: 'Admin shield',
+  verified: 'Verified',
+  waifu: 'Waifu',
 };
 
 const _parsed = new Map();
@@ -44,6 +62,22 @@ function svgFor(badge, size) {
   return svg;
 }
 
+function assetFor(badge, size) {
+  const img = el('img', {
+    class: 'wr-badge-img',
+    src: BADGE_ASSET[badge],
+    alt: '',
+    'aria-hidden': 'true',
+    draggable: 'false',
+  });
+  img.style.height = `${size}px`;
+  img.style.width = `${size}px`;
+  img.style.objectFit = 'contain';
+  img.style.display = 'block';
+  img.style.pointerEvents = 'none';
+  return img;
+}
+
 /* Exact star glyph for currency/UI use, without badge semantics. */
 export function starIcon(size = 16) {
   const svg = svgFor('star', size);
@@ -56,8 +90,8 @@ export function starIcon(size = 16) {
 /* Badge wrapper. `onClick` is only supplied for the viewer's OWN badge so
    that other people's badges stay non-interactive. */
 export function badgeEl(badge, { size = 16, onClick = null } = {}) {
-  if (!badge || !BADGE_SVG[badge]) return null;
-  const label = BADGE_LABEL[badge] || 'Badge';
+  if (!badge || (!BADGE_SVG[badge] && !BADGE_ASSET[badge])) return null;
+  const label = BADGE_LABEL[badge] || BADGE_NAME[badge] || 'Badge';
   const wrap = el('span', {
     class: 'wr-badge' + (onClick ? ' is-tappable' : ''),
     'aria-label': onClick
@@ -70,7 +104,7 @@ export function badgeEl(badge, { size = 16, onClick = null } = {}) {
   wrap.style.pointerEvents = onClick ? 'auto' : 'none';
   wrap.draggable = false;
   wrap.addEventListener('contextmenu', (e) => e.preventDefault());
-  wrap.append(svgFor(badge, size));
+  wrap.append(BADGE_ASSET[badge] ? assetFor(badge, size) : svgFor(badge, size));
   if (onClick) {
     wrap.setAttribute('role', 'button');
     wrap.tabIndex = 0;
@@ -91,6 +125,10 @@ export function badgeEl(badge, { size = 16, onClick = null } = {}) {
 
 export function badgeLabel(badge) {
   return BADGE_LABEL[badge] || '';
+}
+
+export function badgeName(badge) {
+  return BADGE_NAME[badge] || BADGE_LABEL[badge] || '';
 }
 
 /* Name + badge on one line. Names are always text nodes. */

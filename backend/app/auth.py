@@ -19,15 +19,17 @@ logger = logging.getLogger(__name__)
 
 class TgUser:
     __slots__ = ("id", "first_name", "last_name", "username", "photo_url",
-                 "verified")
+                 "verified", "start_param")
 
-    def __init__(self, data: dict, verified: bool = False):
+    def __init__(self, data: dict, verified: bool = False,
+                 start_param: str = ""):
         self.id = int(data["id"])
         self.first_name = data.get("first_name") or ""
         self.last_name = data.get("last_name") or ""
         self.username = data.get("username") or ""
         self.photo_url = data.get("photo_url") or ""
         self.verified = bool(verified)
+        self.start_param = str(start_param or "")
 
     def to_dict(self) -> dict:
         return {
@@ -129,7 +131,8 @@ async def validate_init_data(init_data: str) -> TgUser:
     if not user_raw.get("id"):
         raise HTTPException(status_code=401, detail="Missing initData user")
 
-    tg_user = TgUser(user_raw, verified=True)
+    tg_user = TgUser(user_raw, verified=True,
+                     start_param=pairs.get("start_param", ""))
     await _remember_initdata(init_data, tg_user.id, auth_date)
     return tg_user
 
@@ -155,7 +158,15 @@ def dev_auth_from_values(dev_id: str | None, dev_key: str | None) -> TgUser:
 def _dev_user(request: Request) -> TgUser:
     dev_id = request.query_params.get("dev_id") or request.headers.get("X-Dev-Id")
     dev_key = request.query_params.get("dev_key") or request.headers.get("X-Dev-Key")
-    return dev_auth_from_values(dev_id, dev_key)
+    user = dev_auth_from_values(dev_id, dev_key)
+    # Development-only launch parameter so referral flows can be exercised
+    # without a real Telegram client. Production always reads initData.
+    user.start_param = (
+        request.query_params.get("startapp")
+        or request.query_params.get("start_param")
+        or ""
+    )
+    return user
 
 
 async def _reject_banned(user_id: int) -> None:

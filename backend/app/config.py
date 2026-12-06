@@ -72,6 +72,25 @@ class Settings:
     TELEGRAM_WEBHOOK_URL = os.getenv("TELEGRAM_WEBHOOK_URL", "")
 
     WELCOME_COINS = _int("WELCOME_COINS", 2500)
+
+    # Earn Coins / Tasks feature. The flag is on by default for this release;
+    # set TASKS_ENABLED=0 to hide the whole feature without touching code.
+    TASKS_ENABLED = os.getenv("TASKS_ENABLED", "1") == "1"
+    TASKS_CACHE_SECONDS = _int("TASKS_CACHE_SECONDS", 60)
+    # Must fit every one-time task plus the referral rewards that count toward
+    # the 3-friend goal: 1000 + 1000 + 500 + 3000 + 3 x 250 = 6250. Ten
+    # credited referrals in one day still fit comfortably.
+    TASKS_DAILY_COIN_CAP = _int("TASKS_DAILY_COIN_CAP", 10000)
+    TASKS_REFERRAL_REWARD = _int("TASKS_REFERRAL_REWARD", 250)
+    TASKS_REFERRAL_WELCOME_BONUS = _int("TASKS_REFERRAL_WELCOME_BONUS", 0)
+    TASKS_REFERRAL_DAILY_CAP = _int("TASKS_REFERRAL_DAILY_CAP", 10)
+    TASKS_REFERRAL_TOTAL_CAP = _int("TASKS_REFERRAL_TOTAL_CAP", 100)
+    TASKS_REFERRAL_FLAG_WINDOW_SECONDS = _int(
+        "TASKS_REFERRAL_FLAG_WINDOW_SECONDS", 60)
+    TASKS_REFERRAL_FLAG_COUNT = _int("TASKS_REFERRAL_FLAG_COUNT", 3)
+    TASKS_NEW_USER_DAYS = _int("TASKS_NEW_USER_DAYS", 7)
+    TASKS_OPEN_LINK_WAIT = _int("TASKS_OPEN_LINK_WAIT", 10)
+    TASKS_VERIFY_TIMEOUT_SECONDS = _int("TASKS_VERIFY_TIMEOUT_SECONDS", 8)
     SPIN_COST = _int("SPIN_COST", 200)
     SPIN_PAID_COSTS = os.getenv("SPIN_PAID_COSTS", "1,2,4,8,16")
     SPIN_RESET_TZ = os.getenv("SPIN_RESET_TZ", "Asia/Kolkata")

@@ -153,7 +153,7 @@ async def set_badge(body: BadgeBody, tg: TgUser = Depends(get_current_user)):
                        "The admin badge is assigned automatically")
     if not status.is_premium(doc):
         raise ApiError(403, "PREMIUM_REQUIRED", "Premium is required")
-    if status.badge_requires(body.badge) != "premium":
+    if body.badge not in status.available_badges(tg.id, doc):
         raise ApiError(403, "BADGE_NOT_AVAILABLE",
                        "This badge is not available")
 

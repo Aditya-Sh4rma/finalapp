@@ -41,6 +41,10 @@ async def telegram_webhook(
             message = update.get("message")
             if message:
                 await bot_notify.handle_message_update(message)
+            reaction = update.get("message_reaction")
+            if reaction:
+                from backend.app.services import tasks as tasks_service
+                await tasks_service.handle_reaction_update(reaction)
             await premium_payments.handle_update(update)
         except Exception:
             # Always acknowledge Telegram. A 5xx makes it retry the same

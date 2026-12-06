@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261126ah';
-import { store } from '../store.js?v=20261126ah';
-import { navigate } from '../router.js?v=20261126ah';
-import { haptic } from '../tg.js?v=20261126ah';
+import { api } from '../api.js?v=20261205b';
+import { store } from '../store.js?v=20261205b';
+import { navigate } from '../router.js?v=20261205b';
+import { haptic } from '../tg.js?v=20261205b';
 import {
   el, icon, fmt, toast, timeAgo, avatarEl, emptyState, openSheet,
-} from '../ui.js?v=20261126ah';
+} from '../ui.js?v=20261205b';
 
 const PERM = {
   dashboard: 'dashboard:view',
@@ -18,6 +18,8 @@ const PERM = {
   admins: 'admins:view',
   manageAdmins: 'admins:manage',
   logs: 'logs:view',
+  tasks: 'tasks:view',
+  tasksManage: 'tasks:manage',
 };
 
 const TABS = [
@@ -25,6 +27,7 @@ const TABS = [
   { id: 'users', label: 'Users', icon: 'user', perm: PERM.users },
   { id: 'harem', label: 'Harem', icon: 'heart', perm: PERM.harem },
   { id: 'premium', label: 'Premium', icon: 'star', perm: PERM.premium },
+  { id: 'tasks', label: 'Tasks', icon: 'gift', perm: PERM.tasks },
   { id: 'reports', label: 'Reports', icon: 'globe', perm: PERM.reports },
   { id: 'admins', label: 'Admins', icon: 'crown', perm: PERM.admins },
   { id: 'logs', label: 'Logs', icon: 'list', perm: PERM.logs },
@@ -41,6 +44,12 @@ const ACTION_LABELS = {
   report_dismiss: 'Report dismissed',
   admin_promote: 'Admin promoted',
   admin_remove: 'Admin removed',
+  task_create: 'Task created',
+  task_update: 'Task updated',
+  task_enable: 'Task enabled',
+  task_disable: 'Task disabled',
+  task_delete: 'Task deleted',
+  task_reorder: 'Tasks reordered',
 };
 
 function newRequestId() {
@@ -361,6 +370,7 @@ export async function render(container, _params, query = {}) {
     users: loadUsers,
     harem: loadHarem,
     premium: loadPremium,
+    tasks: loadTasks,
     reports: loadReports,
     admins: loadAdmins,
     logs: loadLogs,
@@ -1301,4 +1311,291 @@ function logRow(row) {
       el('pre', { class: 'adm-log-json', text: meta }),
     ) : null,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------------
+const TASK_TYPE_OPTIONS = [
+  ['join_channel', 'Join channel'],
+  ['join_group', 'Join group'],
+  ['daily_spin', 'Daily spin'],
+  ['bio_link', 'Bio link'],
+  ['react_group_post', 'React to group post'],
+  ['react_post', 'React to post (unverifiable)'],
+  ['open_link', 'Open link (unverifiable)'],
+  ['invite_friend', 'Invite friend'],
+];
+
+const TASK_TYPE_LABELS = Object.fromEntries(TASK_TYPE_OPTIONS);
+
+async function loadTasks(host, ctx) {
+  const list = el('div', { class: 'adm-list' });
+  const summary = el('div', { class: 'adm-stats' });
+  const meta = el('p', { class: 'adm-note' });
+  const manage = ctx.can(PERM.tasksManage);
+  const create = manage ? actionButton('New task', 'btn-primary', () => openTaskForm(null, () => load()), 'plus') : null;
+  const activity = actionButton('Activity', 'btn-ghost', () => openTaskActivity(), 'list');
+  const referrals = actionButton('Referrals', 'btn-ghost', () => openTaskReferrals(), 'users');
+
+  host.append(card('Tasks', 'Server-verified rewards. Moderators cannot open this section.',
+    el('div', { class: 'adm-actions' }, create, activity, referrals),
+    summary,
+    meta,
+    list,
+  ));
+
+  async function load() {
+    list.innerHTML = '';
+    list.append(loadingBox('Loading tasks…'));
+    try {
+      const data = await api.get('/admin/tasks');
+      list.innerHTML = '';
+      summary.innerHTML = '';
+      const ref = data.referrals || {};
+      summary.append(
+        statTile('Tasks', (data.tasks || []).length, 'Configured', 'gift', null),
+        statTile('Referrals', ref.credited || 0, 'Credited', 'users', null),
+        statTile('Flagged', ref.flagged || 0, 'Needs review', 'info', null),
+      );
+      const limits = data.limits || {};
+      meta.textContent = `Daily cap ${fmt(limits.daily_cap)} · Referral reward ${fmt(limits.referral_reward)} · Referral caps ${fmt(limits.referral_daily_cap)}/day, ${fmt(limits.referral_total_cap)} total`;
+      const tasks = data.tasks || [];
+      if (!tasks.length) {
+        list.append(emptyState('gift', 'No tasks yet', 'Create the first task to start rewarding players.'));
+        return;
+      }
+      tasks.forEach((task, index) => list.append(taskAdminRow(
+        task, index, tasks.length, ctx, () => load(),
+      )));
+    } catch (err) {
+      list.innerHTML = '';
+      list.append(errorBlock(err, () => load()));
+    }
+  }
+
+  load();
+}
+
+function taskAdminRow(task, index, total, ctx, reload) {
+  const manage = ctx.can(PERM.tasksManage);
+  const actions = el('div', { class: 'adm-actions' });
+  if (manage) {
+    actions.append(
+      actionButton('Edit', 'btn-ghost', () => openTaskForm(task, reload), 'edit'),
+      actionButton(task.enabled ? 'Disable' : 'Enable', 'btn-ghost', async (e) => {
+        const ok = await runAction(e.currentTarget, () => api.post(
+          `/admin/tasks/${task.id}/enabled`, { enabled: !task.enabled },
+        ), task.enabled ? 'Task disabled' : 'Task enabled');
+        if (ok) reload();
+      }, task.enabled ? 'lock' : 'check'),
+      actionButton('Up', 'btn-ghost', () => moveTask(task, -1, reload), 'back', index === 0),
+      actionButton('Down', 'btn-ghost', () => moveTask(task, 1, reload), 'chevron', index === total - 1),
+      actionButton('Delete', 'btn-danger', async () => {
+        const answer = await confirmAction({
+          title: 'Delete this task?',
+          body: el('p', { text: `${task.title} will be hidden from players. Existing claims and history stay in the database.` }),
+          confirmText: 'Delete task',
+          danger: true,
+        });
+        if (!answer) return;
+        const ok = await runAction(null, () => api.del(
+          `/admin/tasks/${task.id}`,
+        ), 'Task deleted');
+        if (ok) reload();
+      }, 'trash'),
+    );
+  }
+  const stats = task.stats || {};
+  return el('article', { class: 'adm-task-card' },
+    el('div', { class: 'adm-task-head' },
+      el('div', { class: 'adm-list-copy' },
+        el('div', { class: 'adm-list-title', text: task.title }),
+        el('div', { class: 'adm-list-sub', text: `${TASK_TYPE_LABELS[task.type] || task.type} · ${task.category === 'daily' ? 'Daily' : 'One-time'}` }),
+      ),
+      chip(`${fmt(task.reward)} coins`, 'gold'),
+      task.enabled ? chip('Live', 'ok') : chip('Off', 'muted'),
+      task.unverifiable ? chip('Unverifiable', 'warn') : null,
+    ),
+    el('div', { class: 'adm-task-meta' },
+      el('span', { text: `Started ${fmt(stats.started || 0)}` }),
+      el('span', { text: `Claimable ${fmt(stats.claimable || 0)}` }),
+      el('span', { text: `Claimed ${fmt(stats.claimed || 0)}` }),
+      el('span', { text: `Paid ${fmt(stats.coins_paid || 0)}` }),
+    ),
+    task.target ? el('div', { class: 'adm-small', text: `Target: ${task.target}` }) : null,
+    task.ends_at ? el('div', { class: 'adm-small', text: `Ends ${fmtDateTime(task.ends_at)}` }) : null,
+    actions,
+  );
+}
+
+async function moveTask(task, delta, reload) {
+  try {
+    const data = await api.get('/admin/tasks');
+    const order = (data.tasks || []).map((row) => row.id);
+    const index = order.indexOf(task.id);
+    const next = index + delta;
+    if (index < 0 || next < 0 || next >= order.length) return;
+    [order[index], order[next]] = [order[next], order[index]];
+    await api.post('/admin/tasks/reorder', { order });
+    haptic();
+    reload();
+  } catch (err) {
+    toast(err?.message || 'Could not reorder tasks', 'error');
+  }
+}
+
+function openTaskForm(task, onSaved) {
+  const isEdit = !!task;
+  const title = el('input', { class: 'adm-input', type: 'text', maxlength: '80', value: task?.title || '', placeholder: 'e.g. Join our channel' });
+  const description = el('textarea', { class: 'adm-reason', maxlength: '300', placeholder: 'Short instructions for players', value: task?.description || '' });
+  const reward = el('input', { class: 'adm-input', type: 'number', min: '1', max: '100000', value: task?.reward ?? 100 });
+  const type = el('select', { class: 'adm-select' },
+    ...TASK_TYPE_OPTIONS.map(([value, label]) => {
+      const option = el('option', { value, text: label });
+      if ((task?.type || 'join_channel') === value) option.selected = true;
+      return option;
+    }),
+  );
+  const category = el('select', { class: 'adm-select' },
+    el('option', { value: 'daily', text: 'Daily (resets 00:00 UTC)' }),
+    el('option', { value: 'one_time', text: 'One-time' }),
+  );
+  category.value = task?.category || 'daily';
+  const target = el('input', { class: 'adm-input', type: 'text', maxlength: '500', value: task?.target || '', placeholder: '@channel, https://t.me/… or post URL' });
+  const targetCount = el('input', { class: 'adm-input', type: 'number', min: '1', max: '1000', value: task?.target_count ?? 1 });
+  const chatId = el('input', { class: 'adm-input', type: 'text', maxlength: '120', value: task?.verify?.chat_id || '', placeholder: '-1001234567890 or @channel' });
+  const messageId = el('input', { class: 'adm-input', type: 'number', min: '1', value: task?.verify?.message_id ?? '' , placeholder: 'Optional post message id' });
+  const contains = el('input', { class: 'adm-input', type: 'text', maxlength: '300', value: task?.verify?.contains || '', placeholder: 'Text that must appear in the bio' });
+  const endsAt = el('input', { class: 'adm-input', type: 'datetime-local', value: task?.ends_at ? toLocalInput(task.ends_at) : '' });
+  const enabled = el('input', { type: 'checkbox' });
+  enabled.checked = task ? !!task.enabled : true;
+  const sortOrder = el('input', { class: 'adm-input', type: 'number', min: '0', value: task?.sort_order ?? 0 });
+
+  const error = el('p', { class: 'adm-sheet-error', hidden: '' });
+  const save = el('button', { class: 'btn btn-primary grow', type: 'button', text: isEdit ? 'Save changes' : 'Create task' });
+  const cancel = el('button', { class: 'btn btn-ghost grow', type: 'button', text: 'Cancel', onclick: () => ov.close() });
+
+  const content = el('div', { class: 'adm-sheet' },
+    el('div', { class: 'sheet-title', text: isEdit ? 'Edit task' : 'New task' }),
+    el('p', { class: 'sheet-sub', text: 'Only the server decides rewards and status. Unverifiable types are marked for players.' }),
+    fieldLabel('Title', true), title,
+    fieldLabel('Description'), description,
+    el('div', { class: 'adm-form-grid' }, fieldLabel('Reward', true), reward, fieldLabel('Type', true), type),
+    el('div', { class: 'adm-form-grid' }, fieldLabel('Category'), category, fieldLabel('Target count'), targetCount),
+    fieldLabel('Target'), target,
+    el('div', { class: 'adm-form-grid' }, fieldLabel('Verify chat id'), chatId, fieldLabel('Verify message id'), messageId),
+    fieldLabel('Bio must contain'), contains,
+    el('div', { class: 'adm-form-grid' }, fieldLabel('Ends at'), endsAt, fieldLabel('Sort order'), sortOrder),
+    el('label', { class: 'adm-check' }, enabled, el('span', { text: 'Enabled' })),
+    error,
+    el('div', { class: 'row mt-16' }, cancel, save),
+  );
+
+  const ov = openSheet(content, { sheetClass: 'adm-sheet-wrap' });
+  save.addEventListener('click', async () => {
+    const payload = {
+      title: title.value.trim(),
+      description: description.value.trim(),
+      reward: Number(reward.value),
+      type: type.value,
+      category: category.value,
+      target: target.value.trim(),
+      target_count: Number(targetCount.value),
+      verify: {},
+      enabled: enabled.checked,
+      sort_order: Number(sortOrder.value) || 0,
+    };
+    if (chatId.value.trim()) payload.verify.chat_id = chatId.value.trim();
+    if (messageId.value.trim()) payload.verify.message_id = Number(messageId.value);
+    if (contains.value.trim()) payload.verify.contains = contains.value.trim();
+    payload.ends_at = endsAt.value ? new Date(endsAt.value).toISOString() : null;
+    if (!payload.title) {
+      error.hidden = false;
+      error.textContent = 'A title is required.';
+      return;
+    }
+    if (!Number.isFinite(payload.reward) || payload.reward < 1) {
+      error.hidden = false;
+      error.textContent = 'Reward must be at least 1 coin.';
+      return;
+    }
+    save.disabled = true;
+    try {
+      if (isEdit) {
+        await api.patch(`/admin/tasks/${task.id}`, payload);
+      } else {
+        await api.post('/admin/tasks', payload);
+      }
+      haptic();
+      toast(isEdit ? 'Task saved' : 'Task created', 'success');
+      ov.close();
+      onSaved && onSaved();
+    } catch (err) {
+      error.hidden = false;
+      error.textContent = err?.message || 'Could not save this task.';
+    } finally {
+      save.disabled = false;
+    }
+  });
+}
+
+function toLocalInput(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+async function openTaskActivity() {
+  const body = el('div', { class: 'adm-sheet' },
+    el('div', { class: 'sheet-title', text: 'Task activity' }),
+    loadingBox('Loading activity…'),
+  );
+  const ov = openSheet(body, { sheetClass: 'adm-sheet-wrap' });
+  try {
+    const data = await api.get('/admin/tasks/activity', { limit: 100 });
+    body.replaceChildren(
+      el('div', { class: 'sheet-title', text: 'Task activity' }),
+      el('p', { class: 'sheet-sub', text: 'Owner/Admin actions only.' }),
+      ...(data.items || []).map((row) => el('div', { class: 'adm-task-log' },
+        el('b', { text: (row.action || '').replace('task_', '').replace('_', ' ') }),
+        el('span', { text: `#${row.admin_id} · ${fmtDateTime(row.created_at)}` }),
+        row.task_id ? el('code', { text: row.task_id }) : null,
+        row.reason ? el('em', { text: row.reason }) : null,
+      )),
+    );
+  } catch (err) {
+    body.replaceChildren(
+      el('div', { class: 'sheet-title', text: 'Task activity' }),
+      errorBlock(err),
+    );
+  }
+  return ov;
+}
+
+async function openTaskReferrals() {
+  const body = el('div', { class: 'adm-sheet' },
+    el('div', { class: 'sheet-title', text: 'Referral activity' }),
+    loadingBox('Loading referrals…'),
+  );
+  const ov = openSheet(body, { sheetClass: 'adm-sheet-wrap' });
+  try {
+    const data = await api.get('/admin/tasks/referrals', { limit: 100 });
+    body.replaceChildren(
+      el('div', { class: 'sheet-title', text: 'Referral activity' }),
+      el('p', { class: 'sheet-sub', text: 'Flagged rewards are held for review and were not paid.' }),
+      ...(data.items || []).map((row) => el('div', { class: 'adm-task-log' },
+        el('b', { text: `${row.referrer || row.referrer_id} → ${row.invited || row.invited_id}` }),
+        el('span', { text: `${fmt(row.reward)} coins · ${row.status} · ${fmtDateTime(row.created_at)}` }),
+        el('code', { text: row.code || '' }),
+      )),
+    );
+  } catch (err) {
+    body.replaceChildren(
+      el('div', { class: 'sheet-title', text: 'Referral activity' }),
+      errorBlock(err),
+    );
+  }
+  return ov;
 }

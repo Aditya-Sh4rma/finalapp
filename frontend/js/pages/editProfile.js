@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261126ah';
-import { store } from '../store.js?v=20261126ah';
-import { navigate, onCleanup } from '../router.js?v=20261126ah';
-import { haptic } from '../tg.js?v=20261126ah';
-import { el, icon, toast, openSheet } from '../ui.js?v=20261126ah';
-import { badgeEl, badgeLabel } from '../badges.js?v=20261126ah';
-import { openBadgePicker } from '../premium.js?v=20261126ah';
+import { api } from '../api.js?v=20261205b';
+import { store } from '../store.js?v=20261205b';
+import { navigate, onCleanup } from '../router.js?v=20261205b';
+import { haptic } from '../tg.js?v=20261205b';
+import { el, icon, toast, openSheet } from '../ui.js?v=20261205b';
+import { badgeEl, badgeName } from '../badges.js?v=20261205b';
+import { openBadgePicker } from '../premium.js?v=20261205b';
 
 const NAME_MAX = 32;
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -305,7 +305,7 @@ export async function render(container) {
     text: isStaff
       ? 'Admin shield'
       : styleUnlocked
-        ? (badgeLabel(state.badge) || 'None')
+        ? (badgeName(state.badge) || 'None')
         : 'Premium',
   });
   const nameValue = el('span', { class: 'st-row-value' });
@@ -465,7 +465,7 @@ export async function render(container) {
           if (!fresh) return;
           Object.assign(state, fresh);
           if (fresh.premium_style) state.premium_style = fresh.premium_style;
-          badgeValue.textContent = badgeLabel(state.badge) || 'None';
+          badgeValue.textContent = badgeName(state.badge) || 'None';
           badgeSlot.replaceChildren(
             badgeEl(state.badge, { size: 18 })
             || el('span', { class: 'pr-custom-dot is-empty' }));

@@ -228,7 +228,7 @@
   color: #fff;
   font-size: 18px; font-weight: 800; letter-spacing: 4px;
   text-align: center;
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   outline: none;
   text-transform: uppercase;
 }
@@ -274,7 +274,7 @@
   background: rgba(255,255,255,.06);
   color: rgba(255,255,255,.75);
   font-size: 11px; font-weight: 800; letter-spacing: 1px;
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   cursor: pointer;
 }
 .mf-lobby-copy:active { transform: scale(.95); }
@@ -489,7 +489,7 @@
   background: rgba(142,68,173,.12);
   color: #D7BDE2;
   font-size: 14px; font-weight: 800; letter-spacing: 1px;
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   cursor: pointer;
 }
 .mf-chat-cta:active { transform: scale(.98); }
@@ -521,7 +521,7 @@
   background: rgba(255,255,255,.06);
   color: rgba(255,255,255,.7);
   font-size: 11px; font-weight: 800; letter-spacing: 1px;
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   cursor: pointer;
 }
 .mf-vote-skip:active { transform: scale(.95); }
@@ -649,7 +649,7 @@
   background: rgba(255,255,255,.04);
   color: rgba(255,255,255,.6);
   font-size: 11px; font-weight: 800;
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   cursor: pointer;
   transition: all .15s;
 }
@@ -731,7 +731,7 @@
   background: rgba(0,0,0,.4);
   color: #fff;
   font-size: 14px;
-  font-family: Manrope, sans-serif;
+  font-family: Inter, sans-serif;
   outline: none;
 }
 .mf-chat-input:focus {

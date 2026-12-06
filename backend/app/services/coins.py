@@ -1,4 +1,5 @@
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from backend.app.config import settings
 from backend.app.constants import RARITY_MAP
@@ -13,6 +14,7 @@ TX_TYPES = {
     "mines", "mines_win",
     "streak", "star_convert",
     "pacman_entry", "pacman_reward",
+    "task", "referral", "referral_welcome",
 }
 
 
@@ -110,6 +112,63 @@ async def credit(
         kwargs.get("related_trade_id"),
     )
     return doc["coins"]
+
+
+async def credit_once(
+    user_id: int,
+    amount: int,
+    tx_type: str,
+    source: str = "",
+    *,
+    grant_key: str,
+    **kwargs,
+) -> int:
+    """Credit coins at most once for ``grant_key``.
+
+    The ledger row is the idempotency gate: it is inserted before the balance
+    changes. A duplicate key means this reward was already granted, so the
+    current balance is returned without touching it. The ledger row is filled
+    in after the balance update; a crash in that tiny window can lose a
+    reward, but it can never pay the same reward twice.
+    """
+    if amount <= 0:
+        raise ApiError(400, "BAD_AMOUNT", "Amount must be positive")
+    if not grant_key:
+        raise ApiError(400, "BAD_GRANT_KEY", "grant_key is required")
+
+    now = utcnow()
+    try:
+        await coin_transactions.insert_one({
+            "user_id": int(user_id),
+            "amount": int(amount),
+            "transaction_type": tx_type,
+            "source": source,
+            "related_character_id": kwargs.get("related_character_id"),
+            "related_auction_id": (
+                str(kwargs["related_auction_id"])
+                if kwargs.get("related_auction_id") else None
+            ),
+            "related_trade_id": kwargs.get("related_trade_id"),
+            "balance_after": None,
+            "grant_key": grant_key,
+            "pending": True,
+            "created_at": now,
+        })
+    except DuplicateKeyError:
+        return await get_balance(user_id)
+
+    doc = await users.find_one_and_update(
+        {"telegram_id": int(user_id)},
+        {"$inc": {"coins": int(amount)}},
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    balance = int((doc or {}).get("coins") or 0)
+    await coin_transactions.update_one(
+        {"grant_key": grant_key},
+        {"$set": {"balance_after": balance, "pending": False}},
+    )
+    return balance
 
 
 def rarity_display(rarity: int) -> dict:

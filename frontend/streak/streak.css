@@ -615,7 +615,7 @@ body.sk-lock { overflow: hidden; }
   border-radius: 14px;
   background: var(--gold-fill);
   color: var(--on-gold);
-  font-family: Manrope, var(--font-display), sans-serif;
+  font-family: Inter, var(--font-display), sans-serif;
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0;

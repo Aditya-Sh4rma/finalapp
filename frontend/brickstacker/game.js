@@ -1,11 +1,11 @@
-import { coin } from '../js/coin.js?v=20261126ah';
-import { api } from '../js/api.js?v=20261126ah';
-import { store } from '../js/store.js?v=20261126ah';
-import { el, icon, fmt, toast } from '../js/ui.js?v=20261126ah';
-import { navigate, onCleanup } from '../js/router.js?v=20261126ah';
-import { haptic } from '../js/tg.js?v=20261126ah';
+import { coin } from '../js/coin.js?v=20261205b';
+import { api } from '../js/api.js?v=20261205b';
+import { store } from '../js/store.js?v=20261205b';
+import { el, icon, fmt, toast } from '../js/ui.js?v=20261205b';
+import { navigate, onCleanup } from '../js/router.js?v=20261205b';
+import { haptic } from '../js/tg.js?v=20261205b';
 import { playPlace, playPerfect, playMiss, playCombo, playDrop, playGameOver,
-         toggleMute, isMuted } from './sounds.js?v=20261126ah';
+         toggleMute, isMuted } from './sounds.js?v=20261205b';
 
 /* ------------------------------------------------------------------ *
  * BRICK STACKER — night-shift skyline builder
@@ -1255,7 +1255,7 @@ function drawRuler() {
   ctx2d.save();
   ctx2d.textAlign = 'left';
   ctx2d.textBaseline = 'middle';
-  ctx2d.font = '600 10px Manrope, sans-serif';
+  ctx2d.font = '600 10px Inter, sans-serif';
   for (let i = i0; i <= i1; i++) {
     const y = baseY - i * brickH;
     if (y < -scroll - 2 || y > H - scroll + 2) continue;
@@ -1293,7 +1293,7 @@ function drawBestMarker() {
   ctx2d.setLineDash([]);
 
   const label = `BEST ${bestAtStart}`;
-  ctx2d.font = '800 9px Manrope, sans-serif';
+  ctx2d.font = '800 9px Inter, sans-serif';
   const tw = ctx2d.measureText(label).width;
   ctx2d.fillStyle = 'rgba(255,200,87,0.13)';
   pathRound(ctx2d, W - 12 - tw - 16, y - 9, tw + 16, 18, 9);
@@ -1537,7 +1537,7 @@ function drawFloats() {
     const size = Math.round((f.small ? 13 : 18) * scale);
     ctx2d.globalAlpha = Math.min(1, alpha * 1.4);
     ctx2d.fillStyle = f.color;
-    ctx2d.font = `800 ${size}px Manrope, sans-serif`;
+    ctx2d.font = `800 ${size}px Inter, sans-serif`;
     ctx2d.textAlign = 'center';
     ctx2d.textBaseline = 'middle';
     ctx2d.shadowColor = 'rgba(0, 0, 0, 0.6)';

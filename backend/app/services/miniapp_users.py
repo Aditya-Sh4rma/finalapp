@@ -6,6 +6,7 @@ The bot's `user_collection_lmaoooo` remains untouched for core game data
 never writes its own fields into it.
 """
 import re
+import secrets
 
 from backend.app.config import settings
 from backend.app.db import miniapp_users
@@ -17,6 +18,7 @@ DEFAULT_THEME = "light"
 async def ensure_user(tg_user) -> dict:
     """Find or create a miniapp_users record for this Telegram user."""
     verified = bool(getattr(tg_user, "verified", False))
+    signup_token = secrets.token_hex(8)
     doc = await miniapp_users.find_one_and_update(
         {"telegram_id": tg_user.id},
         {
@@ -51,11 +53,13 @@ async def ensure_user(tg_user) -> dict:
                 "badge_id": None,
                 "pinned_character_ids": [],
                 "created_at": utcnow(),
+                "_signup_token": signup_token,
             }
         },
         upsert=True,
         return_document=True,
     )
+    existing = doc.pop("_signup_token", None) != signup_token
 
     # Sync identity fields only for verified Telegram users. Dev auth must
     # never overwrite a real player's username/first name.
@@ -97,6 +101,17 @@ async def ensure_user(tg_user) -> dict:
                 "created_at": utcnow(),
             })
             doc["coins"] = result["coins"]
+
+    # Referral attribution happens only for accounts created by this request.
+    # Existing users never have their referrer changed by a launch parameter.
+    if not existing:
+        try:
+            from backend.app.services import tasks as tasks_service
+            await tasks_service.attribute_referral(tg_user)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception(
+                "referral attribution failed user=%s", tg_user.id)
 
     doc["photo_url"] = tg_user.photo_url or doc.get("photo_url")
     return doc

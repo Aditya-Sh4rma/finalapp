@@ -291,6 +291,8 @@ from backend.app.routers import (
 )
 from backend.app.routers import social  # noqa: E402
 from backend.app.routers import admin as admin_router  # noqa: E402
+from backend.app.routers import admin_tasks as admin_tasks_router  # noqa: E402
+from backend.app.routers import tasks as tasks_router  # noqa: E402
 from backend.app.routers import premium as premium_router  # noqa: E402
 from backend.app.routers import stars as stars_router  # noqa: E402
 from backend.app.routers import telegram as telegram_router  # noqa: E402
@@ -320,7 +322,9 @@ for router in (
     pacman_router,
     streak_router,
     music_router,
+    tasks_router.router,
     admin_router.router,
+    admin_tasks_router.router,
     premium_router.router,
     stars_router.router,
     telegram_router.router,

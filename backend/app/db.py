@@ -60,6 +60,10 @@ star_topup_orders = LazyCollection("star_topup_orders", miniapp=True)
 star_topup_payments = LazyCollection("star_topup_payments", miniapp=True)
 star_ledger = LazyCollection("star_ledger", miniapp=True)
 star_conversions = LazyCollection("star_conversions", miniapp=True)
+task_definitions = LazyCollection("task_definitions", miniapp=True)
+task_claims = LazyCollection("task_claims", miniapp=True)
+task_reactions = LazyCollection("task_reactions", miniapp=True)
+referral_rewards = LazyCollection("referral_rewards", miniapp=True)
 spin_ad_tokens = LazyCollection("spin_ad_tokens", miniapp=True)
 follows = LazyCollection("follows", miniapp=True)
 reps = LazyCollection("reps", miniapp=True)
@@ -240,6 +244,40 @@ async def ensure_indexes():
     await pacman_sessions.create_index(
         [("created_at", 1)], expireAfterSeconds=86400)
     await pacman_scores.create_index([("user_id", 1)], unique=True)
+
+    await task_definitions.create_index([("enabled", 1), ("deleted", 1), ("sort_order", 1)])
+    await task_definitions.create_index([("type", 1), ("enabled", 1)])
+    await task_claims.create_index(
+        [("user_id", 1), ("task_id", 1), ("period_key", 1)],
+        unique=True,
+        name="uniq_task_claim_period",
+    )
+    await task_claims.create_index([("task_id", 1), ("status", 1)])
+    await task_claims.create_index([("user_id", 1), ("claimed_at", -1)])
+    await task_reactions.create_index(
+        [("task_id", 1), ("user_id", 1), ("message_id", 1)],
+        unique=True,
+        name="uniq_task_reaction",
+    )
+    await referral_rewards.create_index(
+        [("referrer_id", 1), ("invited_id", 1)],
+        unique=True,
+        name="uniq_referral_pair",
+    )
+    await referral_rewards.create_index([("referrer_id", 1), ("created_at", -1)])
+    await miniapp_users.create_index(
+        [("referral_code", 1)],
+        unique=True,
+        partialFilterExpression={"referral_code": {"$type": "string"}},
+        name="uniq_referral_code",
+    )
+    await miniapp_users.create_index([("referrer_id", 1)])
+    await coin_transactions.create_index(
+        [("grant_key", 1)],
+        unique=True,
+        partialFilterExpression={"grant_key": {"$type": "string"}},
+        name="uniq_coin_grant_key",
+    )
 
 
 async def next_sequence(name: str) -> int:

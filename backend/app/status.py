@@ -49,6 +49,8 @@ MAX_PINNED_CHARACTERS = max(
 # one SVG entry in frontend/js/badges.js.
 BADGES = {
     "star": {"requires": "premium", "label": "Premium"},
+    "verified": {"requires": "premium", "label": "Verified"},
+    "waifu": {"requires": "premium", "label": "Waifu"},
     "shield": {"requires": "admin", "label": "Admin"},
 }
 

@@ -20,9 +20,10 @@
   align-items: center;
   gap: 9px;
   font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 16.5px;
-  letter-spacing: .2px;
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
   padding: 0;
   border: 0;
   background: transparent;
@@ -41,7 +42,7 @@
 .brand-copy { display: flex; flex-direction: column; min-width: 0; }
 .brand small {
   display: block;
-  font-family: 'Manrope', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 9px; color: var(--muted); font-weight: 800;
   letter-spacing: 2.2px;
   white-space: nowrap;

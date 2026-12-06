@@ -30,6 +30,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
         "reports:view", "reports:moderate",
         "admins:view", "admins:manage",
         "logs:view",
+        "tasks:view", "tasks:manage",
     }),
     ADMIN: frozenset({
         "dashboard:view",
@@ -38,6 +39,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
         "reports:view", "reports:moderate",
         "admins:view",
         "logs:view",
+        "tasks:view", "tasks:manage",
     }),
     MODERATOR: frozenset({
         "dashboard:view",
