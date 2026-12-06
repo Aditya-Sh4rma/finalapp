@@ -555,6 +555,16 @@
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Shown only while a lazy route module is still downloading. It is removed
+   before the page's own render starts, so pages keep their normal markup. */
+.route-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42vh;
+  padding: 32px 0;
+}
+
 /* ===== Artwork fallback (dead/missing img_url) ===== */
 .art-fallback {
   width: 100%; height: 100%;

@@ -11,6 +11,42 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Route curtain: cover the lobby until every card has its data. */
+.arcade-page-loader {
+  position: fixed;
+  top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  width: min(100%, 520px);
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  background:
+    radial-gradient(72% 40% at 50% 34%, var(--accent-soft), transparent 72%),
+    var(--bg);
+  transition: opacity .2s ease;
+}
+.arcade-page-loader.is-out {
+  opacity: 0;
+  pointer-events: none;
+}
+.arcade-page-loader .spinner {
+  width: 36px;
+  height: 36px;
+  border-width: 3px;
+}
+.arcade-page-loader-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: .01em;
+}
+
 .arcade-page h1,
 .arcade-page h2,
 .arcade-page h3 {

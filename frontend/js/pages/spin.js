@@ -34,6 +34,14 @@ function loadingState(label) {
     el('span', { class: 'jp-loading-label', text: label }));
 }
 
+/* Full-page curtain for the Arcade lobby. The page is built underneath it and
+   only revealed once streak, spin and all game configs have answered. */
+function arcadeLoader() {
+  return el('div', { class: 'arcade-page-loader', role: 'status', 'aria-live': 'polite' },
+    el('span', { class: 'spinner', 'aria-hidden': 'true' }),
+    el('span', { class: 'arcade-page-loader-label', text: 'Loading arcade…' }));
+}
+
 /* Home sends players here with ?streak=1. Consume it once so refreshes and
    back-navigation don't reopen the sheet unexpectedly. */
 function consumeStreakQuery() {
@@ -217,6 +225,22 @@ export async function render(container, params, query = {}) {
   let disposed = false;
   onCleanup(() => { disposed = true; });
 
+  const loader = arcadeLoader();
+  document.body.append(loader);
+  container.setAttribute('aria-busy', 'true');
+  let loaderDone = false;
+  const finishLoader = () => {
+    if (loaderDone) return;
+    loaderDone = true;
+    container.removeAttribute('aria-busy');
+    loader.classList.add('is-out');
+    setTimeout(() => loader.remove(), 220);
+  };
+  onCleanup(() => {
+    loader.remove();
+    container.removeAttribute('aria-busy');
+  });
+
   let streakStatus = null;
   let autoOpened = false;
   const handleStreakUpdate = (st) => {
@@ -238,7 +262,7 @@ export async function render(container, params, query = {}) {
   paintStreak(streakCard, null);
 
   let midnightTimer = null;
-  const refreshStreak = () => api.get('/streak/status')
+  const refreshStreak = () => api.get('/streak/status', undefined, { timeout: 8000 })
     .then((st) => {
       if (!st || disposed || !streakCard.isConnected) return null;
       streakStatus = st;
@@ -360,14 +384,17 @@ export async function render(container, params, query = {}) {
   );
 
   const [infoRes, streakRes, stackerRes, minesRes, mazeRes] = await Promise.allSettled([
-    api.get('/spin/info', undefined, { timeout: 20000 }),
+    api.get('/spin/state', undefined, { timeout: 10000 }),
     refreshStreak(),
-    api.get('/brickstacker/config'),
-    api.get('/mines/config'),
-    api.get('/pacman/config'),
+    api.get('/brickstacker/config', undefined, { timeout: 6000 }),
+    api.get('/mines/config', undefined, { timeout: 6000 }),
+    api.get('/pacman/config', undefined, { timeout: 6000 }),
   ]);
 
-  if (disposed || !container.isConnected) return;
+  if (disposed || !container.isConnected) {
+    finishLoader();
+    return;
+  }
 
   if (infoRes.status === 'fulfilled' && infoRes.value) {
     paintSpinBadge(spinBadgeText, spinDot, spinSub, infoRes.value);
@@ -383,6 +410,8 @@ export async function render(container, params, query = {}) {
   if (minesRes.status === 'fulfilled') paintMinesMeta(minesMeta, minesRes.value);
   if (mazeRes.status === 'fulfilled') paintMazeMeta(mazeMeta, mazeRes.value);
 
+  finishLoader();
+
   if (autoStreak && !autoOpened) {
     autoOpened = true;
     openStreakSheet({ status: streakStatus, onChange: handleStreakUpdate });
@@ -394,7 +423,7 @@ export async function renderPlay(container) {
   container.append(loadingState('Loading Lucky Spin…'));
   let info;
   try {
-    info = await api.get('/spin/info', undefined, { timeout: 20000 });
+    info = await api.get('/spin/state', undefined, { timeout: 20000 });
   } catch (e) {
     container.innerHTML = '';
     container.append(el('p', { class: 'muted center mt-20', text: e.message }));
@@ -486,7 +515,7 @@ export async function renderPlay(container) {
 
   async function refreshState() {
     try {
-      applyState(await api.get('/spin/info', undefined, { timeout: 15000 }));
+      applyState(await api.get('/spin/state', undefined, { timeout: 15000 }));
     } catch (_) {}
   }
 

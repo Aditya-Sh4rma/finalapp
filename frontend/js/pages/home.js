@@ -1,7 +1,7 @@
 import { api } from '../api.js?v=20261205b';
 import { store } from '../store.js?v=20261205b';
 import { navigate, onCleanup } from '../router.js?v=20261205b';
-import { el, icon, fmt, charCard, emptyState, artImg, rarityGem } from '../ui.js?v=20261205b';
+import { el, icon, fmt, charCard, artImg, rarityGem } from '../ui.js?v=20261205b';
 import { haptic } from '../tg.js?v=20261205b';
 import { taskRow } from '../taskUi.js?v=20261205b';
 import { getHomeTasks } from '../taskStore.js?v=20261205b';
@@ -146,15 +146,17 @@ export async function render(container) {
   container.append(el('div', {},
     el('div', { class: 'skeleton', style: 'height:320px;width:100%;border-radius:24px' }),
   ));
-  const me = store.me || await store.refreshMe();
-  preloadProfileMedia(me);
-  store.refreshMe().then((fresh) => preloadProfileMedia(fresh)).catch(() => {});
+
+  /* Profile is loaded alongside the sections, not before them. */
+  preloadProfileMedia(store.me);
+  const meReady = store.refreshMe()
+    .then((fresh) => {
+      preloadProfileMedia(fresh);
+      return fresh;
+    })
+    .catch(() => null);
 
   container.innerHTML = '';
-  if (!me) {
-    container.append(emptyState('x', 'Could not load profile', 'Please reopen the app.'));
-    return;
-  }
 
   /* Hero — fills in as soon as the latest character arrives. */
   const heroHost = el('div', { class: 'home-hero-host' },
@@ -181,7 +183,7 @@ export async function render(container) {
   );
   container.append(earnSection);
 
-  getHomeTasks().then((data) => {
+  const tasksReady = getHomeTasks().then((data) => {
     if (!container.isConnected) return;
     earnHost.innerHTML = '';
     const tasks = data.tasks || [];
@@ -243,8 +245,8 @@ export async function render(container) {
   );
   container.append(listedSection);
 
-  /* Load independently so one request never blocks the rest. */
-  api.get('/characters/latest', { limit: 30 }).then((res) => {
+  /* Start every section together; none of them waits on another. */
+  const dropsReady = api.get('/characters/latest', { limit: 30 }, { timeout: 8000 }).then((res) => {
     if (!container.isConnected) return;
     const items = res.items || [];
     const featured = items.find((c) => c.event) || items[0] || null;
@@ -262,7 +264,7 @@ export async function render(container) {
   });
 
   function loadEnding() {
-    api.get('/auctions', { status: 'active', sort: 'ending', limit: 10 }).then((res) => {
+    return api.get('/auctions', { status: 'active', sort: 'ending', limit: 10 }, { timeout: 8000 }).then((res) => {
       if (!container.isConnected) return;
       const items = res.items || [];
       if (!items.length) {
@@ -283,7 +285,7 @@ export async function render(container) {
     });
   }
 
-  api.get('/auctions', { sort: 'newest', limit: 10 }).then((res) => {
+  const listedReady = api.get('/auctions', { sort: 'newest', limit: 10 }, { timeout: 8000 }).then((res) => {
     if (!container.isConnected) return;
     const items = res.items || [];
     if (!items.length) {
@@ -296,7 +298,7 @@ export async function render(container) {
     if (container.isConnected) listedSection.remove();
   });
 
-  loadEnding();
+  const endingReady = loadEnding();
 
   startTimerLoop();
   onCleanup(() => {
@@ -304,6 +306,14 @@ export async function render(container) {
     timers.length = 0;
     loopRunning = false;
   });
+
+  /* The boot curtain waits for this promise so Home is revealed fully
+     painted. Requests are already parallel; the cap only protects against
+     a dead connection. */
+  await Promise.race([
+    Promise.allSettled([meReady, tasksReady, dropsReady, endingReady, listedReady]),
+    new Promise((resolve) => setTimeout(resolve, 7000)),
+  ]);
 }
 
 const timers = [];

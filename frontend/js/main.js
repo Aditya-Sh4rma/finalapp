@@ -2,40 +2,30 @@ import { el, icon, brandMark, toast } from './ui.js?v=20261205b';
 import { store } from './store.js?v=20261205b';
 import { navigate, startRouter, registerRoutes } from './router.js?v=20261205b';
 import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome, startParam } from './tg.js?v=20261205b';
-import { initTheme, syncFromServer } from './theme.js?v=20261205b';
+import { initTheme, syncFromServer, getTheme } from './theme.js?v=20261205b';
 import { api, devAuth } from './api.js?v=20261205b';
 import { openUserSearch } from './userDirectory.js?v=20261205b';
 import { initMediaShield } from './mediaShield.js?v=20261205b';
 
-import * as home from './pages/home.js?v=20261205b';
-import * as tasks from './pages/tasks.js?v=20261205c';
-import * as lounge from './pages/lounge.js?v=20261206fix3';
-import * as market from './pages/market.js?v=20261205b';
-import * as character from './pages/character.js?v=20261205b';
-import * as search from './pages/search.js?v=20261205b';
-import * as spin from './pages/spin.js?v=20261205b';
-import * as auction from './pages/auction.js?v=20261205b';
-import * as auctionDetail from './pages/auctionDetail.js?v=20261205b';
-import * as createAuction from './pages/createAuction.js?v=20261205b';
-import * as trades from './pages/trades.js?v=20261205b';
-import * as tradeNew from './pages/tradeNew.js?v=20261205b';
-import * as globalChat from './pages/globalChat.js?v=20261206fix4';
-import * as announcements from './pages/announcements.js?v=20261205b';
-import * as notifications from './pages/notifications.js?v=20261205b';
-import * as profile from './pages/profile.js?v=20261205b';
-import * as editProfile from './pages/editProfile.js?v=20261205b';
-import * as userProfile from './pages/userProfile.js?v=20261205b';
-import * as leaderboard from './pages/leaderboard.js?v=20261205b';
-import * as transactions from './pages/transactions.js?v=20261205b';
-import * as wallet from './pages/wallet.js?v=20261205b';
-import * as settings from './pages/settings.js?v=20261205b';
-import * as premium from './premium.js?v=20261205b';
-import * as admin from './pages/admin.js?v=20261205b';
-import * as brickStacker from '../brickstacker/game.js?v=20261205b';
-import * as mines from '../mines/game.js?v=20261205b';
-import * as pacman from '../pacman/page.js?v=20261205b';
-import * as musicLobby from '../music/lobby.js?v=20261205b';
-import * as musicRoom from '../music/room.js?v=20261205b';
+/* Home stays eager (first screen). Every other page is split into its own
+   module so launch only downloads the code the user can see right now. */
+import * as home from './pages/home.js?v=20261206boot2';
+
+const lazyPage = (loader, name = 'render') => ({
+  render: async (container, params, query) => {
+    const slot = el('div', { class: 'route-loading' },
+      el('span', { class: 'spinner', 'aria-hidden': 'true' }));
+    container.append(slot);
+    try {
+      const mod = await loader();
+      slot.remove();
+      return mod[name](container, params, query);
+    } catch (err) {
+      slot.remove();
+      throw err;
+    }
+  },
+});
 
 /* Keep native copy/save menus out of the app. Text fields stay editable so
    paste and normal keyboard editing still work. */
@@ -251,14 +241,33 @@ async function applyStartParam() {
   }
   if (!target) return;
 
-  /* URL se start payload hatao — page refresh par action dobara na chale. */
+  /* URL se start payload hatao — page refresh par action dobara na chale.
+     Hash bhi yahin set karo: router abhi start hua hai, isliye ek hi render
+     hona chahiye (navigate() ek extra hashchange render trigger karta hai). */
   try {
     const u = new URL(location.href);
     u.searchParams.delete('startapp');
     u.searchParams.delete('tgWebAppStartParam');
+    u.hash = `#${target}`;
     history.replaceState(null, '', u.pathname + u.search + u.hash);
+    return;
   } catch (_) {}
   navigate(target);
+}
+
+/* Keep the boot curtain up until the first route has painted its data and the
+   app stylesheets are active. Timeouts make sure a dead request can never
+   trap the user on the loader. */
+async function revealApp() {
+  try {
+    await Promise.race([
+      window.__WR_CSS_READY || Promise.resolve(),
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ]);
+  } catch (_) {}
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (typeof window.__WR_HIDE_BOOT === 'function') window.__WR_HIDE_BOOT();
+  }));
 }
 
 async function bootstrap() {
@@ -267,49 +276,50 @@ async function bootstrap() {
   syncChrome(initialTheme);
   registerRoutes([
     { pattern: '/', page: home },
-    { pattern: '/tasks', page: tasks },
-    { pattern: '/lounge', page: lounge },
-    { pattern: '/market', page: market },
+    { pattern: '/tasks', page: lazyPage(() => import('./pages/tasks.js?v=20261205c')) },
+    { pattern: '/lounge', page: lazyPage(() => import('./pages/lounge.js?v=20261206fix3')) },
+    { pattern: '/market', page: lazyPage(() => import('./pages/market.js?v=20261205b')) },
     {
       pattern: '/harem',
       page: {
-        render: (container, params, query) => {
+        render: async (container, params, query) => {
           try {
             history.replaceState(null, '', location.pathname + location.search + '#/market');
           } catch (_) {}
-          return market.render(container, params, { ...query, tab: 'harem' });
+          const mod = await import('./pages/market.js?v=20261205b');
+          return mod.render(container, params, { ...query, tab: 'harem' });
         },
       },
     },
-    { pattern: '/char/:id', page: character },
-    { pattern: '/search', page: search },
-    { pattern: '/spin', page: spin },
-    { pattern: '/spin/play', page: { render: spin.renderPlay } },
-    { pattern: '/music', page: musicLobby },
-    { pattern: '/music/room/:id', page: musicRoom },
-    { pattern: '/auction', page: auction },
-    { pattern: '/auction/:id', page: auctionDetail },
-    { pattern: '/create-auction', page: createAuction },
-    { pattern: '/trades', page: trades },
-    { pattern: '/trades/new', page: tradeNew },
-    { pattern: '/chat', page: globalChat },
-    { pattern: '/updates', page: announcements },
-    { pattern: '/notifications', page: notifications },
-    { pattern: '/profile', page: profile },
-    { pattern: '/profile/edit', page: editProfile },
-    { pattern: '/user/:id', page: userProfile },
-    { pattern: '/leaderboard', page: leaderboard },
-    { pattern: '/wallet', page: wallet },
-    { pattern: '/transactions', page: transactions },
-    { pattern: '/settings', page: settings },
-    { pattern: '/settings/theme', page: { render: settings.renderTheme } },
-    { pattern: '/settings/notifications', page: { render: settings.renderNotifications } },
-    { pattern: '/settings/about', page: { render: settings.renderAbout } },
-    { pattern: '/premium', page: premium },
-    { pattern: '/admin', page: admin },
-    { pattern: '/brickstacker', page: brickStacker },
-    { pattern: '/mines', page: mines },
-    { pattern: '/pacman', page: pacman },
+    { pattern: '/char/:id', page: lazyPage(() => import('./pages/character.js?v=20261205b')) },
+    { pattern: '/search', page: lazyPage(() => import('./pages/search.js?v=20261205b')) },
+    { pattern: '/spin', page: lazyPage(() => import('./pages/spin.js?v=20261206boot2')) },
+    { pattern: '/spin/play', page: lazyPage(() => import('./pages/spin.js?v=20261206boot2'), 'renderPlay') },
+    { pattern: '/music', page: lazyPage(() => import('../music/lobby.js?v=20261205b')) },
+    { pattern: '/music/room/:id', page: lazyPage(() => import('../music/room.js?v=20261205b')) },
+    { pattern: '/auction', page: lazyPage(() => import('./pages/auction.js?v=20261205b')) },
+    { pattern: '/auction/:id', page: lazyPage(() => import('./pages/auctionDetail.js?v=20261205b')) },
+    { pattern: '/create-auction', page: lazyPage(() => import('./pages/createAuction.js?v=20261205b')) },
+    { pattern: '/trades', page: lazyPage(() => import('./pages/trades.js?v=20261205b')) },
+    { pattern: '/trades/new', page: lazyPage(() => import('./pages/tradeNew.js?v=20261205b')) },
+    { pattern: '/chat', page: lazyPage(() => import('./pages/globalChat.js?v=20261206fix4')) },
+    { pattern: '/updates', page: lazyPage(() => import('./pages/announcements.js?v=20261205b')) },
+    { pattern: '/notifications', page: lazyPage(() => import('./pages/notifications.js?v=20261205b')) },
+    { pattern: '/profile', page: lazyPage(() => import('./pages/profile.js?v=20261205b')) },
+    { pattern: '/profile/edit', page: lazyPage(() => import('./pages/editProfile.js?v=20261205b')) },
+    { pattern: '/user/:id', page: lazyPage(() => import('./pages/userProfile.js?v=20261205b')) },
+    { pattern: '/leaderboard', page: lazyPage(() => import('./pages/leaderboard.js?v=20261205b')) },
+    { pattern: '/wallet', page: lazyPage(() => import('./pages/wallet.js?v=20261205b')) },
+    { pattern: '/transactions', page: lazyPage(() => import('./pages/transactions.js?v=20261205b')) },
+    { pattern: '/settings', page: lazyPage(() => import('./pages/settings.js?v=20261205b')) },
+    { pattern: '/settings/theme', page: lazyPage(() => import('./pages/settings.js?v=20261205b'), 'renderTheme') },
+    { pattern: '/settings/notifications', page: lazyPage(() => import('./pages/settings.js?v=20261205b'), 'renderNotifications') },
+    { pattern: '/settings/about', page: lazyPage(() => import('./pages/settings.js?v=20261205b'), 'renderAbout') },
+    { pattern: '/premium', page: lazyPage(() => import('./premium.js?v=20261205b')) },
+    { pattern: '/admin', page: lazyPage(() => import('./pages/admin.js?v=20261205b')) },
+    { pattern: '/brickstacker', page: lazyPage(() => import('../brickstacker/game.js?v=20261205b')) },
+    { pattern: '/mines', page: lazyPage(() => import('../mines/game.js?v=20261205b')) },
+    { pattern: '/pacman', page: lazyPage(() => import('../pacman/page.js?v=20261205b')) },
   ]);
 
   if (!isTelegram()) {
@@ -333,14 +343,40 @@ async function bootstrap() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) store.refreshMe();
   });
-  await store.refreshMe();
-  syncFromServer(store.me?.theme_preference);
   renderTopbar();
+
+  /* /me is not required for the first screen. Load it in parallel and let
+     the topbar pick up wallet/badge data when it arrives. */
+  store.refreshMe()
+    .then((me) => {
+      syncFromServer(me?.theme_preference);
+      syncChrome(getTheme());
+    })
+    .catch(() => {});
+
   await applyStartParam();
-  startRouter();
   setInterval(() => store.refreshMe(), 30000);
+  return { route: startRouter() };
+}
+
+async function boot() {
+  let routeReady = null;
+  try {
+    const started = await bootstrap();
+    routeReady = started?.route || null;
+  } catch (e) {
+    console.error('Bootstrap error:', e);
+  } finally {
+    if (routeReady) {
+      await Promise.race([
+        routeReady.catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 9000)),
+      ]);
+    }
+    await revealApp();
+  }
 }
 
 lockNativeMenus();
 initMediaShield();
-bootstrap();
+boot();

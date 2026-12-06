@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -194,6 +195,10 @@ app.add_middleware(
     max_age=600,
 )
 
+# Text assets are ~60-75% smaller on the wire. Audio/images/fonts and range
+# responses are excluded by Starlette's defaults.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
 
 @app.middleware("http")
 async def limit_api_body(request: Request, call_next):
@@ -333,13 +338,28 @@ for router in (
 
 
 @app.middleware("http")
-async def no_cache_app_shell(request: Request, call_next):
+async def asset_cache_headers(request: Request, call_next):
+    """Long-cache versioned assets, keep the HTML shell fresh.
+
+    JS/CSS references already carry a version query (`?v=...`), so repeat
+    launches can reuse the whole module graph instead of downloading it again.
+    Anything unversioned stays revalidatable / uncached.
+    """
     resp = await call_next(request)
     path = request.url.path
-    if not path.startswith("/api"):
-        ct = resp.headers.get("content-type", "")
-        if any(x in ct for x in ("text/html", "javascript", "text/css")):
-            resp.headers["Cache-Control"] = "no-store"
+    if request.method != "GET" or path.startswith("/api"):
+        return resp
+
+    ct = resp.headers.get("content-type", "")
+    is_text_asset = "javascript" in ct or "text/css" in ct
+    if request.query_params.get("v") and (is_text_asset or path.startswith("/fonts/")):
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif path.startswith("/fonts/"):
+        resp.headers["Cache-Control"] = "public, max-age=2592000"
+    elif is_text_asset:
+        resp.headers["Cache-Control"] = "no-cache"
+    elif "text/html" in ct:
+        resp.headers["Cache-Control"] = "no-store"
     return resp
 
 

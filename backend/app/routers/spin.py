@@ -38,7 +38,10 @@ async def info(tg: TgUser = Depends(get_current_user)):
 
 @router.get("/state")
 async def state(tg: TgUser = Depends(get_current_user)):
-    return await _payload(tg)
+    # Lobby/refresh callers only need the daily spin flags. Avoid the rarity
+    # aggregation that /info performs for the odds display.
+    await ensure_user(tg)
+    return await spin_daily.state(tg.id)
 
 
 @router.post("/free")
