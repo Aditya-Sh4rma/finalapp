@@ -5,7 +5,6 @@ let serverOffset = 0;
 let hasOffset = false;          /* FIX: pehli measurement hamesha accept */
 let lastSeekAt = 0;
 let syncTimer = null;
-let activeMode = 'audio';
 let userVolume = 1;             /* FIX: user volume track */
 let _errorHandler = null;       /* FIX: stream fail pe callback */
 let _onPlaying = null;          /* FIX: purane 'playing' listeners ka track */
@@ -40,6 +39,72 @@ function schedulePlayRetry() {
 const DRIFT_THRESHOLD = 2.5;
 const SEEK_COOLDOWN = 8000;
 const SYNC_INTERVAL = 30000;
+
+/* ============ STALL RECOVERY ============
+ * A dead range request can leave <audio> stuck in waiting/stalled forever —
+ * Telegram's WebView does not always fire `playing` again. After 8s without
+ * any progress make one clean recovery (seek to the server-clock position,
+ * or reload in place), then stay quiet for 15s. */
+const STALL_AFTER = 8000;
+const STALL_COOLDOWN = 15000;
+let _stallTimer = null;
+let _stallMark = 0;
+let _lastStallAt = 0;
+let _activeSong = null;
+
+function clearStallWatch() {
+  if (_stallTimer) {
+    clearTimeout(_stallTimer);
+    _stallTimer = null;
+  }
+}
+
+function armStallWatch(a) {
+  if (_stallTimer || !a || a !== currentAudio) return;
+  _stallMark = a.currentTime;
+  _stallTimer = setTimeout(() => {
+    _stallTimer = null;
+    if (!a || a !== currentAudio) return;
+    if (a.paused || !isStreamSrc(a)) return;
+    /* Anything moved = the browser recovered on its own. */
+    if (Math.abs(a.currentTime - _stallMark) > 0.35) return;
+
+    const now = Date.now();
+    if (now - _lastStallAt < STALL_COOLDOWN) return;
+    _lastStallAt = now;
+
+    const song = _activeSong;
+    let expected = 0;
+    try {
+      const started = song && new Date(song.started_at).getTime();
+      if (started && isFinite(started)) {
+        expected = Math.max(0, (nowMs() - started) / 1000);
+      }
+    } catch (_) {}
+    const dur = song && isFinite(song.duration) ? song.duration : Infinity;
+    if (isFinite(dur)) expected = Math.min(expected, Math.max(0, dur - 1));
+
+    try {
+      if (expected > a.currentTime + 3) {
+        /* Fresh range request at the live position — this also resets a
+           half-open HTTP response that WKWebView will never resume. */
+        a.currentTime = expected;
+        a.play().catch(() => {});
+      } else {
+        const pos = a.currentTime;
+        a.addEventListener('loadedmetadata', () => {
+          try {
+            if (pos > 0.5 && Math.abs(a.currentTime - pos) > 0.5) {
+              a.currentTime = pos;
+            }
+          } catch (_) {}
+          a.play().catch(() => {});
+        }, { once: true });
+        a.load();
+      }
+    } catch (_) {}
+  }, STALL_AFTER);
+}
 
 /* ============ FIX 3: ROBUST URL MATCHING ============ */
 function sameSrc(a, url) {
@@ -76,30 +141,45 @@ export function initAudio() {
   [currentAudio, nextAudio].forEach((a) => {
     a.addEventListener('error', () => {
       if (a !== currentAudio) return;
+      clearStallWatch();
       notifyBuffering(false);
       if (_errorHandler && isStreamSrc(a)) {
         try { _errorHandler(srcOf(a)); } catch (_) {}
       }
     });
     a.addEventListener('waiting', () => {
-      if (a === currentAudio && !a.paused && isStreamSrc(a)) notifyBuffering(true);
+      if (a === currentAudio && !a.paused && isStreamSrc(a)) {
+        notifyBuffering(true);
+        armStallWatch(a);
+      }
     });
     a.addEventListener('stalled', () => {
-      if (a === currentAudio && !a.paused && isStreamSrc(a)) notifyBuffering(true);
+      if (a === currentAudio && !a.paused && isStreamSrc(a)) {
+        notifyBuffering(true);
+        armStallWatch(a);
+      }
     });
     a.addEventListener('playing', () => {
       if (a !== currentAudio) return;
       clearPlayRetry();
+      clearStallWatch();
       notifyBuffering(false);
     });
     a.addEventListener('canplay', () => {
-      if (a === currentAudio) notifyBuffering(false);
+      if (a === currentAudio) {
+        clearStallWatch();
+        notifyBuffering(false);
+      }
     });
     a.addEventListener('pause', () => {
-      if (a === currentAudio) notifyBuffering(false);
+      if (a === currentAudio) {
+        clearStallWatch();
+        notifyBuffering(false);
+      }
     });
     a.addEventListener('ended', () => {
       if (a !== currentAudio) return;
+      clearStallWatch();
       notifyBuffering(false);
       stopSyncLoop();
       const src = srcOf(a);
@@ -260,7 +340,6 @@ export function playSong(current) {
   _intentionallyPaused = false;
   clearPlayRetry();
   const mode = current.mode || 'audio';
-  activeMode = mode;
   silenceNext();
 
   applyVolume(currentAudio);
@@ -320,26 +399,6 @@ export function playSong(current) {
   startSyncLoop(current);
 }
 
-export function playVideoSong(current) {
-  if (!currentAudio || !current) return;
-  _intentionallyPaused = false;
-  clearPlayRetry();
-  activeMode = 'video';
-  silenceNext();
-  applyVolume(currentAudio);
-  const target = new Date(current.started_at).getTime();
-  const elapsed = Math.max(0, (nowMs() - target) / 1000);
-  if (elapsed > (current.duration || Infinity)) return;
-  const url = streamUrl(current.video_id, 'video');
-  if (!sameSrc(currentAudio, url) || currentAudio.error) currentAudio.src = url;
-  lastSeekAt = 0;
-  if (elapsed > 1.8) {
-    try { currentAudio.currentTime = elapsed; } catch (_) {}
-  }
-  currentAudio.play().catch(schedulePlayRetry);
-  startSyncLoop(current);
-}
-
 export function switchToNext(current) {
   if (!currentAudio || !current) return;
   const mode = current.mode || 'audio';
@@ -392,6 +451,7 @@ export function isNextPreloaded(videoId, mode = 'audio') {
 export function pauseLocal() {
   _intentionallyPaused = true;
   clearPlayRetry();
+  clearStallWatch();
   stopSyncLoop();
   notifyBuffering(false);
   if (currentAudio && !currentAudio.paused) currentAudio.pause();
@@ -417,6 +477,7 @@ export function resumeLocal(current, seek = true) {
 export function stopAudio() {
   _intentionallyPaused = true;
   clearPlayRetry();
+  clearStallWatch();
   notifyBuffering(false);
   stopSyncLoop();
   if (_onPlaying && currentAudio) {
@@ -455,6 +516,7 @@ export function getCurrentPosition() {
 
 function startSyncLoop(current) {
   stopSyncLoop();
+  _activeSong = current;
   const songInfo = current;
   syncTimer = setInterval(() => {
     if (!currentAudio || !srcOf(currentAudio)) return;
@@ -522,12 +584,14 @@ export function getAudioDebug() {
 export function destroyAudio() {
   _intentionallyPaused = true;
   clearPlayRetry();
+  clearStallWatch();
   notifyBuffering(false);
   stopSyncLoop();
   _endedHandlers.clear();
   _bufferingHandlers.clear();
   unlocked = false;
-  activeMode = 'audio';
+  _activeSong = null;
+  _lastStallAt = 0;
   hasOffset = false;
   serverOffset = 0;
   _onPlaying = null;

@@ -460,4 +460,7 @@ async def stream_media(video_id: str, mode: str = "audio"):
         headers={
             "Accept-Ranges": "bytes",
             "Cache-Control": "public, max-age=86400",
+            # Let the browser start decoding immediately instead of waiting for
+            # nginx to buffer a whole media chunk (seeks/resume feel instant).
+            "X-Accel-Buffering": "no",
         })

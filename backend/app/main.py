@@ -169,6 +169,8 @@ async def lifespan(app: FastAPI):
         await sticker_task
         await music_sweeper
         await music_watchdog
+    from backend.app.music import downloader as music_downloader
+    await music_downloader.close_http()
     await close()
     logger.info("shutdown complete")
 

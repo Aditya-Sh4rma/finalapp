@@ -39,6 +39,13 @@ _ready_paths: set[str] = set()
 _duration_cache: dict[str, tuple[float, int]] = {}
 _http_session: aiohttp.ClientSession | None = None
 
+# WebM/Ogg audio downloads are not playable in iOS/WKWebView. Convert once
+# with ffmpeg (off the event loop) and keep the `.mp3` cache path honest.
+_TRANSCODE_TIMEOUT = 120
+_transcode_sem = asyncio.Semaphore(2)
+_transcode_locks: dict[str, asyncio.Lock] = {}
+_ffmpeg_missing = False
+
 
 def _get_http_session() -> aiohttp.ClientSession:
     global _http_session
@@ -46,6 +53,18 @@ def _get_http_session() -> aiohttp.ClientSession:
         conn = aiohttp.TCPConnector(limit=16, ttl_dns_cache=300)
         _http_session = aiohttp.ClientSession(trust_env=True, connector=conn)
     return _http_session
+
+
+async def close_http() -> None:
+    """Close the shared download session during app shutdown."""
+    global _http_session
+    session = _http_session
+    _http_session = None
+    if session is not None and not session.closed:
+        try:
+            await session.close()
+        except Exception:
+            pass
 
 
 def _to_seconds(duration) -> int:
@@ -231,7 +250,12 @@ def _valid_cached(path: str, mode: str) -> bool:
         with open(path, "rb") as f:
             head = f.read(16)
         if _looks_like_media(head, mode):
-            _ready_paths.add(path)
+            # WebM/Ogg audio is valid on disk but not iOS-playable until it
+            # has been transcoded, so do not advertise it as ready yet.
+            if mode == "audio" and head[:4] in (b"\x1a\x45\xdf\xa3", b"OggS"):
+                _ready_paths.discard(path)
+            else:
+                _ready_paths.add(path)
             return True
         _ready_paths.discard(path)
         logger.warning("discarding invalid cached media: %s", path)
@@ -242,6 +266,117 @@ def _valid_cached(path: str, mode: str) -> bool:
     except OSError:
         _ready_paths.discard(path)
     return False
+
+
+def _audio_container(head: bytes) -> str | None:
+    if head[:4] == b"\x1a\x45\xdf\xa3":
+        return "webm"
+    if head[:4] == b"OggS":
+        return "ogg"
+    return None
+
+
+def _needs_audio_transcode(path: str) -> bool:
+    try:
+        with open(path, "rb") as f:
+            return _audio_container(f.read(4)) is not None
+    except OSError:
+        return False
+
+
+async def _transcode_audio(path: str) -> bool:
+    """Convert WebM/Ogg audio to MP3 once, in place.
+
+    Providers sometimes return WebM or Ogg for ``type=audio``. Android
+    handles both, iOS does not, so a ``.mp3`` cache path must not imply a
+    container the device cannot decode.
+    """
+    global _ffmpeg_missing
+    if _ffmpeg_missing:
+        return False
+
+    out = f"{path}.transcode.part"
+    proc = None
+    try:
+        async with _transcode_sem:
+            proc = await asyncio.create_subprocess_exec(
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-i", path,
+                "-vn", "-map", "0:a:0?",
+                "-c:a", "libmp3lame", "-b:a", "128k",
+                "-ar", "44100", "-ac", "2",
+                "-f", "mp3", out,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            _, err = await asyncio.wait_for(
+                proc.communicate(), timeout=_TRANSCODE_TIMEOUT)
+
+        if proc.returncode != 0:
+            logger.warning("audio transcode failed: %s (%s)", path,
+                           (err or b"").decode("utf-8", "ignore")[:200])
+            return False
+        if not os.path.exists(out) or os.path.getsize(out) <= 10000:
+            return False
+
+        os.replace(out, path)
+        logger.info("audio transcoded to mp3: %s", path)
+        return True
+    except FileNotFoundError:
+        _ffmpeg_missing = True
+        logger.warning("ffmpeg not installed — WebM/Ogg audio cannot be converted")
+        return False
+    except asyncio.TimeoutError:
+        logger.warning("audio transcode timeout: %s", path)
+        if proc is not None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+        return False
+    except Exception:
+        logger.exception("audio transcode error: %s", path)
+        return False
+    finally:
+        try:
+            if os.path.exists(out):
+                os.remove(out)
+        except OSError:
+            pass
+
+
+async def _ensure_audio_playable(path: str) -> str | None:
+    if not os.path.exists(path):
+        return None
+    if not _needs_audio_transcode(path):
+        return path
+
+    if len(_transcode_locks) > 200:
+        for key in [k for k, l in _transcode_locks.items() if not l.locked()]:
+            _transcode_locks.pop(key, None)
+
+    lock = _transcode_locks.setdefault(path, asyncio.Lock())
+    async with lock:
+        if not os.path.exists(path):
+            return None
+        if not _needs_audio_transcode(path):
+            return path
+        if await _transcode_audio(path):
+            _duration_cache.pop(path, None)
+            _ready_paths.add(path)
+            return path
+
+    if _ffmpeg_missing:
+        # Better to serve WebM (works on Android) than silence everywhere.
+        return path
+
+    # Unplayable on iOS — drop it so a retry can fetch/convert a fresh copy.
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    _ready_paths.discard(path)
+    return None
 
 
 async def media_duration(path: str) -> int | None:
@@ -327,24 +462,36 @@ async def _download_from_api(base_url: str, api_key: str,
             timeout=aiohttp.ClientTimeout(total=DL_TIMEOUT),
         ) as resp:
             if resp.status != 200:
-                logger.warning("%s: %s HTTP %s", video_id,
-                               base_url, resp.status)
-                return False
+                raise ValueError(f"HTTP {resp.status}")
             size = await _write_stream(resp, tmp_path)
             if size <= 10000:
-                return False
+                raise ValueError(f"download too small ({size} bytes)")
 
             # FIX 🔴: integrity — magic bytes check
             with open(tmp_path, "rb") as f:
                 head = f.read(16)
             if not _looks_like_media(head, mode):
-                logger.warning("%s: %s invalid media format (not "
-                               "mp3/mp4/webm/ogg) — rejecting",
-                               video_id, base_url)
-                return False
+                raise ValueError("invalid media format (not mp3/mp4/webm/ogg)")
+
+            # Convert WebM/Ogg *before* the atomic promote, so the `.mp3`
+            # cache path never exposes an iOS-unplayable container. If
+            # ffmpeg is unavailable, keep the file (Android can play it).
+            if mode == "audio" and _audio_container(head) is not None:
+                if not await _transcode_audio(tmp_path) and not _ffmpeg_missing:
+                    raise ValueError("audio transcode failed")
 
             # atomic promote — ab final path pe hamesha valid file
             os.replace(tmp_path, path)
+            if mode == "audio" and not await _ensure_audio_playable(path):
+                logger.warning("%s: %s audio not iOS-playable after "
+                               "conversion", video_id, base_url)
+                for p in (tmp_path, path):
+                    try:
+                        if os.path.exists(p):
+                            os.remove(p)
+                    except OSError:
+                        pass
+                return False
             _ready_paths.add(path)
             return True
     except asyncio.TimeoutError:
@@ -377,8 +524,10 @@ async def _download(video_id: str, mode: str = "audio") -> str | None:
     loop = asyncio.get_running_loop()
     path = _cache_path(vid, mode)
     if await loop.run_in_executor(None, _valid_cached, path, mode):
-        _mark_active(path)   # FIX: cache-hit bhi protect (playing file)
-        return path
+        playable = await _ensure_audio_playable(path) if mode == "audio" else path
+        if playable:
+            _mark_active(playable)   # FIX: cache-hit bhi protect (playing file)
+            return playable
 
     os.makedirs(CACHE_DIR, exist_ok=True)
 
@@ -388,8 +537,10 @@ async def _download(video_id: str, mode: str = "audio") -> str | None:
     lock = _dl_locks.setdefault(lock_key, asyncio.Lock())
     async with lock:
         if await loop.run_in_executor(None, _valid_cached, path, mode):
-            _mark_active(path)
-            return path
+            playable = await _ensure_audio_playable(path) if mode == "audio" else path
+            if playable:
+                _mark_active(playable)
+                return playable
 
         # FIX: lock-registry prune (unbounded leak) — held nahi wale
         # saf hote hain jab registry badi ho (race sirf duplicate-DL
@@ -434,10 +585,6 @@ def is_ready_mem(video_id: str, mode: str = "audio") -> bool:
     return _cache_path(vid, mode) in _ready_paths
 
 
-def has_audio(video_id: str, mode: str = "audio") -> bool:
-    return _valid_cached(_cache_path(_clean_id(video_id), mode), mode)
-
-
 async def get_cached_audio(video_id: str, mode: str = "audio") -> str | None:
     vid = _clean_id(video_id)
     if not vid:
@@ -445,8 +592,10 @@ async def get_cached_audio(video_id: str, mode: str = "audio") -> str | None:
     path = _cache_path(vid, mode)
     loop = asyncio.get_running_loop()
     if await loop.run_in_executor(None, _valid_cached, path, mode):
-        _mark_active(path)
-        return path
+        playable = await _ensure_audio_playable(path) if mode == "audio" else path
+        if playable:
+            _mark_active(playable)
+            return playable
     return None
 
 

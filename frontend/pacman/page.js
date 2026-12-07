@@ -1,6 +1,6 @@
-import { api } from '../js/api.js?v=20261207a';
-import { store } from '../js/store.js?v=20261207a';
-import { navigate, onCleanup } from '../js/router.js?v=20261207a';
+import { api } from '../js/api.js?v=20261207b';
+import { store } from '../js/store.js?v=20261207b';
+import { navigate, onCleanup } from '../js/router.js?v=20261207b';
 
 export async function render(container) {
   const tg = window.Telegram && window.Telegram.WebApp;

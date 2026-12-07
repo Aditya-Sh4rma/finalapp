@@ -2,10 +2,13 @@ import asyncio
 import logging
 from datetime import timedelta
 
+from backend.app.config import settings
 from backend.app.utils import utcnow
 from backend.app.music import rooms
 
 logger = logging.getLogger(__name__)
+
+QUEUE_MAX = max(1, int(settings.MUSIC_QUEUE_MAX))
 
 _song_enders: dict[str, asyncio.Task] = {}
 _preload_locks: dict[str, asyncio.Lock] = {}
@@ -81,7 +84,8 @@ async def start_song(room: dict, track: dict, played_by: int,
 
     # ===== P1 FIX: STALE CHECK (download ke BAAD) =====
     if not _still_owner(room, rid, gen):
-        if rooms.ROOMS.get(rid) is room and (room.get("current") or room["queue"]):
+        if (rooms.ROOMS.get(rid) is room and (room.get("current") or room["queue"])
+                and len(room["queue"]) < QUEUE_MAX):
             # skip ne control liya — ye song gawa mat karo, queue me
             room["queue"].append({
                 "video_id": track["video_id"],
@@ -481,21 +485,3 @@ def start_advance_watchdog() -> asyncio.Task:
     if _advance_task is None or _advance_task.done():
         _advance_task = asyncio.create_task(_advance_loop())
     return _advance_task
-
-
-def serialize_current(room: dict) -> dict | None:
-    """Compact current-song block (helper — rooms.serialize apna
-    inline version use karta hai, ye compatibility ke liye hai)."""
-    cur = room["current"]
-    if not cur:
-        return None
-    return {
-        "video_id": cur["video_id"],
-        "title": cur["title"],
-        "duration": cur["duration"],
-        "mode": cur.get("mode", "audio"),
-        "thumbnail": cur.get("thumbnail"),
-        "started_at": cur["started_at"].isoformat(),
-        "paused": bool(cur.get("paused")),
-        "elapsed": effective_elapsed(cur),
-    }

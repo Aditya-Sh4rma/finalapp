@@ -1,4 +1,4 @@
-import { el } from './ui.js?v=20261207a';
+import { el } from './ui.js?v=20261207b';
 
 /* The only frontend badge map. To add a badge, add one entry here and one
    entry to BADGES in backend/app/status.py. Unknown ids render nothing. */

@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261207a';
-import { store } from '../store.js?v=20261207a';
-import { onCleanup, navigate } from '../router.js?v=20261207a';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261207a';
-import { haptic, setBackButton } from '../tg.js?v=20261207a';
-import { idText } from '../usernames.js?v=20261207a';
-import { mountCommunityDrawer } from '../community.js?v=20261207a';
-import { badgeEl } from '../badges.js?v=20261207a';
-import { openBadgeSheet } from '../premium.js?v=20261207a';
+import { api } from '../api.js?v=20261207b';
+import { store } from '../store.js?v=20261207b';
+import { onCleanup, navigate } from '../router.js?v=20261207b';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261207b';
+import { haptic, setBackButton } from '../tg.js?v=20261207b';
+import { idText } from '../usernames.js?v=20261207b';
+import { mountCommunityDrawer } from '../community.js?v=20261207b';
+import { badgeEl } from '../badges.js?v=20261207b';
+import { openBadgeSheet } from '../premium.js?v=20261207b';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;

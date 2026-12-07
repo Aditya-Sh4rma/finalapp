@@ -1,16 +1,16 @@
-import { api, devAuth } from '../js/api.js?v=20261207a';
-import { store } from '../js/store.js?v=20261207a';
-import { el, toast } from '../js/ui.js?v=20261207a';
-import { navigate, onCleanup } from '../js/router.js?v=20261207a';
-import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261207a';
+import { api, devAuth } from '../js/api.js?v=20261207b';
+import { store } from '../js/store.js?v=20261207b';
+import { el, toast } from '../js/ui.js?v=20261207b';
+import { navigate, onCleanup } from '../js/router.js?v=20261207b';
+import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261207b';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
          onAudioEnded, onAudioBuffering, getCurrentPosition, syncServerTime,
          pauseLocal, nowMs, isPlaying, isUnlocked,
-         hasCurrentSource } from './audio.js?v=20261207a';
-import { mediaSource } from '../js/mediaShield.js?v=20261207a';
-import { miniPlayer } from './miniPlayer.js?v=20261207a';
-import { openInviteSheet } from '../js/musicRooms.js?v=20261207a';
+         hasCurrentSource } from './audio.js?v=20261207b';
+import { mediaSource } from '../js/mediaShield.js?v=20261207b';
+import { miniPlayer } from './miniPlayer.js?v=20261207b';
+import { openInviteSheet } from '../js/musicRooms.js?v=20261207b';
 
 let viewGen = 0;
 
@@ -29,37 +29,6 @@ const P_CHAT = '<path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 21l1.6
 const P_BACK = '<path d="M15 18l-6-6 6-6"/>';
 const P_SEND = '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>';
 const P_INVITE = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>';
-const P_NOTE = '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>';
-const P_QUEUE = '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>';
-const P_HELP = '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2-3 4"/><path d="M12 17h.01"/>';
-const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
-const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
-const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
-
-const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261207a';
-
-function botAvatar(cls = '') {
-  return el('img', {
-    class: ('mr-bot-img ' + cls).trim(),
-    src: LUMINE_AVATAR,
-    alt: 'Lumine bot',
-    draggable: 'false',
-  });
-}
-
-const LUMINE_ICONS = {
-  searching: P_SEARCH,
-  song: P_NOTE,
-  queue: P_QUEUE,
-  skip: P_SKIP,
-  pause: P_PAUSE,
-  end: P_END,
-  help: P_HELP,
-  welcome: P_SPARK,
-  room: P_INVITE,
-  error: P_INFO,
-  system: P_INFO,
-};
 
 const tsOf = (m) => (m && m.ts ? (new Date(m.ts).getTime() || 0) : 0);
 
@@ -714,7 +683,6 @@ export async function render(container, params) {
     }
   }
 
-  chatClose.addEventListener('click', () => setChatOpen(false));
   chatScrim.addEventListener('click', () => setChatOpen(false));
 
   let chatDrag = null;
@@ -1217,14 +1185,6 @@ export async function render(container, params) {
     queueEl.replaceChildren(frag);
   }
 
-  function chatTime(iso) {
-    try {
-      const d = new Date(iso);
-      if (!isFinite(d.getTime())) return '';
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch (_) { return ''; }
-  }
-
   function renderMsg(m) {
     if (m.lumine) return renderLumine(m);
     const mine = m.uid === myId;
@@ -1497,16 +1457,6 @@ export async function render(container, params) {
       if (viewGen === gen) toast(e.message, 'error');
     } finally {
       sendingChat = false;
-    }
-  }
-
-  async function runQuick(action) {
-    haptic('light');
-    try {
-      await api.post(`/music/rooms/${roomId}/command`, { action },
-        { timeout: 8000 });
-    } catch (e) {
-      if (viewGen === gen) toast(e.message, 'error');
     }
   }
 

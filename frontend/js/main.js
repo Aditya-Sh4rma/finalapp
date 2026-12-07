@@ -1,11 +1,11 @@
-import { el, icon, brandMark, toast } from './ui.js?v=20261207a';
-import { store } from './store.js?v=20261207a';
-import { navigate, startRouter, registerRoutes } from './router.js?v=20261207a';
-import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome, startParam } from './tg.js?v=20261207a';
-import { initTheme, syncFromServer, getTheme } from './theme.js?v=20261207a';
-import { api, devAuth } from './api.js?v=20261207a';
-import { openUserSearch } from './userDirectory.js?v=20261207a';
-import { initMediaShield } from './mediaShield.js?v=20261207a';
+import { el, icon, brandMark, toast } from './ui.js?v=20261207b';
+import { store } from './store.js?v=20261207b';
+import { navigate, startRouter, registerRoutes } from './router.js?v=20261207b';
+import { init as tgInit, isTelegram, looksLikeTelegram, waitForTelegram, haptic, syncChrome, startParam } from './tg.js?v=20261207b';
+import { initTheme, syncFromServer, getTheme } from './theme.js?v=20261207b';
+import { api, devAuth } from './api.js?v=20261207b';
+import { openUserSearch } from './userDirectory.js?v=20261207b';
+import { initMediaShield } from './mediaShield.js?v=20261207b';
 
 /* Home stays eager (first screen). Every other page is split into its own
    module so launch only downloads the code the user can see right now. */
@@ -277,8 +277,8 @@ async function bootstrap() {
   registerRoutes([
     { pattern: '/', page: home },
     { pattern: '/tasks', page: lazyPage(() => import('./pages/tasks.js?v=20261205c')) },
-    { pattern: '/lounge', page: lazyPage(() => import('./pages/lounge.js?v=20261207a')) },
-    { pattern: '/market', page: lazyPage(() => import('./pages/market.js?v=20261207a')) },
+    { pattern: '/lounge', page: lazyPage(() => import('./pages/lounge.js?v=20261207b')) },
+    { pattern: '/market', page: lazyPage(() => import('./pages/market.js?v=20261207b')) },
     {
       pattern: '/harem',
       page: {
@@ -286,40 +286,40 @@ async function bootstrap() {
           try {
             history.replaceState(null, '', location.pathname + location.search + '#/market');
           } catch (_) {}
-          const mod = await import('./pages/market.js?v=20261207a');
+          const mod = await import('./pages/market.js?v=20261207b');
           return mod.render(container, params, { ...query, tab: 'harem' });
         },
       },
     },
-    { pattern: '/char/:id', page: lazyPage(() => import('./pages/character.js?v=20261207a')) },
-    { pattern: '/search', page: lazyPage(() => import('./pages/search.js?v=20261207a')) },
+    { pattern: '/char/:id', page: lazyPage(() => import('./pages/character.js?v=20261207b')) },
+    { pattern: '/search', page: lazyPage(() => import('./pages/search.js?v=20261207b')) },
     { pattern: '/spin', page: lazyPage(() => import('./pages/spin.js?v=20261206boot2')) },
     { pattern: '/spin/play', page: lazyPage(() => import('./pages/spin.js?v=20261206boot2'), 'renderPlay') },
-    { pattern: '/music', page: lazyPage(() => import('../music/lobby.js?v=20261207a')) },
-    { pattern: '/music/room/:id', page: lazyPage(() => import('../music/room.js?v=20261207a')) },
-    { pattern: '/auction', page: lazyPage(() => import('./pages/auction.js?v=20261207a')) },
-    { pattern: '/auction/:id', page: lazyPage(() => import('./pages/auctionDetail.js?v=20261207a')) },
-    { pattern: '/create-auction', page: lazyPage(() => import('./pages/createAuction.js?v=20261207a')) },
-    { pattern: '/trades', page: lazyPage(() => import('./pages/trades.js?v=20261207a')) },
-    { pattern: '/trades/new', page: lazyPage(() => import('./pages/tradeNew.js?v=20261207a')) },
-    { pattern: '/chat', page: lazyPage(() => import('./pages/globalChat.js?v=20261207a')) },
-    { pattern: '/updates', page: lazyPage(() => import('./pages/announcements.js?v=20261207a')) },
-    { pattern: '/notifications', page: lazyPage(() => import('./pages/notifications.js?v=20261207a')) },
-    { pattern: '/profile', page: lazyPage(() => import('./pages/profile.js?v=20261207a')) },
-    { pattern: '/profile/edit', page: lazyPage(() => import('./pages/editProfile.js?v=20261207a')) },
-    { pattern: '/user/:id', page: lazyPage(() => import('./pages/userProfile.js?v=20261207a')) },
-    { pattern: '/leaderboard', page: lazyPage(() => import('./pages/leaderboard.js?v=20261207a')) },
-    { pattern: '/wallet', page: lazyPage(() => import('./pages/wallet.js?v=20261207a')) },
-    { pattern: '/transactions', page: lazyPage(() => import('./pages/transactions.js?v=20261207a')) },
-    { pattern: '/settings', page: lazyPage(() => import('./pages/settings.js?v=20261207a')) },
-    { pattern: '/settings/theme', page: lazyPage(() => import('./pages/settings.js?v=20261207a'), 'renderTheme') },
-    { pattern: '/settings/notifications', page: lazyPage(() => import('./pages/settings.js?v=20261207a'), 'renderNotifications') },
-    { pattern: '/settings/about', page: lazyPage(() => import('./pages/settings.js?v=20261207a'), 'renderAbout') },
-    { pattern: '/premium', page: lazyPage(() => import('./premium.js?v=20261207a')) },
-    { pattern: '/admin', page: lazyPage(() => import('./pages/admin.js?v=20261207a')) },
-    { pattern: '/brickstacker', page: lazyPage(() => import('../brickstacker/game.js?v=20261207a')) },
-    { pattern: '/mines', page: lazyPage(() => import('../mines/game.js?v=20261207a')) },
-    { pattern: '/pacman', page: lazyPage(() => import('../pacman/page.js?v=20261207a')) },
+    { pattern: '/music', page: lazyPage(() => import('../music/lobby.js?v=20261207b')) },
+    { pattern: '/music/room/:id', page: lazyPage(() => import('../music/room.js?v=20261207b')) },
+    { pattern: '/auction', page: lazyPage(() => import('./pages/auction.js?v=20261207b')) },
+    { pattern: '/auction/:id', page: lazyPage(() => import('./pages/auctionDetail.js?v=20261207b')) },
+    { pattern: '/create-auction', page: lazyPage(() => import('./pages/createAuction.js?v=20261207b')) },
+    { pattern: '/trades', page: lazyPage(() => import('./pages/trades.js?v=20261207b')) },
+    { pattern: '/trades/new', page: lazyPage(() => import('./pages/tradeNew.js?v=20261207b')) },
+    { pattern: '/chat', page: lazyPage(() => import('./pages/globalChat.js?v=20261207b')) },
+    { pattern: '/updates', page: lazyPage(() => import('./pages/announcements.js?v=20261207b')) },
+    { pattern: '/notifications', page: lazyPage(() => import('./pages/notifications.js?v=20261207b')) },
+    { pattern: '/profile', page: lazyPage(() => import('./pages/profile.js?v=20261207b')) },
+    { pattern: '/profile/edit', page: lazyPage(() => import('./pages/editProfile.js?v=20261207b')) },
+    { pattern: '/user/:id', page: lazyPage(() => import('./pages/userProfile.js?v=20261207b')) },
+    { pattern: '/leaderboard', page: lazyPage(() => import('./pages/leaderboard.js?v=20261207b')) },
+    { pattern: '/wallet', page: lazyPage(() => import('./pages/wallet.js?v=20261207b')) },
+    { pattern: '/transactions', page: lazyPage(() => import('./pages/transactions.js?v=20261207b')) },
+    { pattern: '/settings', page: lazyPage(() => import('./pages/settings.js?v=20261207b')) },
+    { pattern: '/settings/theme', page: lazyPage(() => import('./pages/settings.js?v=20261207b'), 'renderTheme') },
+    { pattern: '/settings/notifications', page: lazyPage(() => import('./pages/settings.js?v=20261207b'), 'renderNotifications') },
+    { pattern: '/settings/about', page: lazyPage(() => import('./pages/settings.js?v=20261207b'), 'renderAbout') },
+    { pattern: '/premium', page: lazyPage(() => import('./premium.js?v=20261207b')) },
+    { pattern: '/admin', page: lazyPage(() => import('./pages/admin.js?v=20261207b')) },
+    { pattern: '/brickstacker', page: lazyPage(() => import('../brickstacker/game.js?v=20261207b')) },
+    { pattern: '/mines', page: lazyPage(() => import('../mines/game.js?v=20261207b')) },
+    { pattern: '/pacman', page: lazyPage(() => import('../pacman/page.js?v=20261207b')) },
   ]);
 
   if (!isTelegram()) {

@@ -1,5 +1,5 @@
-import { el, icon } from './ui.js?v=20261207a';
-import { setBackButton } from './tg.js?v=20261207a';
+import { el, icon } from './ui.js?v=20261207b';
+import { setBackButton } from './tg.js?v=20261207b';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -83,7 +83,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261207a').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261207b').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
