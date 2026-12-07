@@ -1,9 +1,9 @@
-import { api } from '../js/api.js?v=20261205b';
-import { store } from '../js/store.js?v=20261205b';
-import { el, fmt, toast } from '../js/ui.js?v=20261205b';
-import { onCleanup, navigate } from '../js/router.js?v=20261205b';
-import { haptic } from '../js/tg.js?v=20261205b';
-import { coin } from '../js/coin.js?v=20261205b';
+import { api } from '../js/api.js?v=20261207a';
+import { store } from '../js/store.js?v=20261207a';
+import { el, fmt, toast } from '../js/ui.js?v=20261207a';
+import { onCleanup, navigate } from '../js/router.js?v=20261207a';
+import { haptic } from '../js/tg.js?v=20261207a';
+import { coin } from '../js/coin.js?v=20261207a';
 
 let activeOverlay = null;
 

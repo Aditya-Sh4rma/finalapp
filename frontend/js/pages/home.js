@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261205b';
-import { store } from '../store.js?v=20261205b';
-import { navigate, onCleanup } from '../router.js?v=20261205b';
-import { el, icon, fmt, charCard, artImg, rarityGem } from '../ui.js?v=20261205b';
-import { haptic } from '../tg.js?v=20261205b';
-import { taskRow } from '../taskUi.js?v=20261205b';
-import { getHomeTasks } from '../taskStore.js?v=20261205b';
+import { api } from '../api.js?v=20261207a';
+import { store } from '../store.js?v=20261207a';
+import { navigate, onCleanup } from '../router.js?v=20261207a';
+import { el, icon, fmt, charCard, artImg, rarityGem } from '../ui.js?v=20261207a';
+import { haptic } from '../tg.js?v=20261207a';
+import { taskRow } from '../taskUi.js?v=20261207a';
+import { getHomeTasks } from '../taskStore.js?v=20261207a';
 
 function sectionHead(title, href, label = 'View all') {
   return el('div', { class: 'section-head' },

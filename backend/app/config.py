@@ -173,6 +173,14 @@ class Settings:
     MUSIC_ROOM_IDLE_TTL = _int("MUSIC_ROOM_IDLE_TTL", 7200)
     MUSIC_CACHE_DIR = os.getenv("MUSIC_CACHE_DIR", "music_cache")
     MUSIC_CACHE_MAX_FILES = _int("MUSIC_CACHE_MAX_FILES", 80)
+    # Sticker bytes are immutable for a given Telegram file_id. Keep them on
+    # local disk so browsers/CDNs can cache them for a year without hitting
+    # Telegram again; the caps stop an unexpected file path flood from
+    # filling the VPS disk.
+    STICKER_CACHE_DIR = os.getenv("STICKER_CACHE_DIR", "sticker_cache")
+    STICKER_CACHE_MAX_BYTES = _int(
+        "STICKER_CACHE_MAX_BYTES", 512 * 1024 * 1024)
+    STICKER_CACHE_MAX_FILES = _int("STICKER_CACHE_MAX_FILES", 6000)
     MUSIC_QUEUE_MAX = _int("MUSIC_QUEUE_MAX", 30)
     MUSIC_CHAT_MAX = _int("MUSIC_CHAT_MAX", 200)
 

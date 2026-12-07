@@ -2,6 +2,7 @@
 .emv
 .proxy.env
 music_cache/
+sticker_cache/
 *.session
 *.session-journal
 __pycache__/

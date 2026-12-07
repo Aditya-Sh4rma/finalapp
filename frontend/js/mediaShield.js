@@ -46,7 +46,7 @@ function setTransparent(img, width, height) {
 }
 
 function applyNaturalSize(img, width, height) {
-  if (!width || !height || !img.isConnected) return;
+  if (!width || !height) return;
   const key = `${width}x${height}`;
   if (img.dataset.mediaNatural === key) return;
   img.dataset.mediaNatural = key;
@@ -75,21 +75,27 @@ function observeWhenNear(img) {
 }
 
 function applyLoaded(img, src, loader) {
-  if (realSources.get(img) !== src || !img.isConnected) return;
+  if (realSources.get(img) !== src) return;
   loader.onload = null;
   loader.onerror = null;
   img.style.backgroundImage = cssUrl(src);
+  img.dataset.mediaLoaded = '1';
   applyNaturalSize(img, loader.naturalWidth, loader.naturalHeight);
+  img.dispatchEvent(new Event('media:loaded'));
 }
 
 function startLoad(img, src) {
-  if (!src || realSources.get(img) !== src || !img.isConnected) return;
+  if (!src || realSources.get(img) !== src) return;
   const current = loaders.get(img);
   if (current && current.mediaSrc === src) {
     /* Re-applying the same source must repaint even though the request is
        already cached (or finished). */
-    if (current.complete && current.naturalWidth) applyLoaded(img, src, current);
-    return;
+    if (current.complete && current.naturalWidth) {
+      applyLoaded(img, src, current);
+      return;
+    }
+    if (!current.complete) return;
+    loaders.delete(img);
   }
 
   const loader = new Image();
@@ -102,7 +108,9 @@ function startLoad(img, src) {
   loader.onerror = () => {
     loader.onload = null;
     loader.onerror = null;
-    if (realSources.get(img) !== src || !img.isConnected) return;
+    if (loaders.get(img) === loader) loaders.delete(img);
+    if (realSources.get(img) !== src) return;
+    delete img.dataset.mediaLoaded;
     img.style.backgroundImage = '';
     /* Let the page's existing <img> error handler advance to its fallback. */
     img.dispatchEvent(new Event('error'));
@@ -113,11 +121,20 @@ function startLoad(img, src) {
 function setSource(img, src) {
   if (!src) {
     realSources.delete(img);
+    loaders.delete(img);
+    delete img.dataset.mediaLoaded;
     img.style.backgroundImage = '';
+    setTransparent(img, 1, 1);
+    return;
+  }
+
+  if (realSources.get(img) === src && img.dataset.mediaLoaded === '1'
+      && img.style.backgroundImage) {
     return;
   }
 
   realSources.set(img, src);
+  delete img.dataset.mediaLoaded;
   img.style.backgroundImage = '';
 
   const rect = img.getBoundingClientRect();
@@ -131,7 +148,12 @@ function setSource(img, src) {
 }
 
 function shieldImage(img) {
-  if (!(img instanceof HTMLImageElement) || shielded.has(img)) return;
+  if (!(img instanceof HTMLImageElement)) return;
+  if (shielded.has(img)) {
+    const existing = realSources.get(img);
+    if (existing && !img.style.backgroundImage) startLoad(img, existing);
+    return;
+  }
   shielded.add(img);
   img.setAttribute(SHIELD_ATTR, '1');
   img.removeAttribute('srcset');

@@ -869,8 +869,10 @@
 }
 
 .mr-fs-thumb {
-  max-width: min(88%, 460px);
-  max-height: 60%;
+  width: min(88vw, 460px);
+  max-height: 60vh;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
   border-radius: 20px;
 }
 

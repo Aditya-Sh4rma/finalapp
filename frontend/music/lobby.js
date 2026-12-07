@@ -1,10 +1,10 @@
-import { api } from '../js/api.js?v=20261205b';
-import { store } from '../js/store.js?v=20261205b';
-import { el, icon, toast, openSheet } from '../js/ui.js?v=20261205b';
-import { navigate, onCleanup } from '../js/router.js?v=20261205b';
-import { haptic } from '../js/tg.js?v=20261205b';
-import { mountCommunityDrawer } from '../js/community.js?v=20261205b';
-import { initAudio, unlockAudio } from './audio.js?v=20261205b';
+import { api } from '../js/api.js?v=20261207a';
+import { store } from '../js/store.js?v=20261207a';
+import { el, icon, toast, openSheet } from '../js/ui.js?v=20261207a';
+import { navigate, onCleanup } from '../js/router.js?v=20261207a';
+import { haptic } from '../js/tg.js?v=20261207a';
+import { mountCommunityDrawer } from '../js/community.js?v=20261207a';
+import { initAudio, unlockAudio } from './audio.js?v=20261207a';
 
 let viewGen = 0;
 let creating = false;
@@ -13,8 +13,8 @@ let joining = false;
 const COMMANDS = [
   ['/play', 'Play or queue audio', ''],
   ['/vplay', 'Play or queue video', ''],
-  ['/skip', 'Skip current song', ''],
-  ['/pause', 'Pause or resume playback', ''],
+  ['/skip', 'Skip current song', 'Host only'],
+  ['/pause', 'Pause or resume playback', 'Host only'],
   ['/end', 'Stop the room playback', 'Host only'],
 ];
 

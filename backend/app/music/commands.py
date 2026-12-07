@@ -45,8 +45,8 @@ def cmd_help(room: dict) -> None:
         "I'm Lumine, the room DJ. Here is what I can do:\n"
         "/play <song>: play now or add to the queue\n"
         "/vplay <song>: play the video version\n"
-        "/skip: skip the current song\n"
-        "/pause: pause or resume\n"
+        "/skip: skip the current song (host only)\n"
+        "/pause: pause or resume (host only)\n"
         "/end: stop playback and clear the queue (host only)\n"
         "/queue: see what is playing and what is next\n"
         "/np: show the current song\n"
@@ -402,6 +402,9 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
                     room, status_msg["id"], "error",
                     f"I couldn't find a playable track for \"{query[:60]}\".\n"
                     "Try a different spelling, add the singer's name, or send a YouTube link.")
+                room["_pending_play"] = False
+                if room["current"] is None and room["queue"]:
+                    await player.next_song(room)
                 return
             track["mode"] = mode
             rooms.lumine_edit(
@@ -422,6 +425,7 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
                 # (dusre users ne /play kiya), toSeedha next par
                 # chalo — warna queue hanging reh jati thi (koi
                 # current nahi, koi trigger nahi = dead air)
+                room["_pending_play"] = False
                 if room["queue"]:
                     await player.next_song(room)
                 else:
@@ -505,7 +509,10 @@ async def cmd_play(room: dict, user: dict, query: str, mode: str = "audio") -> N
               "mode": mode,
               "thumbnail": track.get("thumbnail")})
 
-    player.preload_next(room)
+    if room["current"] is None and not room.get("_pending_play"):
+        await player.next_song(room)
+    else:
+        player.preload_next(room)
 
 
 async def cmd_skip(room: dict, user: dict) -> None:

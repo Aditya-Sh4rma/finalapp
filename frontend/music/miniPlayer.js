@@ -1,10 +1,12 @@
-import { api, devAuth, authHeaders } from '../js/api.js?v=20261205b';
-import { el } from '../js/ui.js?v=20261205b';
-import { navigate } from '../js/router.js?v=20261205b';
-import { mediaSource } from '../js/mediaShield.js?v=20261205b';
-import { haptic, isTelegram, wsAuthProtocols } from '../js/tg.js?v=20261205b';
+import { api, devAuth, authHeaders } from '../js/api.js?v=20261207a';
+import { el } from '../js/ui.js?v=20261207a';
+import { navigate } from '../js/router.js?v=20261207a';
+import { mediaSource } from '../js/mediaShield.js?v=20261207a';
+import { haptic, isTelegram, wsAuthProtocols } from '../js/tg.js?v=20261207a';
 import { playSong, stopAudio, pauseLocal, resumeLocal, isPlaying,
-         getCurrentPosition, syncServerTime, onAudioEnded } from './audio.js?v=20261205b';
+         getCurrentPosition, syncServerTime, onAudioEnded, nowMs,
+         preloadNext, isNextPreloaded, switchToNext,
+         hasCurrentSource } from './audio.js?v=20261207a';
 
 const SIZE = 60;
 const FLING_SPEED = 1.2;
@@ -31,7 +33,7 @@ let endedTimer = null;
 
 /* Natural end-of-song recovery while the room page is closed. */
 onAudioEnded((src) => {
-  if (!session) return;
+  if (!session || hidden) return;
   /* Capture the ended song now — session.cur may already be the next one
      when the timer fires. */
   const endedId = (String(src || '').match(/\/(?:music\/)?stream\/([^?/]+)/) || [])[1];
@@ -469,22 +471,52 @@ function applyState(room) {
   }
   nullStreak = 0;
 
+  const prevPaused = !!(session.cur && session.cur.paused);
   session.cur = cur;
+  const songId = cur.video_id + '|' + (cur.mode || 'audio');
   const key = cur.video_id + '|' + cur.started_at;
-  if (session.key !== key) {
+  const expected = Math.max(0, (nowMs() - new Date(cur.started_at).getTime()) / 1000);
+  const sameTrack = session.songId === songId && hasCurrentSource(cur.video_id, 'audio');
+  const repeatedSameTrack = sameTrack && session.key !== key
+    && !prevPaused && !cur.paused && expected < 6 && getCurrentPosition() > 10;
+
+  if (!sameTrack || repeatedSameTrack) {
+    session.songId = songId;
     session.key = key;
     session.localPaused = false;
-    playSong(cur);
-  } else if (cur.paused) {
-    pauseLocal();
-  } else if (!session.localPaused) {
-    resumeLocal(cur);
+    if (cur.paused) {
+      pauseLocal();
+    } else if (isNextPreloaded(cur.video_id, 'audio')) {
+      switchToNext(cur);
+    } else {
+      playSong(cur);
+    }
+  } else {
+    session.key = key;
+    if (cur.paused) {
+      pauseLocal();
+    } else if (!session.localPaused) {
+      resumeLocal(cur);
+    }
   }
-  if (cur.thumbnail && thumbEl && mediaSource(thumbEl) !== cur.thumbnail) {
-    thumbEl.src = cur.thumbnail;
-  }
+  syncThumb(cur);
   if (titleEl) titleEl.textContent = cur.title || '';
   updatePlayIcon();
+
+  const next = (room.queue || [])[0];
+  if (next && next.ready && (next.mode || 'audio') === 'audio') {
+    preloadNext(next.video_id, 'audio');
+  }
+}
+
+function syncThumb(song) {
+  if (!thumbEl) return;
+  const url = (song && song.thumbnail) ? song.thumbnail : '';
+  if (url) {
+    if (mediaSource(thumbEl) !== url) thumbEl.src = url;
+  } else {
+    thumbEl.removeAttribute('src');
+  }
 }
 
 function endSession(stopMusic) {
@@ -517,6 +549,7 @@ function start(roomId, song) {
   session = {
     roomId,
     cur: song,
+    songId: song.video_id + '|' + (song.mode || 'audio'),
     key: song.video_id + '|' + song.started_at,
     localPaused: false,
   };
@@ -529,7 +562,7 @@ function start(roomId, song) {
   pos = loadPos() || defaultPos();
   setTransform(pos); savePos(pos);
   bubbleEl.classList.remove('idle', 'open');
-  if (song.thumbnail) thumbEl.src = song.thumbnail;
+  syncThumb(song);
   titleEl.textContent = song.title || '';
   updatePlayIcon();
   scheduleIdle();
@@ -545,11 +578,10 @@ function updateSong(roomId, song) {
     return false;
   }
   session.cur = song;
+  session.songId = song.video_id + '|' + (song.mode || 'audio');
   session.key = song.video_id + '|' + song.started_at;
   session.localPaused = false;
-  if (song.thumbnail && thumbEl && mediaSource(thumbEl) !== song.thumbnail) {
-    thumbEl.src = song.thumbnail;
-  }
+  syncThumb(song);
   if (titleEl) titleEl.textContent = song.title || '';
   updatePlayIcon();
   return true;
@@ -580,7 +612,7 @@ function revive(song) {
   pos = loadPos() || defaultPos();
   setTransform(pos);
   bubbleEl.classList.remove('idle', 'open');
-  if (session.cur && session.cur.thumbnail) thumbEl.src = session.cur.thumbnail;
+  syncThumb(session.cur);
   if (titleEl) titleEl.textContent = (session.cur && session.cur.title) || '';
   updatePlayIcon();
   scheduleIdle();
@@ -607,8 +639,8 @@ function clearBeacon() { beaconRoomId = null; }
 function ensureBeacon() {
   if (beaconBound) return;
   beaconBound = true;
-  window.addEventListener('pagehide', () => {
-    if (!beaconRoomId) return;
+  window.addEventListener('pagehide', (e) => {
+    if (!beaconRoomId || (e && e.persisted)) return;
     try {
       // sendBeacon cannot set Authorization headers. A keepalive fetch can,
       // so initData never has to be placed in the URL.

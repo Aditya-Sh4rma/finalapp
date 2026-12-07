@@ -11,11 +11,11 @@ body.gcx-active .page { padding: 0; }
 
 .gcx-page {
   position: fixed;
-  top: 0;
-  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 10px);
+  top: var(--gcx-vtop, 0px);
   left: 50%;
   transform: translateX(-50%);
   width: 100%;
+  height: var(--gcx-vh, 100dvh);
   max-width: 520px;
   z-index: 55;
   display: flex;
@@ -29,8 +29,8 @@ body.gcx-active .page { padding: 0; }
   line-height: 1.3;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
+  transition: none;
 }
-.gcx-page.gcx-expanded { bottom: 0; }
 .gcx-page *,
 .gcx-page *::before,
 .gcx-page *::after { box-sizing: border-box; }
@@ -55,7 +55,7 @@ body.gcx-active .page { padding: 0; }
   flex: 0 0 52px;
   height: 52px;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
   padding: 0 8px;
   background: var(--bg);
@@ -73,7 +73,6 @@ body.gcx-active .page { padding: 0; }
 }
 .gcx-icon-btn:active { background: var(--surface-2); }
 .gcx-icon-btn svg { width: 24px; height: 24px; }
-.gcx-nav-spacer { width: 44px; height: 44px; }
 .gcx-title-wrap {
   min-width: 0;
   display: flex;
@@ -248,15 +247,6 @@ body.gcx-active .page { padding: 0; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.gcx-star {
-  display: inline-flex;
-  width: 12px;
-  height: 12px;
-  flex: 0 0 12px;
-  color: currentColor;
-}
-.gcx-star svg { width: 12px; height: 12px; }
-
 .gcx-msg {
   position: relative;
   display: flex;
@@ -502,11 +492,16 @@ body.gcx-active .page { padding: 0; }
   font-size: 15px;
 }
 .gcx-retry {
+  display: block;
   min-height: 44px;
+  margin: 10px auto 0;
   padding: 0 14px;
-  margin-top: 8px;
-  color: var(--accent);
-  font-size: 15px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
   font-weight: 600;
 }
 
@@ -615,11 +610,8 @@ body.gcx-active .page { padding: 0; }
 /* ===== Composer ===== */
 .gcx-composer {
   flex: 0 0 auto;
-  padding: 6px 12px 8px;
+  padding: 6px 12px calc(8px + env(safe-area-inset-bottom, 0px));
   background: var(--bg);
-}
-.gcx-page.gcx-expanded .gcx-composer {
-  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
 }
 .gcx-counter-row {
   display: flex;
@@ -677,6 +669,7 @@ body.gcx-active .page { padding: 0; }
 .gcx-input:focus,
 .gcx-input:focus-visible { outline: none; box-shadow: none; border: 0; }
 .gcx-smiley {
+  position: relative;
   width: 32px;
   height: 32px;
   flex: 0 0 32px;
@@ -687,7 +680,15 @@ body.gcx-active .page { padding: 0; }
   color: var(--text-muted);
 }
 .gcx-smiley.is-active { color: var(--accent); }
-.gcx-smiley svg { width: 24px; height: 24px; }
+.gcx-smiley svg {
+  width: 24px;
+  height: 24px;
+  animation: gcxIconSwap .16s ease both;
+}
+@keyframes gcxIconSwap {
+  from { opacity: .35; transform: scale(.82) rotate(-8deg); }
+  to { opacity: 1; transform: none; }
+}
 .gcx-send {
   width: 36px;
   height: 36px;
@@ -705,14 +706,15 @@ body.gcx-active .page { padding: 0; }
 
 /* ===== Sticker / emoji panel ===== */
 .gcx-panel {
-  flex: 0 0 318px;
-  height: 318px;
+  flex: 0 0 auto;
+  height: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--surface);
-  border-top: 1px solid var(--border);
+  border-top: 0;
   overflow: hidden;
+  transition: none;
 }
 .gcx-panel[hidden] { display: none; }
 .gcx-panel-scroll {
@@ -791,10 +793,6 @@ body.gcx-active .page { padding: 0; }
   pointer-events: none;
 }
 .gcx-lock svg { width: 20px; height: 20px; }
-.gcx-emoji-char {
-  font-size: 26px;
-  line-height: 1;
-}
 .gcx-panel-tabs {
   flex: 0 0 46px;
   height: 46px;
@@ -819,112 +817,6 @@ body.gcx-active .page { padding: 0; }
   color: var(--text);
 }
 .gcx-panel-tab svg { width: 22px; height: 22px; }
-
-/* ===== Premium sheet ===== */
-.sheet.gcx-premium-sheet {
-  background: var(--surface);
-  border: 0;
-  border-radius: 20px 20px 0 0;
-  padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px));
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
-  color: var(--text);
-  box-shadow: none;
-}
-.gcx-premium-kicker {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--gold);
-  font-size: 12px;
-  font-weight: 600;
-}
-.gcx-premium-star { width: 14px; height: 14px; display: inline-flex; }
-.gcx-premium-star svg { width: 14px; height: 14px; }
-.gcx-premium-title {
-  margin: 8px 0 0;
-  color: var(--text);
-  font-size: 20px;
-  line-height: 1.25;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-.gcx-premium-sub {
-  margin: 8px 0 0;
-  color: var(--text-muted);
-  font-size: 14px;
-  line-height: 1.4;
-}
-.gcx-premium-list {
-  margin: 12px 0 0;
-  padding: 0 0 0 18px;
-  color: var(--text);
-  font-size: 14px;
-  line-height: 1.7;
-}
-.gcx-premium-label {
-  margin: 16px 0 8px;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-.gcx-premium-swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.gcx-swatch {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  border: 2px solid transparent;
-  background: var(--surface-2);
-}
-.gcx-swatch.is-active { border-color: var(--accent); }
-.gcx-swatch-dot {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: block;
-}
-.gcx-swatch-bubble { border-radius: 12px; }
-.gcx-swatch-border {
-  width: 28px;
-  height: 20px;
-  border: 2px solid var(--gold);
-  border-radius: 10px;
-  display: block;
-}
-.gcx-premium-until {
-  margin: 14px 0 0;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.gcx-premium-close {
-  width: 100%;
-  height: 48px;
-  margin-top: 18px;
-  border-radius: 14px;
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 600;
-}
-.gcx-premium-buy {
-  width: 100%;
-  height: 48px;
-  margin-top: 16px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--gold-fill);
-  color: var(--on-gold);
-  font-size: 16px;
-  font-weight: 700;
-}
-.gcx-premium-buy:active { opacity: .8; }
-.gcx-premium-buy:disabled { opacity: .55; }
-.sheet.gcx-premium-sheet .grabber { background: var(--border-strong); }
 
 /* ===== Long-press context menu ===== */
 .sheet.gcx-menu-sheet {
@@ -973,22 +865,11 @@ body.gcx-active .page { padding: 0; }
 
 /* ===== Small phones ===== */
 @media (max-width: 350px) {
-  .gcx-panel { flex-basis: 300px; height: 300px; }
   .gcx-composer { padding-left: 10px; padding-right: 10px; }
   .gcx-scroll { padding-left: 10px; padding-right: 10px; }
 }
 
 /* ===== Full-screen quick navigation ===== */
-.gcx-page { bottom: 0; }
-.gcx-page.gcx-expanded { bottom: 0; }
-
-/* Keep the composer clear of the device home indicator now that the tabbar
-   is permanently hidden on this route. */
-.gcx-composer,
-.gcx-page.gcx-expanded .gcx-composer {
-  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-}
-
 .gcx-quick {
   position: absolute;
   left: 14px;
@@ -1108,7 +989,6 @@ body.gcx-active .page { padding: 0; }
 }
 
 /* Community header: rules pill on the right */
-.gcx-nav { grid-template-columns: 44px minmax(0, 1fr) auto; }
 .gcx-rules-btn {
   height: 30px;
   min-width: 56px;
@@ -1239,42 +1119,6 @@ body.gcx-active .page { padding: 0; }
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
-.gcx-retry {
-  display: block;
-  margin: 10px auto 0;
-  height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-/* Smooth keyboard ⇄ sticker transition */
-.gcx-panel:not([hidden]) {
-  animation: gcxPanelIn .18s cubic-bezier(.2,.9,.3,1) both;
-}
-.gcx-panel.is-closing {
-  animation: gcxPanelOut .16s ease-in both;
-  pointer-events: none;
-}
-@keyframes gcxPanelIn {
-  from { opacity: .4; transform: translateY(16px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes gcxPanelOut {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(18px); }
-}
-.gcx-smiley svg { animation: gcxIconSwap .16s ease both; }
-@keyframes gcxIconSwap {
-  from { opacity: .35; transform: scale(.82) rotate(-8deg); }
-  to { opacity: 1; transform: none; }
-}
-
 /* Message reactions */
 .gcx-reactions {
   display: flex;
@@ -1347,42 +1191,7 @@ body.gcx-active .page { padding: 0; }
   outline: none;
 }
 
-/* Closing panel is fixed-positioned while it slides down, so it never
-   affects composer layout. */
-.gcx-panel.is-closing {
-  overflow: hidden;
-  animation: none;
-  transition: transform .21s ease, opacity .21s ease;
-  pointer-events: none;
-}
-
-/* Smooth keyboard lift; disabled while the sticker panel owns the space so
-   the composer does not slide through two overlapping animations. */
-.gcx-page { transition: padding-bottom .18s ease; }
-.gcx-page.gcx-panel-open { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  .gcx-page { transition: none; }
-}
-
 /* ===== Dock-based keyboard/sticker switching ===== */
-.gcx-page {
-  top: var(--gcx-vtop, 0px);
-  bottom: auto;
-  height: var(--gcx-vh, 100dvh);
-  transition: none !important;
-}
-
-.gcx-page.gcx-expanded { bottom: auto; }
-
-.gcx-panel {
-  flex: 0 0 auto;
-  height: 0;
-  overflow: hidden;
-  background: var(--surface);
-  border-top: 0;
-  animation: none !important;
-  transition: none;
-}
 .gcx-page.dock-panel .gcx-panel {
   border-top: 1px solid var(--border);
 }
@@ -1401,7 +1210,6 @@ body.gcx-active .page { padding: 0; }
 }
 
 /* Icon swap: same button, stacked glyphs */
-.gcx-smiley { position: relative; }
 .gcx-glyph {
   position: absolute;
   inset: 0;
@@ -1424,10 +1232,6 @@ body.gcx-active .page { padding: 0; }
 }
 
 [data-theme="platinum"] .gcx-panel { background: var(--elevated); }
-[data-theme="platinum"] .gcx-panel-tab.is-active {
-  background: var(--surface-2);
-  color: var(--text);
-}
 [data-theme="platinum"] .gcx-unlock,
 [data-theme="platinum"] .gcx-section-label { color: var(--text-2); }
 [data-theme="platinum"] .gcx-pack-tab.is-active {

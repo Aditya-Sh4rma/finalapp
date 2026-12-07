@@ -16,7 +16,8 @@ IDLE_TTL = settings.MUSIC_ROOM_IDLE_TTL
 CHAT_MAX = 200
 LUMINE_ID = 0
 LUMINE_NAME = "Lumine"
-GRACE_TTL = 45.0
+GRACE_TTL = 180.0
+GRACE_TTL_PLAYING = 900.0
 INVITE_MAX = 20
 
 ROOMS: dict[str, dict] = {}
@@ -117,6 +118,9 @@ async def create(host: dict, name: str | None = None,
     for r in ROOMS.values():
         if r["host_id"] == host["id"] and len(r["members"]) > 0:
             return r
+    for r in list(ROOMS.values()):
+        if host["id"] in r["members"]:
+            await _leave(r, host["id"])
     rid = f"mr{random.randint(10**11, 10**12 - 1)}"
     room = _new_room(rid, host, name, visibility)
     room["members"][host["id"]] = _member(host)
@@ -230,6 +234,9 @@ async def join(code: str, user: dict) -> dict:
     # A matching room code is the access key, so it also opens private rooms.
     if len(room["members"]) >= MAX_MEMBERS:
         raise RoomError(400, "ROOM_FULL", "That room is full")
+    for other in list(ROOMS.values()):
+        if other is not room and user["id"] in other["members"]:
+            await _leave(other, user["id"])
     room["members"][user["id"]] = _member(user)
     # Invite use ho gaya — dobara invite ke bina private room reopen na ho.
     room.get("invites", {}).pop(user["id"], None)
@@ -264,6 +271,7 @@ async def _leave(room: dict, user_id: int, soft: bool = False) -> bool:
     m = room["members"][user_id]
     name = m.get("name", "Listener")
     del room["members"][user_id]
+    _chat_rate.pop((room["id"], int(user_id)), None)
     room["last_activity"] = utcnow()
     if not room["members"]:
         destroy(room["id"])
@@ -368,20 +376,25 @@ def lumine_edit(room: dict, msg_id: int, mtype: str | None = None,
 
 
 def broadcast(room: dict) -> None:
-    for uid, socks in list(CONNS.get(room["id"], {}).items()):
+    conns = CONNS.get(room["id"])
+    if not conns:
+        return
+    base = serialize(room, 0, include_chat=False)
+    for uid, socks in list(conns.items()):
         if not socks or uid not in room["members"]:
             continue
-        payload = {"t": "state", **serialize(room, uid)}
+        payload = {"t": "state", **base, "you_id": uid}
         for q in list(socks):
             try:
                 q.put_nowait(payload)
             except asyncio.QueueFull:
                 logger.warning("queue full uid=%s room=%s — dropping client",
                                uid, room["id"])
-                try:
-                    q.get_nowait()
-                except Exception:
-                    pass
+                while True:
+                    try:
+                        q.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
                 try:
                     q.put_nowait({"t": "error", "code": "STALE",
                                   "detail": "Reconnecting"})
@@ -399,7 +412,11 @@ def broadcast_event(room: dict, event: dict) -> None:
             try:
                 q.put_nowait(event)
             except asyncio.QueueFull:
-                pass
+                try:
+                    q.get_nowait()
+                    q.put_nowait(event)
+                except Exception:
+                    pass
 
 
 def _revoke_grace(room: dict, user_id: int) -> None:
@@ -422,9 +439,14 @@ async def register_ws(room_id: str, user_id: int) -> tuple[dict, asyncio.Queue]:
 
 
 def unregister_ws(room_id: str, user_id: int, q) -> None:
-    socks = CONNS.get(room_id, {}).get(user_id)
+    room_conns = CONNS.get(room_id)
+    socks = room_conns.get(user_id) if room_conns else None
     if socks:
         socks.discard(q)
+        if not socks:
+            room_conns.pop(user_id, None)
+            if not room_conns:
+                CONNS.pop(room_id, None)
     room = ROOMS.get(room_id)
     if not room or user_id not in room["members"]:
         return
@@ -444,8 +466,8 @@ def touch_seen(room_id: str, user_id: int) -> None:
             room["last_activity"] = now
 
 
-def serialize(room: dict, viewer_id: int) -> dict:
-    from backend.app.music import player
+def serialize(room: dict, viewer_id: int, include_chat: bool = True) -> dict:
+    from backend.app.music import downloader, player
 
     members_out = []
     for uid, m in room["members"].items():
@@ -479,9 +501,10 @@ def serialize(room: dict, viewer_id: int) -> dict:
         "thumbnail": s.get("thumbnail"),
         "added_by": s.get("added_by"),
         "added_by_name": s.get("added_by_name"),
+        "ready": downloader.is_ready_mem(s["video_id"], s.get("mode", "audio")),
     } for s in room["queue"]]
 
-    return {
+    out = {
         "room_id": room["id"],
         "code": room["code"],
         "room_name": room.get("name", "Music Room"),
@@ -491,9 +514,11 @@ def serialize(room: dict, viewer_id: int) -> dict:
         "members": members_out,
         "current": current_out,
         "queue": queue_out,
-        "chat": list(room["chat"])[-60:],
         "server_time": utcnow().isoformat(),
     }
+    if include_chat:
+        out["chat"] = list(room["chat"])[-60:]
+    return out
 
 
 def stats() -> dict:
@@ -522,10 +547,14 @@ async def _sweep_loop():
             for room in list(ROOMS.values()):
                 rid = room["id"]
 
+                cur = room.get("current")
+                grace = (GRACE_TTL_PLAYING
+                         if cur and not cur.get("paused")
+                         else GRACE_TTL)
                 expired = [
                     uid for uid, m in room["members"].items()
                     if m.get("leaving_at")
-                    and (now - m["leaving_at"]).total_seconds() > GRACE_TTL
+                    and (now - m["leaving_at"]).total_seconds() > grace
                 ]
                 for uid in expired:
                     await _leave(room, uid, soft=True)
@@ -552,6 +581,8 @@ async def _sweep_loop():
 def destroy(room_id: str) -> None:
     room = ROOMS.pop(room_id, None)
     conns = CONNS.pop(room_id, None)
+    for k in [k for k in _chat_rate if k[0] == room_id]:
+        _chat_rate.pop(k, None)
     if room:
         room["_gen"] += 1
         room["members"].clear()

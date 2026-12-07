@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261205b';
-import { store } from '../store.js?v=20261205b';
-import { onCleanup, navigate } from '../router.js?v=20261205b';
-import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261205b';
-import { haptic, setBackButton } from '../tg.js?v=20261205b';
-import { idText } from '../usernames.js?v=20261205b';
-import { mountCommunityDrawer } from '../community.js?v=20261205b';
-import { badgeEl } from '../badges.js?v=20261205b';
-import { openBadgeSheet } from '../premium.js?v=20261205b';
+import { api } from '../api.js?v=20261207a';
+import { store } from '../store.js?v=20261207a';
+import { onCleanup, navigate } from '../router.js?v=20261207a';
+import { el, icon, toast, openSheet, copyText, confirmDialog } from '../ui.js?v=20261207a';
+import { haptic, setBackButton } from '../tg.js?v=20261207a';
+import { idText } from '../usernames.js?v=20261207a';
+import { mountCommunityDrawer } from '../community.js?v=20261207a';
+import { badgeEl } from '../badges.js?v=20261207a';
+import { openBadgeSheet } from '../premium.js?v=20261207a';
 
 const PAGE_SIZE = 20;
 const GROUP_WINDOW_MS = 2 * 60 * 1000;
@@ -335,9 +335,6 @@ export async function render(container) {
     quickMenu.setAttribute('aria-hidden', String(!v));
     quickBtn.setAttribute('aria-expanded', String(v));
     quickBtn.setAttribute('aria-label', v ? 'Close navigation' : 'Open navigation');
-    if (v) {
-      try { panel.classList.remove('open'); } catch (_) {}
-    }
   }
 
   const onQuickKey = (e) => {
@@ -1461,10 +1458,6 @@ export async function render(container) {
       panelTabButton('recent', 'clock', 'Recent stickers'),
       panelTabButton('stickers', 'sticker', 'Stickers'),
     );
-    panelTabs.querySelectorAll('.gcx-panel-tab').forEach((btn, idx) => {
-      btn.classList.toggle('is-active',
-        ['recent', 'stickers'][idx] === panelTab);
-    });
 
     panelScroll.innerHTML = '';
     if (panelTab === 'recent') {
@@ -1533,16 +1526,7 @@ export async function render(container) {
     }));
   }
 
-  function renderRecentTab() {
-    panelScroll.append(sectionHead('Recent'));
-    const items = recentItems();
-    if (!items.length) {
-      panelScroll.append(el('div', {
-        class: 'gcx-panel-empty',
-        text: 'No recent stickers yet.',
-      }));
-      return;
-    }
+  function recentGrid(items) {
     const grid = el('div', { class: 'gcx-grid' });
     items.forEach((s) => {
       const locked = s.premium && !(premiumInfo && (premiumInfo.active || premiumInfo.is_staff));
@@ -1561,7 +1545,20 @@ export async function render(container) {
       if (locked) cell.append(el('span', { class: 'gcx-lock' }, icon('lock', '', 1.8)));
       grid.append(cell);
     });
-    panelScroll.append(grid);
+    return grid;
+  }
+
+  function renderRecentTab() {
+    panelScroll.append(sectionHead('Recent'));
+    const items = recentItems();
+    if (!items.length) {
+      panelScroll.append(el('div', {
+        class: 'gcx-panel-empty',
+        text: 'No recent stickers yet.',
+      }));
+      return;
+    }
+    panelScroll.append(recentGrid(items));
   }
 
   function renderStickerTab() {
@@ -1589,25 +1586,7 @@ export async function render(container) {
     const recents = recentItems();
     if (recents.length) {
       panelScroll.append(sectionHead('Recent'));
-      const grid = el('div', { class: 'gcx-grid' });
-      recents.forEach((s) => {
-        const locked = s.premium && !(premiumInfo && (premiumInfo.active || premiumInfo.is_staff));
-        const cell = el('button', {
-          class: `gcx-sticker-cell${locked ? ' is-locked' : ''}`,
-          type: 'button',
-          'aria-label': locked ? 'Locked premium sticker' : 'Send sticker',
-          onclick: () => {
-            if (locked) { openPremiumSheet(); return; }
-            sendSticker(s, { id: s.pack_id, premium: s.premium });
-          },
-        });
-        cell.append(el('img', {
-          src: s.preview_url, alt: 'Sticker', loading: 'lazy',
-        }));
-        if (locked) cell.append(el('span', { class: 'gcx-lock' }, icon('lock', '', 1.8)));
-        grid.append(cell);
-      });
-      panelScroll.append(grid);
+      panelScroll.append(recentGrid(recents));
     }
 
     if (!stickerPacks.length) {

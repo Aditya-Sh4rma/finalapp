@@ -9,7 +9,33 @@ let activeMode = 'audio';
 let userVolume = 1;             /* FIX: user volume track */
 let _errorHandler = null;       /* FIX: stream fail pe callback */
 let _onPlaying = null;          /* FIX: purane 'playing' listeners ka track */
+let _retryFn = null;
+let _intentionallyPaused = false;
 const _endedHandlers = new Set();
+const _bufferingHandlers = new Set();
+
+function notifyBuffering(v) {
+  for (const fn of [..._bufferingHandlers]) {
+    try { fn(!!v); } catch (_) {}
+  }
+}
+
+function clearPlayRetry() {
+  if (!_retryFn) return;
+  try { document.removeEventListener('pointerdown', _retryFn); } catch (_) {}
+  _retryFn = null;
+}
+
+function schedulePlayRetry() {
+  clearPlayRetry();
+  const fn = () => {
+    clearPlayRetry();
+    if (_intentionallyPaused || !currentAudio || !srcOf(currentAudio)) return;
+    currentAudio.play().catch(() => {});
+  };
+  _retryFn = fn;
+  document.addEventListener('pointerdown', fn, { once: true });
+}
 
 const DRIFT_THRESHOLD = 2.5;
 const SEEK_COOLDOWN = 8000;
@@ -49,12 +75,32 @@ export function initAudio() {
 
   [currentAudio, nextAudio].forEach((a) => {
     a.addEventListener('error', () => {
-      if (a === currentAudio && _errorHandler && isStreamSrc(a)) {
+      if (a !== currentAudio) return;
+      notifyBuffering(false);
+      if (_errorHandler && isStreamSrc(a)) {
         try { _errorHandler(srcOf(a)); } catch (_) {}
       }
     });
+    a.addEventListener('waiting', () => {
+      if (a === currentAudio && !a.paused && isStreamSrc(a)) notifyBuffering(true);
+    });
+    a.addEventListener('stalled', () => {
+      if (a === currentAudio && !a.paused && isStreamSrc(a)) notifyBuffering(true);
+    });
+    a.addEventListener('playing', () => {
+      if (a !== currentAudio) return;
+      clearPlayRetry();
+      notifyBuffering(false);
+    });
+    a.addEventListener('canplay', () => {
+      if (a === currentAudio) notifyBuffering(false);
+    });
+    a.addEventListener('pause', () => {
+      if (a === currentAudio) notifyBuffering(false);
+    });
     a.addEventListener('ended', () => {
       if (a !== currentAudio) return;
+      notifyBuffering(false);
       stopSyncLoop();
       const src = srcOf(a);
       for (const fn of [..._endedHandlers]) {
@@ -211,6 +257,8 @@ export function hasCurrentSource(videoId, mode = 'audio') {
 
 export function playSong(current) {
   if (!currentAudio || !current) return;
+  _intentionallyPaused = false;
+  clearPlayRetry();
   const mode = current.mode || 'audio';
   activeMode = mode;
   silenceNext();
@@ -218,22 +266,35 @@ export function playSong(current) {
   applyVolume(currentAudio);
 
   const target = new Date(current.started_at).getTime();
-  const elapsed = (nowMs() - target) / 1000;
+  const elapsed = Math.max(0, (nowMs() - target) / 1000);
+  const dur = current.duration || Infinity;
 
-  if (elapsed > (current.duration || Infinity)) return;
+  if (elapsed > dur) return;
 
   const url = streamUrl(current.video_id, mode);
-  const same = sameSrc(currentAudio, url);
+  const same = sameSrc(currentAudio, url) && !currentAudio.error;
   if (!same) {
+    notifyBuffering(true);
     currentAudio.src = url;
   }
   lastSeekAt = 0;
 
-  /* Re-entering the room from the floating player must not seek a stream
-     that is already playing correctly. */
-  if (!same || currentAudio.paused
-      || Math.abs(currentAudio.currentTime - elapsed) > 1.5) {
-    try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
+  /* Avoid forcing a range-seek for a fresh start (<1.8s) or an already
+     synced stream when re-entering the room from the mini player. */
+  if (!same) {
+    if (elapsed > 1.8) {
+      const seekInit = () => {
+        const exp = Math.max(0, (nowMs() - target) / 1000);
+        if (exp < dur - 2) {
+          try { currentAudio.currentTime = exp; } catch (_) {}
+        }
+      };
+      if (currentAudio.readyState >= 1) seekInit();
+      else currentAudio.addEventListener('loadedmetadata', seekInit, { once: true });
+    }
+  } else if (currentAudio.paused
+      || Math.abs(currentAudio.currentTime - elapsed) > 2.5) {
+    try { currentAudio.currentTime = elapsed; } catch (_) {}
   }
 
   if (_onPlaying) {
@@ -243,20 +304,17 @@ export function playSong(current) {
   const onPlaying = () => {
     try { currentAudio.removeEventListener('playing', onPlaying); } catch (_) {}
     if (_onPlaying === onPlaying) _onPlaying = null;
-    const exp = (nowMs() - target) / 1000;
-    if (Math.abs(currentAudio.currentTime - exp) > 1.0) {
-      try { currentAudio.currentTime = Math.max(0, exp); } catch (_) {}
+    const exp = Math.max(0, (nowMs() - target) / 1000);
+    if (exp < dur - 2 && Math.abs(currentAudio.currentTime - exp) > 2.5) {
+      try { currentAudio.currentTime = exp; } catch (_) {}
     }
   };
   _onPlaying = onPlaying;
   currentAudio.addEventListener('playing', onPlaying);
 
   currentAudio.play().catch(() => {
-    const retry = () => {
-      currentAudio.play().catch(() => {});
-      document.removeEventListener('pointerdown', retry);
-    };
-    document.addEventListener('pointerdown', retry, { once: true });
+    notifyBuffering(false);
+    schedulePlayRetry();
   });
 
   startSyncLoop(current);
@@ -264,20 +322,21 @@ export function playSong(current) {
 
 export function playVideoSong(current) {
   if (!currentAudio || !current) return;
+  _intentionallyPaused = false;
+  clearPlayRetry();
   activeMode = 'video';
   silenceNext();
   applyVolume(currentAudio);
   const target = new Date(current.started_at).getTime();
-  const elapsed = (nowMs() - target) / 1000;
+  const elapsed = Math.max(0, (nowMs() - target) / 1000);
   if (elapsed > (current.duration || Infinity)) return;
   const url = streamUrl(current.video_id, 'video');
-  if (!sameSrc(currentAudio, url)) currentAudio.src = url;
+  if (!sameSrc(currentAudio, url) || currentAudio.error) currentAudio.src = url;
   lastSeekAt = 0;
-  try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
-  currentAudio.play().catch(() => {
-    const retry = () => { currentAudio.play().catch(() => {}); };
-    document.addEventListener('pointerdown', retry, { once: true });
-  });
+  if (elapsed > 1.8) {
+    try { currentAudio.currentTime = elapsed; } catch (_) {}
+  }
+  currentAudio.play().catch(schedulePlayRetry);
   startSyncLoop(current);
 }
 
@@ -285,39 +344,39 @@ export function switchToNext(current) {
   if (!currentAudio || !current) return;
   const mode = current.mode || 'audio';
   const nextSrc = streamUrl(current.video_id, mode);
-  const preloaded = sameSrc(nextAudio, nextSrc);
+  const preloaded = sameSrc(nextAudio, nextSrc)
+    && !nextAudio.error && nextAudio.readyState >= 2;
 
-  // Stop both elements before changing which one is current. The outgoing
-  // song used to keep playing after the swap: it became nextAudio while the
-  // new song started as currentAudio, so Skip played two songs together.
+  if (!preloaded) {
+    playSong(current);
+    return;
+  }
+
+  _intentionallyPaused = false;
+  clearPlayRetry();
   silenceNext();
   try { currentAudio.pause(); } catch (_) {}
 
-  if (preloaded) {
-    const outgoing = currentAudio;
-    [currentAudio, nextAudio] = [nextAudio, currentAudio];
-    try { outgoing.removeAttribute('src'); outgoing.load(); } catch (_) {}
-  } else {
-    currentAudio.src = nextSrc;
-  }
+  const outgoing = currentAudio;
+  [currentAudio, nextAudio] = [nextAudio, currentAudio];
+  try { outgoing.removeAttribute('src'); outgoing.load(); } catch (_) {}
   applyVolume(currentAudio);
 
   const target = new Date(current.started_at).getTime();
-  const elapsed = (nowMs() - target) / 1000;
+  const elapsed = Math.max(0, (nowMs() - target) / 1000);
   if (elapsed > (current.duration || Infinity)) return;
   lastSeekAt = 0;
-  try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
-  currentAudio.play().catch(() => {
-    const retry = () => { currentAudio.play().catch(() => {}); };
-    document.addEventListener('pointerdown', retry, { once: true });
-  });
+  if (Math.abs(currentAudio.currentTime - elapsed) > 1.8) {
+    try { currentAudio.currentTime = elapsed; } catch (_) {}
+  }
+  currentAudio.play().catch(schedulePlayRetry);
   startSyncLoop(current);
 }
 
 export function preloadNext(videoId, mode = 'audio') {
   if (!nextAudio || !videoId) return;
   const url = streamUrl(videoId, mode);
-  if (sameSrc(nextAudio, url)) return;
+  if (sameSrc(nextAudio, url) && !nextAudio.error) return;
   nextAudio.src = url;
   nextAudio.preload = 'auto';
   applyVolume(nextAudio);
@@ -326,31 +385,39 @@ export function preloadNext(videoId, mode = 'audio') {
 
 export function isNextPreloaded(videoId, mode = 'audio') {
   if (!nextAudio || !videoId) return false;
-  return sameSrc(nextAudio, streamUrl(videoId, mode));
+  return sameSrc(nextAudio, streamUrl(videoId, mode))
+    && !nextAudio.error && nextAudio.readyState >= 2;
 }
 
 export function pauseLocal() {
+  _intentionallyPaused = true;
+  clearPlayRetry();
+  stopSyncLoop();
+  notifyBuffering(false);
   if (currentAudio && !currentAudio.paused) currentAudio.pause();
 }
 
 export function resumeLocal(current, seek = true) {
   if (!currentAudio || !current) return;
+  _intentionallyPaused = false;
+  clearPlayRetry();
   applyVolume(currentAudio);
   const target = new Date(current.started_at).getTime();
-  const elapsed = (nowMs() - target) / 1000;
+  const elapsed = Math.max(0, (nowMs() - target) / 1000);
   if (seek && isFinite(elapsed)
-      && Math.abs(currentAudio.currentTime - elapsed) > 1.5) {
-    try { currentAudio.currentTime = Math.max(0, elapsed); } catch (_) {}
+      && Math.abs(currentAudio.currentTime - elapsed) > 2.0) {
+    try { currentAudio.currentTime = elapsed; } catch (_) {}
   }
   if (currentAudio.paused && srcOf(currentAudio)) {
-    currentAudio.play().catch(() => {
-      const retry = () => { currentAudio.play().catch(() => {}); };
-      document.addEventListener('pointerdown', retry, { once: true });
-    });
+    currentAudio.play().catch(schedulePlayRetry);
   }
+  if (seek) startSyncLoop(current);
 }
 
 export function stopAudio() {
+  _intentionallyPaused = true;
+  clearPlayRetry();
+  notifyBuffering(false);
   stopSyncLoop();
   if (_onPlaying && currentAudio) {
     try { currentAudio.removeEventListener('playing', _onPlaying); } catch (_) {}
@@ -426,6 +493,12 @@ export function onAudioEnded(fn) {
   return () => _endedHandlers.delete(fn);
 }
 
+export function onAudioBuffering(fn) {
+  if (typeof fn !== 'function') return () => {};
+  _bufferingHandlers.add(fn);
+  return () => _bufferingHandlers.delete(fn);
+}
+
 /* DEBUG TOOL — console se __mrAudioDebug() */
 export function getAudioDebug() {
   const info = (a) => a ? {
@@ -447,8 +520,12 @@ export function getAudioDebug() {
 }
 
 export function destroyAudio() {
+  _intentionallyPaused = true;
+  clearPlayRetry();
+  notifyBuffering(false);
   stopSyncLoop();
   _endedHandlers.clear();
+  _bufferingHandlers.clear();
   unlocked = false;
   activeMode = 'audio';
   hasOffset = false;

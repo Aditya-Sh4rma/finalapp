@@ -315,8 +315,15 @@ def preload_next(room: dict) -> None:
             nxt = room["queue"][0]
             try:
                 from backend.app.music import downloader
-                await downloader.get_audio(
+                was_ready = downloader.is_ready_mem(
                     nxt["video_id"], mode=nxt.get("mode", "audio"))
+                path = await downloader.get_audio(
+                    nxt["video_id"], mode=nxt.get("mode", "audio"))
+                if (path and not was_ready
+                        and rooms.ROOMS.get(rid) is room
+                        and room["queue"]
+                        and room["queue"][0].get("video_id") == nxt["video_id"]):
+                    rooms.broadcast(room)
             except Exception:
                 logger.exception("preload failed")
 
@@ -332,8 +339,12 @@ def start_watcher(room: dict) -> None:
     if not cur:
         return
 
-    gen = room["_gen"] + 1
-    room["_gen"] = gen
+    # Watcher apna alag _watch_gen use karta hai — resume par
+    # room["_gen"] bump na ho, warna in-flight next_song download
+    # cancel ho jata tha.
+    tgen = room["_gen"]
+    wgen = int(room.get("_watch_gen", 0)) + 1
+    room["_watch_gen"] = wgen
 
     # FIX: duration None/invalid pe crash (max(5, None) TypeError)
     # + safety default. Downloader fix ke baad hamesha valid aata
@@ -350,7 +361,7 @@ def start_watcher(room: dict) -> None:
     if remain <= 0:
         remain = 2
 
-    _song_enders[rid] = _spawn(_watch_end(rid, gen, remain))
+    _song_enders[rid] = _spawn(_watch_end(rid, tgen, wgen, remain))
 
 
 def effective_elapsed(cur: dict) -> float:
@@ -377,7 +388,7 @@ def stop_watcher(rid: str) -> None:
     task.cancel()
 
 
-async def _watch_end(room_id: str, gen: int, seconds: float) -> None:
+async def _watch_end(room_id: str, gen: int, wgen: int, seconds: float) -> None:
     """Sleep until song end, then advance (if still the same song)."""
     try:
         await asyncio.sleep(seconds)
@@ -385,7 +396,7 @@ async def _watch_end(room_id: str, gen: int, seconds: float) -> None:
         return
 
     room = rooms.ROOMS.get(room_id)
-    if not room or room["_gen"] != gen:
+    if not room or room["_gen"] != gen or room.get("_watch_gen") != wgen:
         return
     if not room["current"]:
         return
@@ -407,9 +418,8 @@ async def ensure_advance(room: dict) -> bool:
     dur = cur.get("duration")
     if not isinstance(dur, (int, float)) or dur <= 0:
         return False
-    if effective_elapsed(cur) < float(dur) + 2.0:
-        return False
-    if not room.get("queue"):
+    grace = 2.0 if room.get("queue") else 3.0
+    if effective_elapsed(cur) < float(dur) + grace:
         return False
     await next_song(room, auto=True)
     return True
@@ -431,6 +441,12 @@ async def advance_after_end(room: dict, video_id: str,
     if started_at and cur["started_at"].isoformat() != started_at:
         logger.debug("advance ignored for %s: started_at mismatch", video_id)
         return False
+    dur = cur.get("duration")
+    if isinstance(dur, (int, float)) and dur > 0:
+        if effective_elapsed(cur) < max(0.0, float(dur) - 4.0):
+            logger.debug("advance ignored for %s: too early (elapsed=%.1f dur=%s)",
+                         video_id, effective_elapsed(cur), dur)
+            return False
     if not room.get("queue"):
         return False
     if rooms.ROOMS.get(room["id"]) is not room:
@@ -450,9 +466,8 @@ async def _advance_loop() -> None:
                 dur = cur.get("duration")
                 if not isinstance(dur, (int, float)) or dur <= 0:
                     continue
-                if not room.get("queue"):
-                    continue
-                if effective_elapsed(cur) < float(dur) + 2.0:
+                grace = 2.0 if room.get("queue") else 3.0
+                if effective_elapsed(cur) < float(dur) + grace:
                     continue
                 _spawn(ensure_advance(room))
         except asyncio.CancelledError:

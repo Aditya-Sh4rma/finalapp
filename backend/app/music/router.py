@@ -299,6 +299,8 @@ async def remove_queue_item(rid: str, body: QueueRemoveBody,
     room["queue"].pop(index)
     room["last_activity"] = utcnow()
     rooms.broadcast(room)
+    if index == 0 and room["queue"]:
+        player.preload_next(room)
     return {"ok": True, "removed": item.get("video_id")}
 
 @router.websocket("/ws")
@@ -330,7 +332,7 @@ async def music_ws(ws: WebSocket):
 
     rid = room["id"]
     uid = user.id
-    alive = {"last_msg": time.monotonic()}
+    alive = {"last_msg": time.monotonic(), "last_ban_check": time.monotonic()}
 
     async def sender():
         first = {"t": "state", **rooms.serialize(room, uid)}
@@ -343,9 +345,12 @@ async def music_ws(ws: WebSocket):
         while True:
             raw = await ws.receive_text()
             alive["last_msg"] = time.monotonic()
-            # Re-check on every inbound message, not only at handshake time.
-            if not await _ws_ban_check(uid, ws):
-                return
+            # Throttle DB ban re-check to once per 60s instead of every ping.
+            now_m = time.monotonic()
+            if now_m - alive["last_ban_check"] >= 60.0:
+                alive["last_ban_check"] = now_m
+                if not await _ws_ban_check(uid, ws):
+                    return
             if raw == "ping":
                 rooms.touch_seen(rid, uid)
                 try:
@@ -358,8 +363,11 @@ async def music_ws(ws: WebSocket):
             await asyncio.sleep(30)
             # A banned listener must not keep receiving room updates through an
             # already-open socket, even if it never sends a message.
-            if not await _ws_ban_check(uid, ws):
-                return
+            now_m = time.monotonic()
+            if now_m - alive["last_ban_check"] >= 60.0:
+                alive["last_ban_check"] = now_m
+                if not await _ws_ban_check(uid, ws):
+                    return
             if time.monotonic() - alive["last_msg"] > PONG_TIMEOUT:
                 try:
                     await ws.close(code=4408, reason="ping timeout")
@@ -410,10 +418,21 @@ def _sniff_mime(path: str, mode: str) -> str:
     if head[:4] == b"fLaC":
         return "audio/flac"
     if head[:4] == b"\x1a\x45\xdf\xa3":
-        return "video/webm"
+        return "video/webm" if mode == "video" else "audio/webm"
     if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
         return "audio/wav"
     return "video/mp4" if mode == "video" else "audio/mpeg"
+
+
+def _is_room_track(vid: str) -> bool:
+    for r in list(rooms.ROOMS.values()):
+        cur = r.get("current")
+        if cur and cur.get("video_id") == vid:
+            return True
+        for item in r.get("queue") or ():
+            if item.get("video_id") == vid:
+                return True
+    return False
 
 
 @router.get("/stream/{video_id}")
@@ -421,15 +440,19 @@ async def stream_media(video_id: str, mode: str = "audio"):
     from backend.app.music import downloader
 
     vid = downloader._clean_id(video_id)
+    if not vid:
+        raise HTTPException(status_code=400, detail="Invalid video id")
     m = "video" if mode == "video" else "audio"
-    if not downloader.has_audio(vid, mode=m):
+    path = await downloader.get_cached_audio(vid, mode=m)
+    if not path:
+        if not _is_room_track(vid):
+            raise HTTPException(status_code=404, detail="Media not available")
         path = await downloader.get_audio(vid, mode=m)
-    else:
-        path = downloader._cache_path(vid, mode=m)
-    if not path or not os.path.exists(path):
+    if not path:
         raise HTTPException(status_code=404, detail="Media not available")
 
-    content_type = _sniff_mime(path, m)
+    loop = asyncio.get_running_loop()
+    content_type = await loop.run_in_executor(None, _sniff_mime, path, m)
 
     return FileResponse(
         path,

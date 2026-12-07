@@ -35,7 +35,17 @@ _search_cache: dict[str, tuple] = {}
 _search_lock = asyncio.Lock()
 _dl_locks: dict[str, asyncio.Lock] = {}
 _active_until: dict[str, float] = {}
+_ready_paths: set[str] = set()
 _duration_cache: dict[str, tuple[float, int]] = {}
+_http_session: aiohttp.ClientSession | None = None
+
+
+def _get_http_session() -> aiohttp.ClientSession:
+    global _http_session
+    if _http_session is None or _http_session.closed:
+        conn = aiohttp.TCPConnector(limit=16, ttl_dns_cache=300)
+        _http_session = aiohttp.ClientSession(trust_env=True, connector=conn)
+    return _http_session
 
 
 def _to_seconds(duration) -> int:
@@ -87,13 +97,7 @@ def _track_from_item(item: dict) -> dict | None:
     if dur <= 0 or dur > 1800:
         return None
     title = str(item.get("title") or "Unknown").strip()[:120] or "Unknown"
-    thumbs = item.get("thumbnails") or []
-    thumb = ""
-    if isinstance(thumbs, list) and thumbs:
-        last = thumbs[-1] if isinstance(thumbs[-1], dict) else {}
-        thumb = str(last.get("url") or "")
-    if not thumb:
-        thumb = f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+    thumb = f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
     return {
         "video_id": vid,
         "title": title,
@@ -131,14 +135,15 @@ async def search(query: str) -> dict | None:
     if not q:
         return None
 
-    hit = _search_cache.get(q)
+    q_key = q.lower()
+    hit = _search_cache.get(q_key)
     if hit and time.time() < hit[0]:
-        return hit[1]
+        return dict(hit[1])
 
     async with _search_lock:
-        hit = _search_cache.get(q)
+        hit = _search_cache.get(q_key)
         if hit and time.time() < hit[0]:
-            return hit[1]
+            return dict(hit[1])
         try:
             # FIX: search-cache prune (unbounded dict leak)
             if len(_search_cache) > SEARCH_CACHE_MAX:
@@ -151,8 +156,8 @@ async def search(query: str) -> dict | None:
             tracks = await _search_online(q)
             for track in tracks:
                 if track.get("video_id") and track.get("duration", 0) > 0:
-                    _search_cache[q] = (time.time() + SEARCH_CACHE_TTL, track)
-                    return track
+                    _search_cache[q_key] = (time.time() + SEARCH_CACHE_TTL, dict(track))
+                    return dict(track)
         except Exception as ex:
             logger.warning("music search failed: %s", ex)
     return None
@@ -226,14 +231,16 @@ def _valid_cached(path: str, mode: str) -> bool:
         with open(path, "rb") as f:
             head = f.read(16)
         if _looks_like_media(head, mode):
+            _ready_paths.add(path)
             return True
+        _ready_paths.discard(path)
         logger.warning("discarding invalid cached media: %s", path)
         try:
             os.remove(path)
         except OSError:
             pass
     except OSError:
-        pass
+        _ready_paths.discard(path)
     return False
 
 
@@ -314,31 +321,32 @@ async def _download_from_api(base_url: str, api_key: str,
     # truncated/corrupt media serve hota tha. Ab .part + rename.
     tmp_path = path + ".part"
     try:
-        async with aiohttp.ClientSession(trust_env=True) as session:
-            async with session.get(
-                url, params=params,
-                timeout=aiohttp.ClientTimeout(total=DL_TIMEOUT),
-            ) as resp:
-                if resp.status != 200:
-                    logger.warning("%s: %s HTTP %s", video_id,
-                                   base_url, resp.status)
-                    return False
-                size = await _write_stream(resp, tmp_path)
-                if size <= 10000:
-                    return False
+        session = _get_http_session()
+        async with session.get(
+            url, params=params,
+            timeout=aiohttp.ClientTimeout(total=DL_TIMEOUT),
+        ) as resp:
+            if resp.status != 200:
+                logger.warning("%s: %s HTTP %s", video_id,
+                               base_url, resp.status)
+                return False
+            size = await _write_stream(resp, tmp_path)
+            if size <= 10000:
+                return False
 
-                # FIX 🔴: integrity — magic bytes check
-                with open(tmp_path, "rb") as f:
-                    head = f.read(16)
-                if not _looks_like_media(head, mode):
-                    logger.warning("%s: %s invalid media format (not "
-                                   "mp3/mp4/webm/ogg) — rejecting",
-                                   video_id, base_url)
-                    return False
+            # FIX 🔴: integrity — magic bytes check
+            with open(tmp_path, "rb") as f:
+                head = f.read(16)
+            if not _looks_like_media(head, mode):
+                logger.warning("%s: %s invalid media format (not "
+                               "mp3/mp4/webm/ogg) — rejecting",
+                               video_id, base_url)
+                return False
 
-                # atomic promote — ab final path pe hamesha valid file
-                os.replace(tmp_path, path)
-                return True
+            # atomic promote — ab final path pe hamesha valid file
+            os.replace(tmp_path, path)
+            _ready_paths.add(path)
+            return True
     except asyncio.TimeoutError:
         logger.warning("%s: %s timeout", video_id, base_url)
     except Exception as ex:
@@ -366,8 +374,9 @@ async def _download(video_id: str, mode: str = "audio") -> str | None:
     if not vid:
         return None
 
+    loop = asyncio.get_running_loop()
     path = _cache_path(vid, mode)
-    if _valid_cached(path, mode):
+    if await loop.run_in_executor(None, _valid_cached, path, mode):
         _mark_active(path)   # FIX: cache-hit bhi protect (playing file)
         return path
 
@@ -378,7 +387,7 @@ async def _download(video_id: str, mode: str = "audio") -> str | None:
     lock_key = f"{vid}|{mode}"
     lock = _dl_locks.setdefault(lock_key, asyncio.Lock())
     async with lock:
-        if _valid_cached(path, mode):
+        if await loop.run_in_executor(None, _valid_cached, path, mode):
             _mark_active(path)
             return path
 
@@ -395,7 +404,7 @@ async def _download(video_id: str, mode: str = "audio") -> str | None:
             if await _download_from_api(devil_url, devil_key, vid, mode):
                 logger.info("%s: devil api (%s)", vid, mode)
                 _mark_active(path)
-                _evict_if_needed()
+                await loop.run_in_executor(None, _evict_if_needed)
                 return path
 
         shruti_url = settings.SHRUTI_API_URL
@@ -404,7 +413,7 @@ async def _download(video_id: str, mode: str = "audio") -> str | None:
             if await _download_from_api(shruti_url, shruti_key, vid, mode):
                 logger.info("%s: shruti api (%s)", vid, mode)
                 _mark_active(path)
-                _evict_if_needed()
+                await loop.run_in_executor(None, _evict_if_needed)
                 return path
 
     return None
@@ -418,8 +427,27 @@ async def get_audio(video_id: str, mode: str = "audio") -> str | None:
         return None
 
 
+def is_ready_mem(video_id: str, mode: str = "audio") -> bool:
+    vid = _clean_id(video_id)
+    if not vid:
+        return False
+    return _cache_path(vid, mode) in _ready_paths
+
+
 def has_audio(video_id: str, mode: str = "audio") -> bool:
     return _valid_cached(_cache_path(_clean_id(video_id), mode), mode)
+
+
+async def get_cached_audio(video_id: str, mode: str = "audio") -> str | None:
+    vid = _clean_id(video_id)
+    if not vid:
+        return None
+    path = _cache_path(vid, mode)
+    loop = asyncio.get_running_loop()
+    if await loop.run_in_executor(None, _valid_cached, path, mode):
+        _mark_active(path)
+        return path
+    return None
 
 
 def _evict_if_needed() -> None:
@@ -446,6 +474,7 @@ def _evict_if_needed() -> None:
             try:
                 os.remove(p)
                 _active_until.pop(p, None)
+                _ready_paths.discard(p)
             except Exception:
                 pass
         logger.info("music cache evicted %d files", min(extra, len(evictable)))

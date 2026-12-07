@@ -1,14 +1,16 @@
-import { api, devAuth } from '../js/api.js?v=20261205b';
-import { store } from '../js/store.js?v=20261205b';
-import { el, toast } from '../js/ui.js?v=20261205b';
-import { navigate, onCleanup } from '../js/router.js?v=20261205b';
-import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261205b';
+import { api, devAuth } from '../js/api.js?v=20261207a';
+import { store } from '../js/store.js?v=20261207a';
+import { el, toast } from '../js/ui.js?v=20261207a';
+import { navigate, onCleanup } from '../js/router.js?v=20261207a';
+import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261207a';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
-         onAudioEnded, syncServerTime, pauseLocal, nowMs, isPlaying,
-         isUnlocked, hasCurrentSource } from './audio.js?v=20261205b';
-import { miniPlayer } from './miniPlayer.js?v=20261205b';
-import { openInviteSheet } from '../js/musicRooms.js?v=20261205b';
+         onAudioEnded, onAudioBuffering, getCurrentPosition, syncServerTime,
+         pauseLocal, nowMs, isPlaying, isUnlocked,
+         hasCurrentSource } from './audio.js?v=20261207a';
+import { mediaSource } from '../js/mediaShield.js?v=20261207a';
+import { miniPlayer } from './miniPlayer.js?v=20261207a';
+import { openInviteSheet } from '../js/musicRooms.js?v=20261207a';
 
 let viewGen = 0;
 
@@ -34,7 +36,7 @@ const P_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
 const P_INFO = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
 const P_SPARK = '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>';
 
-const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261205b';
+const LUMINE_AVATAR = '/music/lumine-bot.svg?v=20261207a';
 
 function botAvatar(cls = '') {
   return el('img', {
@@ -233,7 +235,7 @@ export async function render(container, params) {
     ),
     inviteBtn);
 
-  const thumbEl = el('img', { class: 'mr-thumb', alt: '', loading: 'lazy',
+  const thumbEl = el('img', { class: 'mr-thumb', alt: '',
     referrerpolicy: 'no-referrer' });
   const videoEl = el('video', { class: 'mr-video', playsinline: true, preload: 'auto' });
   const spinEl = el('div', { class: 'mr-spinner' }, el('i'));
@@ -257,6 +259,51 @@ export async function render(container, params) {
 
   const screen = el('div', { class: 'mr-screen2' },
     fallbackArt, thumbEl, videoEl, spinEl, joinOverlay, fsBtn);
+
+  let activeThumbUrl = '';
+  let thumbFallbackTried = false;
+
+  function setThumb(cur) {
+    const url = (cur && cur.thumbnail) ? String(cur.thumbnail) : '';
+    if (!url) {
+      activeThumbUrl = '';
+      thumbFallbackTried = false;
+      thumbEl.removeAttribute('src');
+      screen.classList.remove('has-thumb');
+      return;
+    }
+    const currentSrc = mediaSource(thumbEl) || thumbEl.getAttribute('src') || '';
+    if (url === activeThumbUrl && currentSrc === url
+        && screen.classList.contains('has-thumb')) {
+      return;
+    }
+    activeThumbUrl = url;
+    thumbFallbackTried = false;
+    screen.classList.remove('has-thumb');
+    thumbEl.src = url;
+  }
+
+  const onThumbReady = () => {
+    if (!activeThumbUrl) return;
+    const raw = thumbEl.getAttribute('src') || '';
+    if (raw.startsWith('data:image/svg+xml') && thumbEl.dataset.mediaLoaded !== '1') return;
+    screen.classList.add('has-thumb');
+  };
+  thumbEl.addEventListener('media:loaded', onThumbReady);
+  thumbEl.addEventListener('load', onThumbReady);
+  thumbEl.addEventListener('error', () => {
+    const cur = lastState && lastState.current;
+    if (!thumbFallbackTried && cur && cur.video_id) {
+      const fb = `https://i.ytimg.com/vi/${cur.video_id}/hqdefault.jpg`;
+      if (fb !== activeThumbUrl) {
+        thumbFallbackTried = true;
+        activeThumbUrl = fb;
+        thumbEl.src = fb;
+        return;
+      }
+    }
+    screen.classList.remove('has-thumb');
+  });
 
   function updateSpin() {
     /* A pause is never a loading state: keep the centre spinner reserved for
@@ -311,7 +358,11 @@ export async function render(container, params) {
   videoEl.addEventListener('waiting', () => setVBuf(true));
   videoEl.addEventListener('playing', () => setVBuf(false));
   videoEl.addEventListener('canplay', () => setVBuf(false));
+  const offAudioBuf = onAudioBuffering((v) => {
+    if (!screen.classList.contains('video-mode')) setVBuf(v);
+  });
   onCleanup(() => {
+    offAudioBuf();
     clearTimeout(vbufTimer);
     clearTimeout(pendingTimer);
   });
@@ -831,7 +882,7 @@ export async function render(container, params) {
     endB.disabled = !hasCurrent;
 
     renderQueue(room.queue || []);
-    syncChat(room.chat || []);
+    if (Array.isArray(room.chat)) syncChat(room.chat);
 
     const cur = room.current;
     if (cur) miniPlayer.updateSong(roomId, cur);
@@ -841,7 +892,7 @@ export async function render(container, params) {
          used to poke the audio element and caused a ~100ms hiccup. Only
          touch playback when the actual media state changed. */
       const mediaKey = [cur.video_id, cur.started_at, !!cur.paused,
-        cur.mode || 'audio'].join('|');
+        cur.mode || 'audio', cur.thumbnail || ''].join('|');
       if (mediaKey !== lastAppliedMediaKey) {
         lastAppliedMediaKey = mediaKey;
         applyMedia(cur);
@@ -875,12 +926,11 @@ export async function render(container, params) {
       pTime.textContent = '0:00';
       pDur.textContent = '-0:00';
       resetProgressInstant();
-      thumbEl.removeAttribute('src');
-      screen.classList.remove('has-thumb');
+      setThumb(null);
     }
 
     const next = (room.queue || [])[0];
-    if (next && (next.mode || 'audio') === 'audio') {
+    if (next && next.ready && (next.mode || 'audio') === 'audio') {
       preloadNext(next.video_id, 'audio');
     }
   }
@@ -888,22 +938,26 @@ export async function render(container, params) {
   function applyMedia(cur) {
     songTitle.textContent = cur.title || 'Unknown';
 
-    const mediaKey = cur.video_id + '|' + (cur.mode || 'audio');
-    const keyChanged = mediaKey !== currentMediaKey;
-    const wasPaused = !keyChanged && lastPausedState === true;
+    const mode = cur.mode || 'audio';
+    const mediaKey = cur.video_id + '|' + mode;
+    const prevKey = currentMediaKey;
+    const wasPaused = (mediaKey === prevKey) && lastPausedState === true;
+    const expected = Math.max(0, (nowMs() - new Date(cur.started_at).getTime()) / 1000);
+    const curPos = mode === 'video' ? (videoEl.currentTime || 0) : getCurrentPosition();
+    const repeatedSame = (mediaKey === prevKey)
+      && playKey && playKey !== (cur.video_id + '|' + cur.started_at + '|' + mode)
+      && !wasPaused && !cur.paused && expected < 6 && curPos > 10;
+    const keyChanged = mediaKey !== prevKey || repeatedSame;
 
     if (keyChanged) {
       currentMediaKey = mediaKey;
       stopVideo();
       resetProgressInstant();
-      if (cur.thumbnail) {
-        thumbEl.src = cur.thumbnail;
-        screen.classList.add('has-thumb');
-      } else {
-        thumbEl.removeAttribute('src');
-        screen.classList.remove('has-thumb');
-      }
+      setThumb(cur);
       playKey = null;
+      refreshFsMedia();
+    } else if ((cur.thumbnail || '') !== activeThumbUrl) {
+      setThumb(cur);
       refreshFsMedia();
     }
 
@@ -998,9 +1052,18 @@ export async function render(container, params) {
     if (!lastState || !lastState.current) return;
     const cur = lastState.current;
     const dur = Number(cur.duration) || 0;
+    const mode = cur.mode || 'audio';
     let elapsed = Number(cur.elapsed) || 0;
     if (!cur.paused) {
-      elapsed += (Date.now() - stateAt) / 1000;
+      if (mode === 'video' && videoEl.src && !videoEl.paused
+          && isFinite(videoEl.currentTime)) {
+        elapsed = videoEl.currentTime;
+      } else if (mode === 'audio' && hasCurrentSource(cur.video_id, 'audio')
+          && isPlaying()) {
+        elapsed = getCurrentPosition();
+      } else {
+        elapsed += (Date.now() - stateAt) / 1000;
+      }
     }
     if (dur > 0) elapsed = Math.min(elapsed, dur);
     const pct = dur > 0 ? Math.min(100, (elapsed / dur) * 100) : 0;
@@ -1027,11 +1090,18 @@ export async function render(container, params) {
   let lastQueueSig = null;
 
   function makeQueueRow(s, canRemove) {
-    const thumb = s.thumbnail
-      ? el('img', { class: 'mr-q-thumb', src: s.thumbnail, alt: '', loading: 'lazy',
-        referrerpolicy: 'no-referrer' })
-      : el('span', { class: 'mr-q-thumb mr-q-thumb-fallback' },
-        el('span', { text: ((s.title || '?').trim().charAt(0) || '?').toUpperCase() }));
+    const makeThumbFallback = () => el('span', { class: 'mr-q-thumb mr-q-thumb-fallback' },
+      el('span', { text: ((s.title || '?').trim().charAt(0) || '?').toUpperCase() }));
+    let thumb;
+    if (s.thumbnail) {
+      thumb = el('img', { class: 'mr-q-thumb', src: s.thumbnail, alt: '',
+        referrerpolicy: 'no-referrer' });
+      thumb.addEventListener('error', () => {
+        if (thumb.parentNode) thumb.replaceWith(makeThumbFallback());
+      }, { once: true });
+    } else {
+      thumb = makeThumbFallback();
+    }
 
     const title = el('span', { class: 'mr-q-title', text: s.title || 'Unknown' });
     const sub = el('span', {
@@ -1604,17 +1674,6 @@ export async function render(container, params) {
   });
 
   await loadInitial();
-
-  /* Keep the loader until the first thumbnail is decoded, then swap the
-     entire room into the DOM in one frame. */
-  if (thumbEl.getAttribute('src')) {
-    try {
-      await Promise.race([
-        thumbEl.decode(),
-        new Promise((resolve) => setTimeout(resolve, 1800)),
-      ]);
-    } catch (_) {}
-  }
   if (viewGen !== gen) return;
   loader.remove();
   document.body.append(root);

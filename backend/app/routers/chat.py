@@ -1,15 +1,19 @@
 import asyncio
-import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
 from backend.app.auth import TgUser, get_current_user
 from backend.app.routers.common import page_params
 from backend.app.services import chat as chat_service
+from backend.app.services import stickers as sticker_service
 from backend.app.utils import iso, utcnow
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+
+# Kept as a module alias for existing hardening tests/callers.
+_valid_media_path = sticker_service.valid_media_path
 
 
 @router.get("/conversations")
@@ -251,72 +255,101 @@ async def list_sticker_packs(tg: TgUser = Depends(get_current_user)):
             })
     return {"packs": packs_out}
 
-_LEGACY_MEDIA_PATH = re.compile(
-    r"^(?:photos|stickers|thumbnails|videos|animations|documents)/"
-    r"[A-Za-z0-9][A-Za-z0-9._-]*\.(?:webp|png|jpe?g|gif|webm|mp4|tgs)$",
-    re.IGNORECASE,
-)
+# Sticker path validation lives in the service so the downloader and the
+# route cannot drift apart. The alias keeps existing callers/tests working.
 
 
-def _valid_media_path(path: str) -> bool:
-    """Only Telegram's own relative media paths may be concatenated into the
-    Bot API file URL. Without this, ``..`` segments would normalise the URL
-    to another Bot API method and let anonymous callers use the bot token as
-    a confused deputy."""
-    return bool(_LEGACY_MEDIA_PATH.fullmatch(path or ""))
+def _sticker_not_found() -> HTTPException:
+    # A transient Telegram failure must never be cached as a successful,
+    # immutable sticker (or as a long-lived 404).
+    return HTTPException(
+        status_code=404,
+        detail="Sticker file not found",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+class _PinnedStickerResponse(FileResponse):
+    """FileResponse that keeps its cache entry pinned until sending ends."""
+
+    def __init__(self, path, media_type: str, pin_key: str):
+        super().__init__(
+            path, media_type=media_type,
+            headers={"Cache-Control": sticker_service.CACHE_CONTROL})
+        self._pin_key = pin_key
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            sticker_service.unpin_cached(self._pin_key)
+
+
+def _cached_sticker_response(resource: str, pin_key: str):
+    cached = sticker_service.get_cached_sticker(resource)
+    if not cached:
+        return None
+    path, media_type = cached
+    return _PinnedStickerResponse(path, media_type, pin_key)
 
 
 @router.get("/stickers/file/{resource:path}")
 async def serve_sticker_file(resource: str):
-    """Proxy Telegram sticker media without exposing the bot token.
+    """Serve public Telegram sticker media from the local disk cache.
 
     Unauthenticated like characters/{id}/image: <img>/<video> tags cannot
     send Authorization headers, and sticker sets are public Telegram content.
+    Every successful file is immutable for a given URL, so both the browser
+    and any CDN can keep it for a year.
 
     Accepts either:
-      - a Telegram file_id (self-healing: the downloadable path is resolved
-        on demand and cached server-side for 45 min, so expired paths from
-        the metadata cache can never break media), or
-      - a legacy stored file path (old messages).
+      - a Telegram file_id from a configured pack or an existing message, or
+      - a legacy Telegram media path referenced by an old message.
     """
-    if not resource or ".." in resource or "\\" in resource \
-            or "\x00" in resource:
-        raise HTTPException(status_code=404, detail="Sticker file not found")
-
-    from backend.app.services.stickers import resolve_file_path
+    if (not resource or len(resource) > 1024
+            or ".." in resource or "\\" in resource
+            or "\x00" in resource):
+        raise _sticker_not_found()
 
     if "/" in resource:
         # Legacy path from old messages. Validate before it reaches the URL.
         if not _valid_media_path(resource):
-            raise HTTPException(status_code=404, detail="Sticker file not found")
+            raise _sticker_not_found()
         file_path = resource
     else:
-        file_path = await resolve_file_path(resource)
-        if not file_path or not _valid_media_path(file_path):
-            raise HTTPException(status_code=404, detail="Sticker file not found")
+        if not sticker_service.valid_file_id(resource):
+            raise _sticker_not_found()
+        file_path = None
 
-    import os as _os
-    from fastapi.responses import Response
-
-    from backend.app.config import settings as _cfg
-
-    token = _cfg.GAME_BOT_TOKEN or _cfg.BOT_TOKEN
-    url = f"https://api.telegram.org/file/bot{token}/{file_path}"
-
-    import httpx as _hx
+    # Pin before the lookup so a concurrent prune either deletes the file
+    # first (making this a clean miss) or leaves it alone until the response
+    # has been fully sent.
+    pin_key = sticker_service.pin_cached(resource)
     try:
-        async with _hx.AsyncClient(timeout=20) as cli:
-            r = await cli.get(url)
-            if r.status_code == 200 and len(r.content) > 50:
-                suffix = file_path.lower()
-                mt = ("image/webp" if suffix.endswith(".webp") else
-                      "image/png" if suffix.endswith(".png") else
-                      "image/jpeg" if suffix.endswith((".jpg", ".jpeg")) else
-                      "video/webm" if suffix.endswith(".webm") else
-                      "video/mp4" if suffix.endswith(".mp4") else
-                      "application/octet-stream")
-                return Response(content=r.content, media_type=mt,
-                                headers={"Cache-Control": "public, max-age=86400"})
-    except Exception:
-        pass
-    raise HTTPException(status_code=404, detail="Sticker file not found")
+        response = _cached_sticker_response(resource, pin_key)
+        if response is not None:
+            return response
+
+        # A cache miss may only download media referenced by a configured
+        # pack or by an existing message. This prevents the bot token from
+        # becoming a generic Telegram file proxy.
+        if not await sticker_service.is_allowed_media(resource):
+            raise _sticker_not_found()
+
+        if file_path is None:
+            file_path = await sticker_service.resolve_file_path(resource)
+            if not file_path or not _valid_media_path(file_path):
+                raise _sticker_not_found()
+
+        path = await sticker_service.fetch_and_cache_sticker(
+            resource, file_path)
+        if not path:
+            raise _sticker_not_found()
+
+        response = _cached_sticker_response(resource, pin_key)
+        if response is None:
+            raise _sticker_not_found()
+        return response
+    except BaseException:
+        sticker_service.unpin_cached(pin_key)
+        raise

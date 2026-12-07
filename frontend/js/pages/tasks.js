@@ -1,17 +1,17 @@
-import { api } from '../api.js?v=20261205b';
-import { store } from '../store.js?v=20261205b';
-import { navigate, onCleanup } from '../router.js?v=20261205b';
-import { haptic } from '../tg.js?v=20261205b';
+import { api } from '../api.js?v=20261207a';
+import { store } from '../store.js?v=20261207a';
+import { navigate, onCleanup } from '../router.js?v=20261207a';
+import { haptic } from '../tg.js?v=20261207a';
 import {
   el, icon, fmt, toast, emptyState, openSheet, copyText,
-} from '../ui.js?v=20261205b';
+} from '../ui.js?v=20261207a';
 import {
   taskRow, taskAction, taskIconFor, taskIconTone, taskIconImage,
   taskBioText, openTaskTarget, rewardText, claimedPill,
-} from '../taskUi.js?v=20261205b';
+} from '../taskUi.js?v=20261207a';
 import {
   getTasks, patchCachedTask, invalidateTasks,
-} from '../taskStore.js?v=20261205b';
+} from '../taskStore.js?v=20261207a';
 
 /* Per-row inline check errors. Cleared on Open or a new Check. */
 const rowErrors = new Map();
