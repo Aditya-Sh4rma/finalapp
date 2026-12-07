@@ -277,7 +277,7 @@ async function bootstrap() {
   registerRoutes([
     { pattern: '/', page: home },
     { pattern: '/tasks', page: lazyPage(() => import('./pages/tasks.js?v=20261205c')) },
-    { pattern: '/lounge', page: lazyPage(() => import('./pages/lounge.js?v=20261206fix3')) },
+    { pattern: '/lounge', page: lazyPage(() => import('./pages/lounge.js?v=20261207a')) },
     { pattern: '/market', page: lazyPage(() => import('./pages/market.js?v=20261207a')) },
     {
       pattern: '/harem',
@@ -302,7 +302,7 @@ async function bootstrap() {
     { pattern: '/create-auction', page: lazyPage(() => import('./pages/createAuction.js?v=20261207a')) },
     { pattern: '/trades', page: lazyPage(() => import('./pages/trades.js?v=20261207a')) },
     { pattern: '/trades/new', page: lazyPage(() => import('./pages/tradeNew.js?v=20261207a')) },
-    { pattern: '/chat', page: lazyPage(() => import('./pages/globalChat.js?v=20261206fix4')) },
+    { pattern: '/chat', page: lazyPage(() => import('./pages/globalChat.js?v=20261207a')) },
     { pattern: '/updates', page: lazyPage(() => import('./pages/announcements.js?v=20261207a')) },
     { pattern: '/notifications', page: lazyPage(() => import('./pages/notifications.js?v=20261207a')) },
     { pattern: '/profile', page: lazyPage(() => import('./pages/profile.js?v=20261207a')) },
