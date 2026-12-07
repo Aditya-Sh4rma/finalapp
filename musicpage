@@ -1,0 +1,812 @@
+```html
+<!DOCTYPE html>
+<html lang="en" data-theme="monochrome">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Music Room — Final Lobby UI Preview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* ============================================================
+       DESIGN TOKENS — Matte Obsidian Studio (Monochrome / Crimson)
+       ============================================================ */
+    :root,
+    [data-theme="monochrome"] {
+      --outer-bg: #050506;
+      --bg: #09090B;
+      --surface-1: #141417;
+      --surface-2: #1B1B1F;
+      --surface-3: #242429;
+      --surface-4: #2C2C33;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-subtle: rgba(255, 255, 255, 0.06);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #F4F4F6;
+      --text-heading: #E4E4E7;
+      --text-secondary: #A1A1AA;
+      --text-muted: #8E8E93;
+      --text-dim: #71717A;
+      --cta-bg: #F4F4F6;
+      --cta-fg: #09090B;
+      --cta-sub: #52525B;
+      --cta-icon-bg: #09090B;
+      --cta-icon-fg: #FFFFFF;
+      --join-ready-bg: #F4F4F6;
+      --join-ready-fg: #09090B;
+      --tab-active-bg: #242429;
+      --tab-active-fg: #F4F4F6;
+      --danger: #F87171;
+      --scrim: rgba(0, 0, 0, 0.72);
+    }
+
+    [data-theme="crimson"] {
+      --outer-bg: #050405;
+      --bg: #09090B;
+      --surface-1: #141316;
+      --surface-2: #1B191E;
+      --surface-3: #252026;
+      --surface-4: #2E262E;
+      --border: rgba(255, 235, 240, 0.08);
+      --border-subtle: rgba(255, 235, 240, 0.055);
+      --border-strong: rgba(225, 29, 72, 0.42);
+      --text: #F7F3F4;
+      --text-heading: #EAE4E6;
+      --text-secondary: #B4A6AA;
+      --text-muted: #8E8387;
+      --text-dim: #786D71;
+      --cta-bg: #E11D48;
+      --cta-fg: #FFFFFF;
+      --cta-sub: rgba(255, 255, 255, 0.80);
+      --cta-icon-bg: rgba(255, 255, 255, 0.18);
+      --cta-icon-fg: #FFFFFF;
+      --join-ready-bg: #E11D48;
+      --join-ready-fg: #FFFFFF;
+      --tab-active-bg: rgba(225, 29, 72, 0.20);
+      --tab-active-fg: #FDA4AF;
+      --danger: #FB7185;
+      --scrim: rgba(0, 0, 0, 0.76);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--outer-bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* ============================================================
+       PREVIEW SHELL & 390px MOBILE PORTRAIT VIEWPORT
+       ============================================================ */
+    .preview-stage {
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 14px 12px;
+    }
+
+    .preview-strip {
+      width: 100%;
+      max-width: 390px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .preview-label {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #71717A;
+      letter-spacing: 0.01em;
+    }
+
+    .theme-switch {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 10px;
+      background: #121215;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      gap: 2px;
+    }
+
+    .theme-btn {
+      border: 0;
+      background: transparent;
+      color: #8E8E93;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .theme-btn:hover {
+      color: #D4D4D8;
+    }
+    .theme-btn.active {
+      background: #242429;
+      color: #F4F4F6;
+      font-weight: 600;
+    }
+
+    .phone-frame {
+      position: relative;
+      width: 100%;
+      max-width: 390px;
+      height: min(812px, calc(100dvh - 72px));
+      background-color: var(--bg);
+      border-radius: 36px;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 32px 90px -24px rgba(0, 0, 0, 0.92);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: background-color 180ms ease;
+    }
+
+    @media (max-width: 430px) {
+      .preview-stage {
+        padding: 8px 0 0;
+        gap: 8px;
+        justify-content: flex-start;
+      }
+      .preview-strip {
+        padding: 0 14px;
+      }
+      .phone-frame {
+        max-width: 100%;
+        height: calc(100dvh - 50px);
+        border-radius: 24px 24px 0 0;
+        border-left: 0;
+        border-right: 0;
+        border-bottom: 0;
+      }
+    }
+
+    /* Clean scrolling without visible scrollbar */
+    .scroll-area {
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+    }
+    .scroll-area::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Tactile press feedback */
+    .pressable {
+      transition: transform 110ms ease, background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+    }
+    .pressable:active {
+      transform: scale(0.985);
+    }
+    .pressable-icon:active {
+      transform: scale(0.94);
+    }
+
+    /* Unified join capsule focus & validation shake */
+    .join-capsule {
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .join-capsule:focus-within {
+      border-color: var(--border-strong);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.035);
+    }
+    .join-capsule.is-invalid {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.12);
+    }
+    .shake {
+      animation: capsule-shake 280ms ease-in-out;
+    }
+    @keyframes capsule-shake {
+      0%, 100% { transform: translateX(0); }
+      22% { transform: translateX(-5px); }
+      48% { transform: translateX(5px); }
+      74% { transform: translateX(-3px); }
+    }
+
+    /* Slide-in Community Drawer */
+    .drawer-backdrop {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease;
+    }
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .drawer-panel {
+      transform: translateX(-104%);
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .drawer-backdrop.open .drawer-panel {
+      transform: translateX(0);
+    }
+
+    /* Create Room Modal */
+    .modal-backdrop {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease;
+    }
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .modal-card {
+      opacity: 0;
+      transform: translateY(10px) scale(0.98);
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+    }
+    .modal-backdrop.open .modal-card {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    /* Bottom-center floating toast */
+    .toast-pill {
+      opacity: 0;
+      transform: translate(-50%, 8px);
+      pointer-events: none;
+      transition: opacity 170ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .toast-pill.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pressable, .drawer-panel, .modal-card, .toast-pill { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-stage">
+
+    <!-- External Theme Switcher Strip -->
+    <div class="preview-strip" aria-label="Preview theme controls">
+      <span class="preview-label">Preview</span>
+      <div class="theme-switch" role="group" aria-label="Theme">
+        <button type="button" class="theme-btn active" data-theme-btn="monochrome">Monochrome</button>
+        <button type="button" class="theme-btn" data-theme-btn="crimson">Crimson Studio</button>
+      </div>
+    </div>
+
+    <!-- Mobile Portrait Phone Frame (390px) -->
+    <div class="phone-frame" id="phoneFrame">
+
+      <!-- 1. SIMULATED TELEGRAM MINI APP HEADER BAR -->
+      <div class="shrink-0 h-[48px] px-3.5 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg)] select-none">
+        <div class="flex items-center gap-3 min-w-0">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="text-[var(--text)] opacity-90" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
+          </svg>
+          <span class="text-[16px] font-semibold tracking-[-0.01em] text-[var(--text)]">Miniapp</span>
+        </div>
+
+        <div class="flex items-center gap-3 text-[var(--text)] opacity-80" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="12" cy="5.5" r="1.5" />
+            <circle cx="12" cy="12" r="1.5" />
+            <circle cx="12" cy="18.5" r="1.5" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- 2. PAGE TOP BAR (Hamburger only on left; right side completely clean) -->
+      <header class="shrink-0 px-4 pt-4 pb-1 flex items-center justify-between">
+        <button id="menuBtn" type="button" aria-label="Open community menu"
+                class="pressable pressable-icon w-10 h-10 rounded-[13px] bg-[var(--surface-1)] border border-[var(--border)] flex items-center justify-center text-[var(--text)] hover:bg-[var(--surface-2)]">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="16" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+        </button>
+      </header>
+
+      <!-- MAIN SCROLLABLE LOBBY CONTENT -->
+      <main class="scroll-area flex-1 min-h-0 overflow-y-auto px-4 pt-3.5 pb-[100px] flex flex-col gap-5">
+
+        <!-- 3. EDITORIAL HERO SECTION -->
+        <section class="px-0.5">
+          <h1 class="text-[28px] leading-[1.12] font-bold tracking-[-0.03em] text-[var(--text)]">
+            Music Room
+          </h1>
+          <p class="mt-1.5 text-[14px] leading-[1.4] font-normal text-[var(--text-muted)]">
+            Private rooms to listen together in sync.
+          </p>
+        </section>
+
+        <!-- 4. PRIMARY ACTION CARD — CREATE A ROOM -->
+        <button id="createRoomBtn" type="button"
+                class="pressable w-full text-left rounded-[20px] px-[18px] py-[17px] flex items-center justify-between gap-3"
+                style="background-color: var(--cta-bg); color: var(--cta-fg);">
+          <div class="min-w-0 flex flex-col gap-0.5">
+            <span class="text-[16px] leading-[1.2] font-bold tracking-[-0.015em]">Create a room</span>
+            <span class="text-[12.5px] leading-[1.35] font-normal" style="color: var(--cta-sub);">
+              Start a private session &amp; share the code
+            </span>
+          </div>
+          <span class="shrink-0 w-[36px] h-[36px] rounded-full flex items-center justify-center"
+                style="background-color: var(--cta-icon-bg); color: var(--cta-icon-fg);" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </span>
+        </button>
+
+        <!-- 5. UNIFIED 'JOIN WITH CODE' CAPSULE -->
+        <section class="flex flex-col gap-2">
+          <label for="joinInput" class="px-0.5 text-[12.5px] leading-[1.2] font-medium text-[var(--text-muted)]">
+            Join with code
+          </label>
+          <div id="joinCapsule"
+               class="join-capsule h-[52px] rounded-[18px] bg-[var(--surface-1)] border border-[var(--border)] flex items-center pl-4 pr-[6px] gap-2">
+            <input id="joinInput" type="text" maxlength="6" autocomplete="off" autocapitalize="characters"
+                   spellcheck="false" enterkeyhint="go" placeholder="Enter room code" aria-invalid="false"
+                   class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[14.5px] font-medium text-[var(--text)] placeholder:text-[var(--text-muted)] placeholder:font-normal placeholder:tracking-normal uppercase" />
+            <button id="joinBtn" type="button"
+                    class="pressable shrink-0 h-[38px] px-4 rounded-[12px] bg-[var(--surface-3)] text-[13px] font-semibold text-[var(--text-secondary)] border border-[var(--border)]">
+              Join
+            </button>
+          </div>
+          <p id="joinError" role="alert" class="hidden px-0.5 text-[12px] font-medium text-[var(--danger)]"></p>
+        </section>
+
+        <!-- 6. COMMANDS CARD (Open to everyone, zero Host-only badges) -->
+        <section aria-label="Room commands"
+                 class="rounded-[20px] bg-[var(--surface-1)] border border-[var(--border)] overflow-hidden">
+          <!-- Card Header Row -->
+          <div class="px-4 py-3 flex items-center justify-between border-b border-[var(--border-subtle)]">
+            <span class="text-[13px] font-semibold tracking-[-0.01em] text-[var(--text-heading)]">Commands</span>
+            <span class="text-[12px] font-normal text-[var(--text-dim)]">Open to everyone</span>
+          </div>
+
+          <!-- 5 Tappable Command Rows -->
+          <div class="divide-y divide-[var(--border-subtle)]">
+            <button type="button" data-cmd="/play "
+                    class="cmd-row pressable w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--surface-2)]">
+              <code class="shrink-0 px-2.5 py-0.5 rounded-[8px] bg-[var(--surface-2)] border border-[var(--border)] font-mono text-[12px] font-medium text-[var(--text)]">/play</code>
+              <span class="text-[13px] text-[var(--text-muted)] text-right truncate">Play or queue a song</span>
+            </button>
+
+            <button type="button" data-cmd="/vplay "
+                    class="cmd-row pressable w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--surface-2)]">
+              <code class="shrink-0 px-2.5 py-0.5 rounded-[8px] bg-[var(--surface-2)] border border-[var(--border)] font-mono text-[12px] font-medium text-[var(--text)]">/vplay</code>
+              <span class="text-[13px] text-[var(--text-muted)] text-right truncate">Stream a music video</span>
+            </button>
+
+            <button type="button" data-cmd="/skip"
+                    class="cmd-row pressable w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--surface-2)]">
+              <code class="shrink-0 px-2.5 py-0.5 rounded-[8px] bg-[var(--surface-2)] border border-[var(--border)] font-mono text-[12px] font-medium text-[var(--text)]">/skip</code>
+              <span class="text-[13px] text-[var(--text-muted)] text-right truncate">Skip to the next track</span>
+            </button>
+
+            <button type="button" data-cmd="/pause"
+                    class="cmd-row pressable w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--surface-2)]">
+              <code class="shrink-0 px-2.5 py-0.5 rounded-[8px] bg-[var(--surface-2)] border border-[var(--border)] font-mono text-[12px] font-medium text-[var(--text)]">/pause</code>
+              <span class="text-[13px] text-[var(--text-muted)] text-right truncate">Pause or resume</span>
+            </button>
+
+            <button type="button" data-cmd="/end"
+                    class="cmd-row pressable w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--surface-2)]">
+              <code class="shrink-0 px-2.5 py-0.5 rounded-[8px] bg-[var(--surface-2)] border border-[var(--border)] font-mono text-[12px] font-medium text-[var(--text)]">/end</code>
+              <span class="text-[13px] text-[var(--text-muted)] text-right truncate">Stop &amp; clear the queue</span>
+            </button>
+          </div>
+        </section>
+
+      </main>
+
+      <!-- BOTTOM-CENTER FLOATING TOAST -->
+      <div id="toast" role="status" aria-live="polite"
+           class="toast-pill absolute left-1/2 bottom-[86px] z-30 flex items-center gap-2 px-3.5 py-2 rounded-full bg-[var(--surface-3)] border border-[var(--border-strong)] shadow-xl whitespace-nowrap">
+        <span id="toastDot" class="w-1.5 h-1.5 rounded-full bg-[var(--text)]"></span>
+        <span id="toastText" class="text-[12.5px] font-medium text-[var(--text)] tracking-[-0.01em]">Copied</span>
+      </div>
+
+      <!-- 7. BOTTOM FLOATING PILL TAB BAR -->
+      <nav aria-label="Primary navigation"
+           class="absolute left-3 right-3 bottom-3 z-20 rounded-[26px] bg-[var(--surface-1)]/95 backdrop-blur-md border border-[var(--border)] px-1.5 py-1.5 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.88)]">
+        <div class="grid grid-cols-5 items-center">
+          <button type="button" data-tab="Home"
+                  class="nav-tab pressable flex flex-col items-center justify-center gap-1 py-1.5 rounded-[18px] text-[var(--text-muted)]">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 10.5L12 3l9 7.5" />
+              <path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5" />
+            </svg>
+            <span class="text-[10.5px] leading-none font-medium">Home</span>
+          </button>
+
+          <button type="button" data-tab="Lounge" aria-current="page"
+                  class="nav-tab pressable flex flex-col items-center justify-center gap-1 py-1 rounded-[18px] text-[var(--text)]">
+            <span class="px-3 py-1 rounded-[12px] flex items-center justify-center"
+                  style="background-color: var(--tab-active-bg); color: var(--tab-active-fg);">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 11V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4" />
+                <path d="M2 12a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v2h10v-2a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5z" />
+              </svg>
+            </span>
+            <span class="text-[10.5px] leading-none font-semibold text-[var(--text)]">Lounge</span>
+          </button>
+
+          <button type="button" data-tab="Game"
+                  class="nav-tab pressable flex flex-col items-center justify-center gap-1 py-1.5 rounded-[18px] text-[var(--text-muted)]">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.5" y="6.5" width="19" height="11" rx="5.5" />
+              <path d="M7.5 12h3M9 10.5v3" />
+              <circle cx="15.5" cy="11" r="0.85" fill="currentColor" stroke="none" />
+              <circle cx="17.5" cy="13" r="0.85" fill="currentColor" stroke="none" />
+            </svg>
+            <span class="text-[10.5px] leading-none font-medium">Game</span>
+          </button>
+
+          <button type="button" data-tab="Market"
+                  class="nav-tab pressable flex flex-col items-center justify-center gap-1 py-1.5 rounded-[18px] text-[var(--text-muted)]">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="20" r="1.25" />
+              <circle cx="17.5" cy="20" r="1.25" />
+              <path d="M2.5 4h2.8l2.1 10.5a1.5 1.5 0 0 0 1.5 1.2h8.7a1.5 1.5 0 0 0 1.45-1.15L20.5 8H6.2" />
+            </svg>
+            <span class="text-[10.5px] leading-none font-medium">Market</span>
+          </button>
+
+          <button type="button" data-tab="Profile"
+                  class="nav-tab pressable flex flex-col items-center justify-center gap-1 py-1.5 rounded-[18px] text-[var(--text-muted)]">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="8" r="3.8" />
+              <path d="M5 20a7 7 0 0 1 14 0" />
+            </svg>
+            <span class="text-[10.5px] leading-none font-medium">Profile</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- 8. INTERACTIVE SLIDE-IN COMMUNITY DRAWER -->
+      <div id="communityDrawer" class="drawer-backdrop absolute inset-0 z-40 bg-[var(--scrim)]">
+        <aside role="dialog" aria-modal="true" aria-label="Community menu"
+               class="drawer-panel absolute top-0 left-0 bottom-0 w-[76%] max-w-[285px] bg-[var(--surface-1)] border-r border-[var(--border)] flex flex-col p-4">
+          <div class="flex items-center justify-between pb-4 border-b border-[var(--border)]">
+            <div>
+              <p class="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Lounge</p>
+              <h2 class="text-[17px] font-semibold tracking-[-0.015em] text-[var(--text)]">Community</h2>
+            </div>
+            <button id="closeDrawerBtn" type="button" aria-label="Close menu"
+                    class="pressable pressable-icon w-8 h-8 rounded-full bg-[var(--surface-3)] text-[var(--text-secondary)] flex items-center justify-center">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="mt-3 flex flex-col gap-1.5">
+            <button type="button" data-drawer="Global Chat"
+                    class="drawer-item pressable w-full px-3 py-3 rounded-[13px] flex items-center gap-3 text-left text-[var(--text-secondary)] hover:bg-[var(--surface-2)]">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-2.9-.38-4.1-1.05L3 20.5l1.55-4.3A8.5 8.5 0 1 1 21 11.5z" />
+              </svg>
+              <span class="text-[14px] font-medium">Global Chat</span>
+            </button>
+
+            <button type="button" data-drawer="Music Room"
+                    class="drawer-item pressable w-full px-3 py-3 rounded-[13px] bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-between text-left text-[var(--text)]">
+              <span class="flex items-center gap-3">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18V5l12-2v13" />
+                  <circle cx="6" cy="18" r="3" />
+                  <circle cx="18" cy="16" r="3" />
+                </svg>
+                <span class="text-[14px] font-semibold">Music Room</span>
+              </span>
+            </button>
+
+            <button type="button" data-drawer="Leaderboard"
+                    class="drawer-item pressable w-full px-3 py-3 rounded-[13px] flex items-center gap-3 text-left text-[var(--text-secondary)] hover:bg-[var(--surface-2)]">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 21V11M16 21V7M12 21V3" />
+              </svg>
+              <span class="text-[14px] font-medium">Leaderboard</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- CREATE ROOM MODAL DIALOG -->
+      <div id="createModal" class="modal-backdrop absolute inset-0 z-40 bg-[var(--scrim)] flex items-center justify-center p-5">
+        <div role="dialog" aria-modal="true" aria-labelledby="createTitle"
+             class="modal-card w-full max-w-[332px] rounded-[22px] bg-[var(--surface-1)] border border-[var(--border-strong)] p-5 shadow-2xl">
+          <h2 id="createTitle" class="text-[17.5px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--text)]">
+            Create a room
+          </h2>
+          <p class="mt-1.5 text-[13px] leading-[1.45] text-[var(--text-muted)]">
+            Name your room, or leave it blank and we will pick one.
+          </p>
+
+          <input id="roomNameInput" type="text" maxlength="40" autocomplete="off"
+                 placeholder="e.g. Late Night Phonk" aria-label="Room name (optional)"
+                 class="mt-4 w-full h-11 px-3.5 rounded-[12px] bg-[var(--bg)] border border-[var(--border)] text-[14.5px] text-[var(--text)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--border-strong)] transition-colors" />
+
+          <div class="mt-4 flex items-center gap-2.5">
+            <button id="cancelCreateBtn" type="button"
+                    class="pressable flex-1 h-11 rounded-[12px] bg-[var(--surface-3)] border border-[var(--border)] text-[14px] font-semibold text-[var(--text)]">
+              Cancel
+            </button>
+            <button id="confirmCreateBtn" type="button"
+                    class="pressable flex-1 h-11 rounded-[12px] text-[14px] font-semibold"
+                    style="background-color: var(--cta-bg); color: var(--cta-fg);">
+              Create
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const htmlEl = document.documentElement;
+
+      const menuBtn = $('menuBtn');
+      const createRoomBtn = $('createRoomBtn');
+      const joinCapsule = $('joinCapsule');
+      const joinInput = $('joinInput');
+      const joinBtn = $('joinBtn');
+      const joinError = $('joinError');
+
+      const communityDrawer = $('communityDrawer');
+      const closeDrawerBtn = $('closeDrawerBtn');
+
+      const createModal = $('createModal');
+      const roomNameInput = $('roomNameInput');
+      const cancelCreateBtn = $('cancelCreateBtn');
+      const confirmCreateBtn = $('confirmCreateBtn');
+
+      const toastEl = $('toast');
+      const toastText = $('toastText');
+      const toastDot = $('toastDot');
+
+      /* ============================================================
+         TOAST & IFRAME-SAFE CLIPBOARD
+         ============================================================ */
+      let toastTimer = null;
+
+      function showToast(msg, tone = 'default') {
+        try {
+          toastText.textContent = msg;
+          toastDot.style.backgroundColor = tone === 'danger' ? 'var(--danger)' : 'var(--text)';
+          toastEl.classList.add('show');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2100);
+        } catch (_) {}
+      }
+
+      function copyToClipboard(text) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          ta.style.pointerEvents = 'none';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (_) {}
+      }
+
+      function genRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 5; i++) {
+          out += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return out;
+      }
+
+      /* ============================================================
+         THEME SWITCHER (Monochrome / Crimson Studio)
+         ============================================================ */
+      document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const theme = btn.getAttribute('data-theme-btn');
+          htmlEl.setAttribute('data-theme', theme);
+          document.querySelectorAll('[data-theme-btn]').forEach((b) => {
+            b.classList.toggle('active', b === btn);
+          });
+          updateJoinVisual();
+        });
+      });
+
+      /* ============================================================
+         COMMANDS COPY & TAB BAR FEEDBACK
+         ============================================================ */
+      document.querySelectorAll('.cmd-row').forEach((row) => {
+        row.addEventListener('click', () => {
+          const cmd = row.getAttribute('data-cmd') || '';
+          copyToClipboard(cmd);
+          showToast(`Copied "${cmd.trim()}"`);
+        });
+      });
+
+      document.querySelectorAll('.nav-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const name = tab.getAttribute('data-tab');
+          if (name === 'Lounge') return;
+          showToast(`${name} tab`);
+        });
+      });
+
+      /* ============================================================
+         COMMUNITY DRAWER
+         ============================================================ */
+      const openDrawer = () => communityDrawer.classList.add('open');
+      const closeDrawer = () => communityDrawer.classList.remove('open');
+
+      menuBtn.addEventListener('click', openDrawer);
+      closeDrawerBtn.addEventListener('click', closeDrawer);
+      communityDrawer.addEventListener('click', (e) => {
+        if (e.target === communityDrawer) closeDrawer();
+      });
+
+      document.querySelectorAll('.drawer-item').forEach((item) => {
+        item.addEventListener('click', () => {
+          const label = item.getAttribute('data-drawer');
+          closeDrawer();
+          if (label !== 'Music Room') showToast(`Opened ${label}`);
+        });
+      });
+
+      /* ============================================================
+         CREATE ROOM MODAL
+         ============================================================ */
+      function openCreateModal() {
+        roomNameInput.value = '';
+        createModal.classList.add('open');
+        setTimeout(() => {
+          try { roomNameInput.focus(); } catch (_) {}
+        }, 120);
+      }
+
+      function closeCreateModal() {
+        createModal.classList.remove('open');
+      }
+
+      function handleCreateRoom() {
+        const custom = roomNameInput.value.trim();
+        const code = genRoomCode();
+        closeCreateModal();
+        showToast(custom ? `Created "${custom}" · ${code}` : `Room created · Code ${code}`);
+      }
+
+      createRoomBtn.addEventListener('click', openCreateModal);
+      cancelCreateBtn.addEventListener('click', closeCreateModal);
+      confirmCreateBtn.addEventListener('click', handleCreateRoom);
+      createModal.addEventListener('click', (e) => {
+        if (e.target === createModal) closeCreateModal();
+      });
+      roomNameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); closeCreateModal(); }
+        if (e.key === 'Enter') { e.preventDefault(); handleCreateRoom(); }
+      });
+
+      /* ============================================================
+         JOIN WITH CODE CAPSULE
+         ============================================================ */
+      let joining = false;
+
+      function updateJoinVisual() {
+        const len = joinInput.value.trim().length;
+        joinInput.style.letterSpacing = len > 0 ? '0.14em' : 'normal';
+        if (len >= 5) {
+          joinBtn.style.backgroundColor = 'var(--join-ready-bg)';
+          joinBtn.style.color = 'var(--join-ready-fg)';
+          joinBtn.style.borderColor = 'transparent';
+        } else {
+          joinBtn.style.backgroundColor = 'var(--surface-3)';
+          joinBtn.style.color = 'var(--text-secondary)';
+          joinBtn.style.borderColor = 'var(--border)';
+        }
+      }
+
+      function clearJoinError() {
+        joinError.classList.add('hidden');
+        joinError.textContent = '';
+        joinCapsule.classList.remove('is-invalid');
+        joinInput.setAttribute('aria-invalid', 'false');
+      }
+
+      function triggerJoinError(message) {
+        joinError.textContent = message;
+        joinError.classList.remove('hidden');
+        joinCapsule.classList.add('is-invalid');
+        joinInput.setAttribute('aria-invalid', 'true');
+        joinCapsule.classList.remove('shake');
+        void joinCapsule.offsetWidth;
+        joinCapsule.classList.add('shake');
+        try { joinInput.focus(); } catch (_) {}
+      }
+
+      function handleJoin() {
+        if (joining) return;
+        const code = joinInput.value.trim().toUpperCase();
+        if (!code) {
+          triggerJoinError('Enter a room code to join.');
+          return;
+        }
+        if (code.length < 5) {
+          triggerJoinError('Room codes are 5–6 characters.');
+          return;
+        }
+        clearJoinError();
+        joining = true;
+        joinBtn.textContent = 'Joining…';
+        joinBtn.disabled = true;
+
+        setTimeout(() => {
+          joining = false;
+          joinBtn.textContent = 'Join';
+          joinBtn.disabled = false;
+          joinInput.value = '';
+          updateJoinVisual();
+          showToast(`Joining room ${code}…`);
+        }, 400);
+      }
+
+      joinInput.addEventListener('input', () => {
+        const clean = joinInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        if (joinInput.value !== clean) joinInput.value = clean;
+        updateJoinVisual();
+        if (!joinError.hidden) clearJoinError();
+      });
+
+      joinInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleJoin();
+        }
+      });
+
+      joinBtn.addEventListener('click', handleJoin);
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (createModal.classList.contains('open')) closeCreateModal();
+        else if (communityDrawer.classList.contains('open')) closeDrawer();
+      });
+
+      updateJoinVisual();
+    })();
+  </script>
+</body>
+</html>
+```
