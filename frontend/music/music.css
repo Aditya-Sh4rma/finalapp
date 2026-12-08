@@ -2198,13 +2198,6 @@
 .mr-room-page .mr-ctrl-end svg { width: 22px; height: 22px; }
 .mr-room-page .mr-ctrl.busy { opacity: .6; }
 .mr-room-page .mr-controls.is-disabled { opacity: .45; }
-.mr-room-page .mr-host-note {
-  margin-top: 20px;
-  color: var(--text-muted);
-  font-size: 14px;
-  font-weight: 400;
-  text-align: center;
-}
 
 .mr-room-page .mr-queue-wrap {
   flex: 1;
@@ -2597,11 +2590,6 @@
   color: var(--text);
   font-size: 14px;
   font-weight: 400;
-}
-.mr-room-page .mr-slash-host {
-  flex: 0 0 auto;
-  color: var(--text-muted);
-  font-size: 12px;
 }
 
 .mr-room-page .mr-composer {

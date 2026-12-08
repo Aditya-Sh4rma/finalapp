@@ -45,12 +45,13 @@ def cmd_help(room: dict) -> None:
         "I'm Lumine, the room DJ. Here is what I can do:\n"
         "/play <song>: play now or add to the queue\n"
         "/vplay <song>: play the video version\n"
-        "/skip: skip the current song (host only)\n"
-        "/pause: pause or resume (host only)\n"
-        "/end: stop playback and clear the queue (host only)\n"
+        "/skip: skip the current song\n"
+        "/pause: pause or resume\n"
+        "/end: stop playback and clear the queue\n"
         "/queue: see what is playing and what is next\n"
         "/np: show the current song\n"
         "/room: room code, host and listener count\n"
+        "Anyone in the room can control playback. "
         "You can also type normally, like: play <song>, queue, pause.")
 
 
@@ -108,15 +109,13 @@ def cmd_room(room: dict, user: dict) -> None:
     room["last_activity"] = utcnow()
     host = room["members"].get(room["host_id"], {}).get("name") or "Unknown"
     listeners = len(room["members"])
-    is_host = room["host_id"] == user["id"]
     lines = [
         f"Room code: {room['code']}",
         f"Host: {host}",
         f"Listeners: {listeners}",
         "Share the code (or invite from the header) so friends can join.",
+        "Anyone in the room can use /skip, /pause and /end.",
     ]
-    if is_host:
-        lines.append("You are the host. /end stops playback for everyone.")
     rooms.lumine_msg(room, "room", "\n".join(lines))
 
 
@@ -229,11 +228,6 @@ async def _chat_dispatch(room: dict, user: dict, text: str) -> None:
     if clean in ("stop", "stop music", "end", "band karo", "band kar do"):
         if room["current"] is None and not room["queue"]:
             rooms.lumine_msg(room, "system", "Nothing is playing right now.")
-        elif room["host_id"] != user["id"]:
-            host = room["members"].get(room["host_id"], {}).get("name") or "the host"
-            rooms.lumine_msg(
-                room, "system",
-                f"Only the host ({host}) can stop playback. Ask them to use /end.")
         else:
             await cmd_end(room, user)
         return
@@ -520,10 +514,6 @@ async def cmd_skip(room: dict, user: dict) -> None:
     uname = room["members"].get(uid, {}).get("name") or "Listener"
     room["last_activity"] = utcnow()
 
-    if room["host_id"] != uid:
-        rooms.lumine_msg(room, "system", "Only the host can use /skip.")
-        return
-
     if room["current"] is None:
         # FIX: pending play window me skip — song load ho rahi hai,
         # "Nothing is playing" confusing tha. Clear message do.
@@ -550,10 +540,6 @@ async def cmd_pause(room: dict, user: dict) -> None:
     uname = room["members"].get(uid, {}).get("name") or "Listener"
     room["last_activity"] = utcnow()
 
-    if room["host_id"] != uid:
-        rooms.lumine_msg(room, "system", "Only the host can use /pause.")
-        return
-
     if room["current"] is None:
         if room.get("_pending_play"):
             rooms.lumine_msg(room, "system",
@@ -577,13 +563,7 @@ async def cmd_pause(room: dict, user: dict) -> None:
 
 async def cmd_end(room: dict, user: dict) -> None:
     uid = user["id"]
-
-    if room["host_id"] != uid:
-        host = room["members"].get(room["host_id"], {}).get("name") or "the host"
-        rooms.lumine_msg(
-            room, "system",
-            f"Only the host can stop playback. Ask {host} to use /end.")
-        return
+    uname = room["members"].get(uid, {}).get("name") or "Listener"
 
     room["last_activity"] = utcnow()
     # stop_all() gen bump karta hai — in-flight /play download
@@ -593,4 +573,4 @@ async def cmd_end(room: dict, user: dict) -> None:
     await player.stop_all(room)
     rooms.lumine_msg(
         room, "end",
-        "Lumine ended the music.")
+        f"Music stopped by {uname}.")

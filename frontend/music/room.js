@@ -549,10 +549,6 @@ export async function render(container, params) {
   }
 
   const controls = el('div', { class: 'mr-controls' }, skipB, pauseB, endB);
-  const hostOnlyNote = el('div', {
-    class: 'mr-host-note',
-    text: 'Only the host controls playback.',
-  });
 
   const queueCount = el('span', { class: 'mr-queue-count', text: '0 songs' });
   const queueEl = el('div', { class: 'mr-queue' });
@@ -602,11 +598,11 @@ export async function render(container, params) {
   }, svgIcon(P_SEND));
 
   const SLASH_COMMANDS = [
-    { cmd: '/play', desc: 'Play or queue audio', host: false },
-    { cmd: '/vplay', desc: 'Play or queue video', host: false },
-    { cmd: '/skip', desc: 'Skip current song', host: true },
-    { cmd: '/pause', desc: 'Pause or resume playback', host: true },
-    { cmd: '/end', desc: 'Stop playback and clear the queue', host: true },
+    { cmd: '/play', desc: 'Play or queue audio' },
+    { cmd: '/vplay', desc: 'Play or queue video' },
+    { cmd: '/skip', desc: 'Skip current song' },
+    { cmd: '/pause', desc: 'Pause or resume playback' },
+    { cmd: '/end', desc: 'Stop playback and clear the queue' },
   ];
   const slashList = el('div', { class: 'mr-slash-list', hidden: true });
 
@@ -630,7 +626,6 @@ export async function render(container, params) {
       },
         el('span', { class: 'mr-slash-cmd', text: c.cmd }),
         el('span', { class: 'mr-slash-desc', text: c.desc }),
-        c.host ? el('span', { class: 'mr-slash-host', text: 'Host only' }) : null,
       );
       return row;
     }));
@@ -730,7 +725,7 @@ export async function render(container, params) {
   });
 
   const stage = el('div', { class: 'mr-stage' },
-    screen, songInfo, controls, hostOnlyNote, queueWrap);
+    screen, songInfo, controls, queueWrap);
 
   root.append(header, stage, chatFAB, chatScrim, chatPanel);
 
@@ -840,9 +835,7 @@ export async function render(container, params) {
     reconnecting = false;
     paintHeaderSub();
 
-    const isHost = myId != null && room.host_id === myId;
-    controls.style.display = isHost ? '' : 'none';
-    hostOnlyNote.style.display = isHost ? 'none' : '';
+    controls.style.display = '';
     const hasCurrent = !!room.current;
     controls.classList.toggle('is-disabled', !hasCurrent);
     skipB.disabled = !hasCurrent;
@@ -1164,8 +1157,7 @@ export async function render(container, params) {
     const seen = new Set();
     const frag = document.createDocumentFragment();
     q.forEach((s) => {
-      const canRemove = myId != null
-        && (lastState?.host_id === myId || s.added_by === myId);
+      const canRemove = myId != null;
       let entry = queueRows.get(s.video_id);
       if (entry) {
         const sig = JSON.stringify([s.title, s.duration, s.thumbnail,

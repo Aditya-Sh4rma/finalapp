@@ -49,3 +49,57 @@ def test_non_private_or_other_commands_are_ignored(monkeypatch):
         "chat": {"id": 42, "type": "private"},
     })) is False
     assert calls == []
+
+
+def test_group_play_creates_public_room_with_join_button(monkeypatch):
+    from backend.app.music import rooms
+
+    monkeypatch.setattr(rooms, "ROOMS", {})
+    monkeypatch.setattr(bot_notify, "_group_locks", {})
+    calls = []
+
+    async def fake_api(method, payload):
+        calls.append((method, payload))
+        return {"message_id": 77}
+
+    monkeypatch.setattr(bot_notify, "_api", fake_api)
+
+    pending = []
+
+    def fake_spawn(coro):
+        pending.append(coro)
+        coro.close()
+
+    monkeypatch.setattr(bot_notify, "_spawn_group", fake_spawn)
+
+    message = {
+        "text": "/play Kesariya",
+        "from": {"id": 42, "is_bot": False, "first_name": "Aarav"},
+        "chat": {"id": -100123, "type": "supergroup", "title": "Music"},
+    }
+    assert asyncio.run(bot_notify.handle_message_update(message)) is True
+
+    assert len(rooms.ROOMS) == 1
+    room = next(iter(rooms.ROOMS.values()))
+    assert room["host_id"] == 42
+    assert room["group_chat_id"] == -100123
+    assert room["visibility"] == "public"
+    assert room["members"][42]["name"] == "Aarav"
+    assert len(pending) == 1
+    assert len(calls) == 1
+    method, payload = calls[0]
+    assert method == "sendMessage"
+    assert "Kesariya" in payload["text"]
+    button = payload["reply_markup"]["inline_keyboard"][0][0]
+    assert button["text"] == "🎵 Join Room"
+    assert "startapp=join_" in button["url"]
+
+    calls.clear()
+    assert asyncio.run(bot_notify.handle_message_update({
+        **message, "text": "/play Another Song",
+    })) is True
+    assert len(rooms.ROOMS) == 1
+    method, payload = calls[0]
+    assert method == "sendMessage"
+    assert "already live" in payload["text"]
+    assert "won't" in payload["text"]

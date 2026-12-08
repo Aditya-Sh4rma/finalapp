@@ -296,7 +296,7 @@ async function bootstrap() {
     { pattern: '/spin', page: lazyPage(() => import('./pages/spin.js?v=20261208a')) },
     { pattern: '/spin/play', page: lazyPage(() => import('./pages/spin.js?v=20261208a'), 'renderPlay') },
     { pattern: '/music', page: lazyPage(() => import('../music/lobby.js?v=20261208a')) },
-    { pattern: '/music/room/:id', page: lazyPage(() => import('../music/room.js?v=20261208a')) },
+    { pattern: '/music/room/:id', page: lazyPage(() => import('../music/room.js?v=20261208c')) },
     { pattern: '/auction', page: lazyPage(() => import('./pages/auction.js?v=20261208a')) },
     { pattern: '/auction/:id', page: lazyPage(() => import('./pages/auctionDetail.js?v=20261208a')) },
     { pattern: '/create-auction', page: lazyPage(() => import('./pages/createAuction.js?v=20261208a')) },

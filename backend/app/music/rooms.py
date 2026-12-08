@@ -53,7 +53,8 @@ def _default_name(host: dict) -> str:
 
 
 def _new_room(rid: str, host: dict, name: str | None,
-              visibility: str = "private") -> dict:
+              visibility: str = "private",
+              group_chat_id: int | None = None) -> dict:
     return {
         "id": rid,
         "code": _code(),
@@ -62,6 +63,10 @@ def _new_room(rid: str, host: dict, name: str | None,
         "visibility": ("private"
                        if str(visibility or "").strip().lower() == "private"
                        else "public"),
+        # Telegram group that started this room. Kept in memory alongside the
+        # room: once the room is gone a new /play in the group creates a new
+        # one. Group messages never touch the queue after this point.
+        "group_chat_id": group_chat_id,
         "invites": {},
         "members": {},
         "queue": [],
@@ -81,6 +86,14 @@ def _new_room(rid: str, host: dict, name: str | None,
 def find_room_of(user_id: int) -> dict | None:
     for r in ROOMS.values():
         if user_id in r["members"] or r["host_id"] == user_id:
+            return r
+    return None
+
+
+def find_group_room(chat_id: int) -> dict | None:
+    """Live room started from this Telegram group, if any."""
+    for r in ROOMS.values():
+        if r.get("group_chat_id") == chat_id and len(r["members"]) > 0:
             return r
     return None
 
@@ -111,26 +124,44 @@ def _member(user: dict) -> dict:
 
 
 async def create(host: dict, name: str | None = None,
-                 visibility: str = "private") -> dict:
+                 visibility: str = "private",
+                 group_chat_id: int | None = None) -> dict:
+    if group_chat_id is not None:
+        existing = find_group_room(group_chat_id)
+        if existing is not None:
+            return existing
     live = [r for r in ROOMS.values() if len(r["members"]) > 0]
     if len(live) >= MAX_ROOMS:
         raise RoomError(503, "ROOMS_BUSY", "Too many rooms right now, try again soon")
     for r in ROOMS.values():
         if r["host_id"] == host["id"] and len(r["members"]) > 0:
+            if group_chat_id is not None:
+                if r.get("group_chat_id") not in (None, group_chat_id):
+                    raise RoomError(
+                        409, "ALREADY_HOSTING",
+                        "You already have a room in another group.")
+                if r.get("current") or r.get("queue"):
+                    raise RoomError(
+                        409, "ALREADY_HOSTING",
+                        "You already have a music room playing. End it before "
+                        "starting a group room.")
+                # Empty room from the lobby can become this group's room.
+                r["group_chat_id"] = group_chat_id
+                r["visibility"] = "public"
             return r
     for r in list(ROOMS.values()):
         if host["id"] in r["members"]:
             await _leave(r, host["id"])
     rid = f"mr{random.randint(10**11, 10**12 - 1)}"
-    room = _new_room(rid, host, name, visibility)
+    room = _new_room(rid, host, name, visibility, group_chat_id)
     room["members"][host["id"]] = _member(host)
     ROOMS[rid] = room
     return room
 
 
 async def invite(room: dict, inviter_id: int, user_ids: list[int]) -> list[int]:
-    if room["host_id"] != inviter_id:
-        raise RoomError(403, "HOST_ONLY", "Only the host can invite players")
+    if inviter_id not in room["members"]:
+        raise RoomError(403, "NOT_IN_ROOM", "You are not in this room")
     added = []
     invites = room.setdefault("invites", {})
     for raw in (user_ids or [])[:INVITE_MAX]:
@@ -145,7 +176,7 @@ async def invite(room: dict, inviter_id: int, user_ids: list[int]) -> list[int]:
     if added:
         from backend.app.services.harem import create_notification
         from backend.app.services import bot_notify
-        host_name = room["members"].get(inviter_id, {}).get("name") or "The host"
+        host_name = room["members"].get(inviter_id, {}).get("name") or "A listener"
         room_name = room.get("name") or "Music Room"
         for uid in added:
             try:

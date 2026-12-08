@@ -21,17 +21,17 @@ def _room():
 
 
 @pytest.mark.asyncio
-async def test_non_host_cannot_skip():
+async def test_guest_can_use_skip():
     room = _room()
     await commands.cmd_skip(room, {"id": 2})
-    assert room["chat"][-1]["text"] == "Only the host can use /skip."
+    assert room["chat"][-1]["text"] == "Nothing is playing right now"
 
 
 @pytest.mark.asyncio
-async def test_non_host_cannot_pause():
+async def test_guest_can_use_pause():
     room = _room()
     await commands.cmd_pause(room, {"id": 2})
-    assert room["chat"][-1]["text"] == "Only the host can use /pause."
+    assert room["chat"][-1]["text"] == "Nothing is playing right now"
 
 
 @pytest.mark.asyncio

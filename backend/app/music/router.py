@@ -294,8 +294,6 @@ async def remove_queue_item(rid: str, body: QueueRemoveBody,
     if index is None:
         raise ApiError(404, "NOT_IN_QUEUE", "That song is not in the queue")
     item = room["queue"][index]
-    if tg.id != room["host_id"] and item.get("added_by") != tg.id:
-        raise ApiError(403, "NOT_ALLOWED", "Only the host or the person who added it can remove this song")
     room["queue"].pop(index)
     room["last_activity"] = utcnow()
     rooms.broadcast(room)
