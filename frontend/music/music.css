@@ -1735,6 +1735,12 @@
   font-size: 14.5px; font-weight: 600;
   text-transform: uppercase;
 }
+.mrl-join-input:focus,
+.mrl-join-input:focus-visible {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+}
 .mrl-join-input::placeholder {
   color: var(--text-muted);
   font-weight: 400;
