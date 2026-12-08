@@ -223,8 +223,8 @@ export async function render(container, params) {
   const joinOverlay = el('button', {
     class: 'mr-join-overlay',
     type: 'button',
-    'aria-label': 'Tap to join playback',
-    text: 'Tap to join',
+    'aria-label': 'Tap to start playback',
+    text: 'Tap to play',
   });
 
   const screen = el('div', { class: 'mr-screen2' },
@@ -485,6 +485,21 @@ export async function render(container, params) {
         return;
       }
       haptic('medium');
+
+      /* Autoplay was blocked when the room opened and the song was still
+         silent when this tap started: use the tap to start playback instead
+         of pausing for everyone. Without this the first tap primed audio and
+         paused it in the same gesture, so users needed pause -> play. */
+      if (!cur.paused && !wasPlayingAtTapStart) {
+        audioUnlocked = true;
+        clearInterval(autoplayTimer);
+        autoplayTimer = null;
+        joinOverlay.classList.add('is-hidden');
+        unlockAudio();
+        ensurePlayback(cur);
+        return;
+      }
+
       const willPause = !cur.paused;
 
       /* Optimistic + instant: flip the icon and stop/start the local audio
@@ -797,8 +812,38 @@ export async function render(container, params) {
     navigate('/music');
   }
 
-  const anyTapUnlock = () => {
-    if (viewGen !== gen || audioUnlocked) return;
+  /* Actual local playback state. Server state can say "playing" while the
+     WebView blocked autoplay, so overlay/pause logic must look at the
+     element, not just room.current.paused. */
+  function localPlaybackActive() {
+    const cur = lastState && lastState.current;
+    if (!cur) return false;
+    if ((cur.mode || 'audio') === 'video') {
+      return !!(videoEl.getAttribute('src') && !videoEl.paused);
+    }
+    return isPlaying();
+  }
+
+  function syncJoinOverlay() {
+    const cur = lastState && lastState.current;
+    const blocked = !!(cur && !cur.paused && !localPlaybackActive());
+    joinOverlay.classList.toggle('is-hidden', !blocked);
+  }
+
+  let wasPlayingAtTapStart = false;
+  const notePlaybackAtTapStart = () => {
+    wasPlayingAtTapStart = localPlaybackActive();
+  };
+  window.addEventListener('pointerdown', notePlaybackAtTapStart, true);
+  onCleanup(() => window.removeEventListener('pointerdown', notePlaybackAtTapStart, true));
+
+  const anyTapUnlock = (e) => {
+    if (viewGen !== gen) return;
+    if (localPlaybackActive()) {
+      audioUnlocked = true;
+      joinOverlay.classList.add('is-hidden');
+      return;
+    }
     audioUnlocked = true;
     clearInterval(autoplayTimer);
     autoplayTimer = null;
@@ -900,8 +945,8 @@ export async function render(container, params) {
         applyMedia(cur);
       }
       songTitle.textContent = cur.title || 'Unknown';
-      joinOverlay.classList.toggle('is-hidden', audioUnlocked || !!cur.paused);
-      if (!audioUnlocked && !cur.paused) armAutoplayCheck();
+      syncJoinOverlay();
+      if (!cur.paused && !localPlaybackActive()) armAutoplayCheck();
       pDur.textContent = '-' + formatTime(cur.duration || 0);
       addedByEl.textContent = cur.played_by_name
         ? `Added by ${cur.played_by_name}`
@@ -1074,6 +1119,7 @@ export async function render(container, params) {
     pKnob.style.left = pct + '%';
     pTime.textContent = formatTime(Math.max(0, elapsed));
     if (dur > 0) pDur.textContent = '-' + formatTime(Math.max(0, dur - elapsed));
+    syncJoinOverlay();
   }, 1000);
   onCleanup(() => clearInterval(progressIv));
 
