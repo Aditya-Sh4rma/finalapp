@@ -51,7 +51,7 @@ def cmd_help(room: dict) -> None:
         "/queue: see what is playing and what is next\n"
         "/np: show the current song\n"
         "/room: room code, host and listener count\n"
-        "Anyone in the room can control playback. "
+        "Anyone in the room can control playback.\n"
         "You can also type normally, like: play <song>, queue, pause.")
 
 

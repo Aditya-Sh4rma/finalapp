@@ -382,7 +382,7 @@ async def handle_message_update(message: dict) -> bool:
         if command not in ("/play", "/vplay"):
             return False
         parts = text.split(maxsplit=1)
-        query = parts[1].strip() if len(parts) > 1 else ""
+        query = parts[1].strip()[:200] if len(parts) > 1 else ""
         if not query:
             await _api("sendMessage", {
                 "chat_id": int(chat_id),
