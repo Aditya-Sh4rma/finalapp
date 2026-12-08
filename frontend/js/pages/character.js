@@ -1,16 +1,16 @@
-import { coin } from '../coin.js?v=20261207b';
-import { api } from '../api.js?v=20261207b';
-import { store } from '../store.js?v=20261207b';
-import { navigate } from '../router.js?v=20261207b';
-import { el, icon, fmt, toast, confirmDialog, openSheet } from '../ui.js?v=20261207b';
-import { haptic } from '../tg.js?v=20261207b';
-import { openUserSearch } from '../userDirectory.js?v=20261207b';
+import { coin } from '../coin.js?v=20261207e';
+import { api } from '../api.js?v=20261207e';
+import { store } from '../store.js?v=20261207e';
+import { navigate } from '../router.js?v=20261207e';
+import { el, icon, fmt, toast, confirmDialog, openSheet } from '../ui.js?v=20261207e';
+import { haptic } from '../tg.js?v=20261207e';
+import { openUserSearch } from '../userDirectory.js?v=20261207e';
 import {
   copiesLabel,
   lockedCopiesMessage,
   normalizeSeries,
   rarityColorFor,
-} from '../characterDetailMeta.js?v=20261207b';
+} from '../characterDetailMeta.js?v=20261207e';
 
 const P_FAVORITE = '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/>';
 const P_SELL = '<circle cx="7.5" cy="7.5" r="1"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z"/>';

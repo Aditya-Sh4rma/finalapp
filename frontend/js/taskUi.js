@@ -1,4 +1,4 @@
-import { el, icon, fmt } from './ui.js?v=20261207b';
+import { el, icon, fmt } from './ui.js?v=20261207e';
 
 /* Inline task artwork from the finalapp task file. Keeping the SVGs here
    means the list never depends on a remote image and stays crisp at 44px. */

@@ -1,21 +1,21 @@
-import { api } from '../js/api.js?v=20261207b';
-import { store } from '../js/store.js?v=20261207b';
-import { el, icon, toast, openSheet } from '../js/ui.js?v=20261207b';
-import { navigate, onCleanup } from '../js/router.js?v=20261207b';
-import { haptic } from '../js/tg.js?v=20261207b';
-import { mountCommunityDrawer } from '../js/community.js?v=20261207b';
-import { initAudio, unlockAudio } from './audio.js?v=20261207b';
+import { api } from '../js/api.js?v=20261207e';
+import { store } from '../js/store.js?v=20261207e';
+import { el, icon, toast, copyText } from '../js/ui.js?v=20261207e';
+import { navigate, onCleanup } from '../js/router.js?v=20261207e';
+import { haptic } from '../js/tg.js?v=20261207e';
+import { mountCommunityDrawer } from '../js/community.js?v=20261207e';
+import { initAudio, unlockAudio } from './audio.js?v=20261207e';
 
 let viewGen = 0;
 let creating = false;
 let joining = false;
 
 const COMMANDS = [
-  ['/play', 'Play or queue audio', ''],
-  ['/vplay', 'Play or queue video', ''],
-  ['/skip', 'Skip current song', 'Host only'],
-  ['/pause', 'Pause or resume playback', 'Host only'],
-  ['/end', 'Stop the room playback', 'Host only'],
+  ['/play ', 'Play or queue a song'],
+  ['/vplay ', 'Stream a music video'],
+  ['/skip', 'Skip to the next track'],
+  ['/pause', 'Pause or resume'],
+  ['/end', 'Stop & clear the queue'],
 ];
 
 export async function render(container) {
@@ -36,18 +36,12 @@ export async function render(container) {
   document.addEventListener('pointerdown', unlockOnFirstTouch, true);
   onCleanup(() => document.removeEventListener('pointerdown', unlockOnFirstTouch, true));
 
+  /* Keep the shared three-line hamburger / Community drawer on the top left. */
   const menuBtn = el('button', {
     class: 'gc-menu-btn',
     type: 'button',
     'aria-label': 'Open community menu',
   }, icon('menu'));
-
-  const moreBtn = el('button', {
-    class: 'gc-menu-btn',
-    type: 'button',
-    'aria-label': 'More music room options',
-    'aria-haspopup': 'dialog',
-  }, icon('ellipsis'));
 
   mountCommunityDrawer({ menuBtn });
 
@@ -115,19 +109,26 @@ export async function render(container) {
   onCleanup(() => clearInterval(resumeIv));
 
   /* ---------- Create room ---------- */
-  const createLabel = el('span', { text: 'Create Room' });
+  const createTitle = el('span', { class: 'mrl-create-title', text: 'Create a room' });
+  const createSub = el('span', {
+    class: 'mrl-create-sub',
+    text: 'Start a private session & share the code',
+  });
   const createBtn = el('button', {
-    class: 'mr-create-btn',
+    class: 'mrl-create-card',
     type: 'button',
     onclick: () => showNameDialog(),
-  }, icon('plus'), createLabel);
+  },
+    el('span', { class: 'mrl-create-copy' }, createTitle, createSub),
+    el('span', { class: 'mrl-create-plus', 'aria-hidden': 'true' },
+      icon('plus', '', 2.1)));
 
   function createRoom(name) {
     if (creating) return;
     creating = true;
     createBtn.disabled = true;
     createBtn.setAttribute('aria-busy', 'true');
-    createLabel.textContent = 'Creating…';
+    createTitle.textContent = 'Creating…';
     haptic('medium');
     initAudio();
     unlockAudio();
@@ -141,7 +142,7 @@ export async function render(container) {
       creating = false;
       createBtn.disabled = false;
       createBtn.setAttribute('aria-busy', 'false');
-      createLabel.textContent = 'Create Room';
+      createTitle.textContent = 'Create a room';
     });
   }
 
@@ -160,7 +161,7 @@ export async function render(container) {
     const input = el('input', {
       class: 'mr-name-input',
       type: 'text',
-      placeholder: 'Room name (optional)',
+      placeholder: 'e.g. Late Night Phonk',
       maxlength: '40',
       autocomplete: 'off',
       'aria-label': 'Room name (optional)',
@@ -212,7 +213,7 @@ export async function render(container) {
 
   /* ---------- Join with code ---------- */
   const joinInput = el('input', {
-    class: 'mr-join-input',
+    class: 'mrl-join-input',
     id: 'mrl-join-code',
     type: 'text',
     maxlength: '6',
@@ -227,10 +228,12 @@ export async function render(container) {
 
   const joinLabel = el('span', { text: 'Join' });
   const joinBtn = el('button', {
-    class: 'mr-join-btn',
+    class: 'mrl-join-btn',
     type: 'button',
     onclick: () => joinRoom(),
   }, joinLabel);
+
+  const joinCapsule = el('div', { class: 'mrl-join-capsule' }, joinInput, joinBtn);
 
   const joinError = el('p', {
     class: 'mrl-join-error',
@@ -238,18 +241,27 @@ export async function render(container) {
     hidden: true,
   });
 
+  function updateJoinVisual() {
+    const value = joinInput.value.trim();
+    joinCapsule.classList.toggle('has-value', value.length > 0);
+    joinBtn.classList.toggle('is-ready', value.length >= 5);
+  }
+
   function clearJoinError() {
     joinError.hidden = true;
     joinError.textContent = '';
-    joinInput.classList.remove('is-invalid');
+    joinCapsule.classList.remove('is-invalid', 'shake');
     joinInput.setAttribute('aria-invalid', 'false');
   }
 
   function showJoinError(message) {
     joinError.textContent = message;
     joinError.hidden = false;
-    joinInput.classList.add('is-invalid');
+    joinCapsule.classList.add('is-invalid');
     joinInput.setAttribute('aria-invalid', 'true');
+    joinCapsule.classList.remove('shake');
+    void joinCapsule.offsetWidth;
+    joinCapsule.classList.add('shake');
     haptic('error');
   }
 
@@ -260,13 +272,19 @@ export async function render(container) {
     joinBtn.classList.toggle('busy', busy);
     joinBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
     joinLabel.textContent = busy ? 'Joining…' : 'Join';
+    if (!busy) updateJoinVisual();
   }
 
   async function joinRoom() {
     if (joining) return;
     const code = joinInput.value.trim().toUpperCase();
     if (!code) {
-      showJoinError('Enter a room code.');
+      showJoinError('Enter a room code to join.');
+      try { joinInput.focus(); } catch (_) {}
+      return;
+    }
+    if (code.length < 5) {
+      showJoinError('Room codes are 5–6 characters.');
       try { joinInput.focus(); } catch (_) {}
       return;
     }
@@ -290,6 +308,7 @@ export async function render(container) {
   joinInput.addEventListener('input', () => {
     const clean = joinInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
     if (joinInput.value !== clean) joinInput.value = clean;
+    updateJoinVisual();
     if (!joinError.hidden) clearJoinError();
   });
 
@@ -297,101 +316,40 @@ export async function render(container) {
     if (e.key === 'Enter') { e.preventDefault(); joinRoom(); }
   });
 
-  /* ---------- More menu and sheets ---------- */
-  function sheetHead(title) {
-    return el('div', { class: 'mr-sheet-head' },
-      el('h2', { class: 'mr-sheet-title', text: title }));
+  /* ---------- Commands card ---------- */
+  function commandRow(cmd, desc) {
+    return el('button', {
+      class: 'mrl-cmd-row',
+      type: 'button',
+      'data-cmd': cmd,
+      onclick: () => {
+        haptic('light');
+        copyText(cmd, `Copied "${cmd}"`);
+      },
+    },
+      el('code', { class: 'mrl-cmd-code', text: cmd.trim() }),
+      el('span', { class: 'mrl-cmd-desc', text: desc }));
   }
 
-  function openCommandsSheet() {
-    const list = el('div', { class: 'mr-cmd-list' });
-    for (const [cmd, desc, note] of COMMANDS) {
-      list.append(el('div', { class: 'mr-cmd-row' },
-        el('code', { class: 'mr-cmd-code', text: cmd }),
-        el('span', { class: 'mr-cmd-desc' },
-          desc,
-          note ? el('span', { class: 'mr-cmd-note', text: note }) : null)));
-    }
-    openSheet(el('div', { class: 'mr-sheet-body' },
-      sheetHead('Commands'),
-      el('p', {
-        class: 'mr-sheet-sub',
-        text: 'Type these in the room chat while music is playing.',
-      }),
-      list), { sheetClass: 'mr-sheet' });
-  }
-
-  function openHowSheet() {
-    const steps = [
-      ['Create or join', 'Create a room, or enter a room code to join a friend.'],
-      ['Share the code', 'Send the room code to anyone you want to listen with.'],
-      ['Start the music', 'Inside the room, type /play and a song name in chat.'],
-    ];
-    const list = el('ol', { class: 'mr-how-list' });
-    steps.forEach(([title, text], i) => {
-      list.append(el('li', { class: 'mr-how-step' },
-        el('span', { class: 'mr-how-num', text: String(i + 1) }),
-        el('div', { class: 'mr-how-copy' },
-          el('h3', { text: title }),
-          el('p', { text }))));
-    });
-    openSheet(el('div', { class: 'mr-sheet-body' },
-      sheetHead('How It Works'),
-      list,
-      el('p', {
-        class: 'mr-sheet-note',
-        text: 'The host controls playback. Anyone in the room can queue a song.',
-      })), { sheetClass: 'mr-sheet' });
-  }
-
-  async function refreshRoomInfo() {
-    haptic('light');
-    await loadMine(true);
-    toast('Music room refreshed');
-  }
-
-  function openMoreMenu() {
-    haptic('light');
-    const content = el('div', { class: 'mr-menu-sheet' },
-      el('div', { class: 'mr-sheet-head' },
-        el('h2', { class: 'mr-sheet-title', text: 'Music Room' })));
-    const ov = openSheet(content, { sheetClass: 'mr-sheet mr-menu-pop' });
-    if (!ov) return;
-
-    const rows = [
-      ['terminal', 'Commands', openCommandsSheet],
-      ['info', 'How It Works', openHowSheet],
-      ['refresh-cw', 'Refresh', refreshRoomInfo],
-    ];
-    for (const [iconName, label, action] of rows) {
-      const row = el('button', {
-        class: 'mr-menu-row',
-        type: 'button',
-        onclick: () => {
-          haptic('light');
-          ov.close();
-          action();
-        },
-      }, icon(iconName), el('span', { text: label }));
-      content.append(row);
-    }
-  }
-
-  moreBtn.addEventListener('click', openMoreMenu);
-  onCleanup(() => moreBtn.removeEventListener('click', openMoreMenu));
+  const commandsCard = el('section', {
+    class: 'mrl-commands',
+    'aria-label': 'Room commands',
+  },
+    el('div', { class: 'mrl-commands-head' },
+      el('span', { class: 'mrl-commands-title', text: 'Commands' }),
+      el('span', { class: 'mrl-commands-note', text: 'Open to everyone' })),
+    el('div', { class: 'mrl-cmd-rows' },
+      ...COMMANDS.map(([cmd, desc]) => commandRow(cmd, desc))));
 
   /* ---------- Layout ---------- */
   root.append(
-    el('header', { class: 'mrl-head' },
-      menuBtn,
-      el('h1', { class: 'mrl-head-title', text: 'Music Room' }),
-      moreBtn),
+    el('header', { class: 'mrl-head' }, menuBtn),
     el('div', { class: 'mrl-scroll' },
-      el('section', { class: 'mrl-intro' },
-        el('h2', { class: 'mrl-intro-title', text: 'Music Room' }),
+      el('section', { class: 'mrl-hero' },
+        el('h1', { class: 'mrl-hero-title', text: 'Music Room' }),
         el('p', {
-          class: 'mrl-intro-sub',
-          text: 'Listen to music together with your friends.',
+          class: 'mrl-hero-sub',
+          text: 'Private rooms to listen together in sync.',
         })),
       resumeWrap,
       createBtn,
@@ -401,8 +359,9 @@ export async function render(container) {
           for: 'mrl-join-code',
           text: 'Join with code',
         }),
-        el('div', { class: 'mrl-join-row' },
-          joinInput,
-          joinBtn),
-        joinError)));
+        joinCapsule,
+        joinError),
+      commandsCard));
+
+  updateJoinVisual();
 }

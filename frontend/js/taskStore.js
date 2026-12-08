@@ -1,4 +1,4 @@
-import { api } from './api.js?v=20261207b';
+import { api } from './api.js?v=20261207e';
 
 const CACHE_MS = 60_000;
 let listCache = null;

@@ -1,11 +1,11 @@
-import { api } from '../api.js?v=20261207b';
-import { store } from '../store.js?v=20261207b';
-import * as theme from '../theme.js?v=20261207b';
-import { navigate } from '../router.js?v=20261207b';
-import { haptic, syncChrome } from '../tg.js?v=20261207b';
-import { avatarEl, el, icon, openSheet, toast } from '../ui.js?v=20261207b';
-import { badgeEl } from '../badges.js?v=20261207b';
-import { openBadgeSheet } from '../premium.js?v=20261207b';
+import { api } from '../api.js?v=20261207e';
+import { store } from '../store.js?v=20261207e';
+import * as theme from '../theme.js?v=20261207e';
+import { navigate } from '../router.js?v=20261207e';
+import { haptic, syncChrome } from '../tg.js?v=20261207e';
+import { avatarEl, el, icon, openSheet, toast } from '../ui.js?v=20261207e';
+import { badgeEl } from '../badges.js?v=20261207e';
+import { openBadgeSheet } from '../premium.js?v=20261207e';
 
 const APP_VERSION = '1.0.0';
 
