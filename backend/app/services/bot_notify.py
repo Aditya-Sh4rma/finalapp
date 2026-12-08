@@ -249,26 +249,24 @@ def _group_room_text(room: dict, host_name: str, query: str,
                      state: str = "starting") -> str:
     name = _esc((host_name or "Someone").strip()[:32])
     code = _esc(room.get("code") or "")
+    title = query
     if state == "playing":
         title = (room.get("current") or {}).get("title") or query
-        return (f"🎵 <b>{name}</b> started a listening room.\n"
-                f"Now playing: <b>{_esc(title[:80])}</b>\n"
-                f"Room code: <code>{code}</code>\n"
-                "Tap Join Room to listen together.")
     if state == "failed":
-        return (f"🎵 <b>{name}</b> started a listening room.\n"
-                f"Couldn't start: <b>{_esc(query[:80])}</b>\n"
-                f"Room code: <code>{code}</code>\n"
+        return (f"{name} created a listening room!\n\n"
+                f"Couldn't start: {_esc(query[:80])}\n\n"
+                f'Room Code: "{code}"\n\n'
                 "Join the room and add another song in its chat.")
-    return (f"🎵 <b>{name}</b> started a listening room.\n"
-            f"Starting: <b>{_esc(query[:80])}</b>\n"
-            f"Room code: <code>{code}</code>\n"
-            "Tap Join Room to listen together.")
+    return (f"{name} created a listening room!\n\n"
+            f"Now Playing: {_esc(title[:80])}\n\n"
+            f'Room Code: "{code}"\n\n'
+            "Join the room and listen together!")
 
 
 async def send_group_room_active(chat_id: int, room: dict) -> None:
-    text = ("🎵 A listening room is already live in this group.\n"
-            f"Room code: <code>{_esc(room.get('code') or '')}</code>\n"
+    code = _esc(room.get("code") or "")
+    text = ("A listening room is already live in this group.\n\n"
+            f'Room Code: "{code}"\n\n'
             "Add more songs in the room chat — messages sent here won't "
             "be added to the queue.")
     await _api("sendMessage", {

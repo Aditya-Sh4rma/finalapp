@@ -106,6 +106,7 @@ export async function render(container, params) {
   onCleanup(() => { clearTimeout(endedNudge); offEnded(); });
 
   let audioUnlocked = false;
+  let autoplayTimer = null;
 
   let ws = null;
   let pollTimer = null;
@@ -358,6 +359,12 @@ export async function render(container, params) {
     if (pr && pr.then) {
       pr.then(() => {
         if (videoEl.readyState >= 3) setVBuf(false);
+        if (!audioUnlocked) {
+          audioUnlocked = true;
+          clearInterval(autoplayTimer);
+          autoplayTimer = null;
+          joinOverlay.classList.add('is-hidden');
+        }
       }).catch(() => {});
     }
     screen.classList.add('video-mode');
@@ -793,6 +800,8 @@ export async function render(container, params) {
   const anyTapUnlock = () => {
     if (viewGen !== gen || audioUnlocked) return;
     audioUnlocked = true;
+    clearInterval(autoplayTimer);
+    autoplayTimer = null;
     unlockAudio();
     joinOverlay.classList.add('is-hidden');
     if (lastState && lastState.current && !lastState.current.paused) {
@@ -805,6 +814,38 @@ export async function render(container, params) {
   };
   document.addEventListener('pointerdown', anyTapUnlock, true);
   onCleanup(() => document.removeEventListener('pointerdown', anyTapUnlock, true));
+
+  /* If the Telegram WebView allows autoplay (common when the Mini App was
+     opened by tapping a Join Room button), drop the "Tap to join" overlay
+     as soon as playback really starts. If autoplay is blocked the overlay
+     stays and the normal tap-to-unlock path takes over. */
+  function armAutoplayCheck() {
+    if (audioUnlocked) return;
+    clearInterval(autoplayTimer);
+    let tries = 0;
+    autoplayTimer = setInterval(() => {
+      if (viewGen !== gen || audioUnlocked || ++tries > 8) {
+        clearInterval(autoplayTimer);
+        autoplayTimer = null;
+        return;
+      }
+      const cur = lastState && lastState.current;
+      const videoPlaying = !!(videoEl.getAttribute('src') && !videoEl.paused);
+      if (isPlaying() || videoPlaying) {
+        audioUnlocked = true;
+        joinOverlay.classList.add('is-hidden');
+        clearInterval(autoplayTimer);
+        autoplayTimer = null;
+      } else if (!cur || cur.paused) {
+        clearInterval(autoplayTimer);
+        autoplayTimer = null;
+      }
+    }, 400);
+  }
+  onCleanup(() => {
+    clearInterval(autoplayTimer);
+    autoplayTimer = null;
+  });
 
   function applyState(room) {
     /* A poll/fallback HTTP snapshot can arrive after a newer WS push.
@@ -859,7 +900,8 @@ export async function render(container, params) {
         applyMedia(cur);
       }
       songTitle.textContent = cur.title || 'Unknown';
-      joinOverlay.classList.toggle('is-hidden', audioUnlocked);
+      joinOverlay.classList.toggle('is-hidden', audioUnlocked || !!cur.paused);
+      if (!audioUnlocked && !cur.paused) armAutoplayCheck();
       pDur.textContent = '-' + formatTime(cur.duration || 0);
       addedByEl.textContent = cur.played_by_name
         ? `Added by ${cur.played_by_name}`

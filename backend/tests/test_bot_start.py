@@ -89,7 +89,10 @@ def test_group_play_creates_public_room_with_join_button(monkeypatch):
     assert len(calls) == 1
     method, payload = calls[0]
     assert method == "sendMessage"
-    assert "Kesariya" in payload["text"]
+    assert "Aarav created a listening room!" in payload["text"]
+    assert "Now Playing: Kesariya" in payload["text"]
+    assert 'Room Code: "' in payload["text"]
+    assert "Join the room and listen together!" in payload["text"]
     button = payload["reply_markup"]["inline_keyboard"][0][0]
     assert button["text"] == "🎵 Join Room"
     assert "startapp=join_" in button["url"]
