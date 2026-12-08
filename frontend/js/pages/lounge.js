@@ -1,4 +1,4 @@
-import * as globalChat from './globalChat.js?v=20261207e';
+import * as globalChat from './globalChat.js?v=20261208a';
 
 export async function render(container) {
   container.classList.add('lg-page');
