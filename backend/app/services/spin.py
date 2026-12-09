@@ -1,6 +1,7 @@
-import random
+import asyncio
+import logging
+import secrets
 
-from backend.app.config import settings
 from backend.app.constants import SPIN_COIN_REWARDS, SPIN_OUTCOME_WEIGHTS
 from backend.app.db import characters, miniapp_users
 from backend.app.services import coins
@@ -8,14 +9,22 @@ from backend.app.services.characters import rarity_distribution, serialize_chara
 from backend.app.services.ownership import grant_copy, owned_count
 from backend.app.utils import ApiError, utcnow
 
-RARITY_OF = {"common": 1, "rare": 2, "legendary": 3, "mythic": 4, "astral": 5, "seraphic": 6}
+logger = logging.getLogger(__name__)
+_rng = secrets.SystemRandom()
+
+RARITY_OF = {
+    "common": 1, "rare": 2, "legendary": 3,
+    "mythic": 4, "astral": 5, "seraphic": 6,
+}
+RARITY_NAME = {v: k for k, v in RARITY_OF.items()}
 
 
 async def grant_spin_reward(tg_user) -> dict:
     """Grant one spin reward. Entitlement/payment is handled by spin_daily."""
-    outcome = random.choices(
+    outcome = _rng.choices(
         list(SPIN_OUTCOME_WEIGHTS.keys()),
-        weights=list(SPIN_OUTCOME_WEIGHTS.values()), k=1,
+        weights=list(SPIN_OUTCOME_WEIGHTS.values()),
+        k=1,
     )[0]
 
     if outcome in SPIN_COIN_REWARDS:
@@ -23,11 +32,16 @@ async def grant_spin_reward(tg_user) -> dict:
     else:
         result = await _character_reward(tg_user, RARITY_OF[outcome])
 
-    await miniapp_users.update_one(
-        {"telegram_id": tg_user.id},
-        {"$inc": {"spin_count": 1}, "$set": {"last_spin_at": utcnow()}},
-        upsert=True,
-    )
+    # Reward is already granted; never fail the spin (or trigger a refund)
+    # because of a transient stats write error.
+    try:
+        await miniapp_users.update_one(
+            {"telegram_id": tg_user.id},
+            {"$inc": {"spin_count": 1}, "$set": {"last_spin_at": utcnow()}},
+            upsert=True,
+        )
+    except Exception:
+        logger.warning("spin_count update failed for user %s", tg_user.id, exc_info=True)
     return result
 
 
@@ -39,7 +53,10 @@ async def spin(tg_user) -> dict:
 async def _character_reward(tg_user, rarity: int) -> dict:
     dist = await rarity_distribution()
     if not dist.get(rarity):
-        raise ApiError(503, "NO_CHARACTERS", "No characters available to spin")
+        avail = [r for r in RARITY_OF.values() if dist.get(r)]
+        if not avail:
+            raise ApiError(503, "NO_CHARACTERS", "No characters available to spin")
+        rarity = min(avail, key=lambda r: abs(r - rarity))
 
     picked = None
     async for doc in characters.aggregate(
@@ -51,12 +68,15 @@ async def _character_reward(tg_user, rarity: int) -> dict:
         raise ApiError(503, "SPIN_RETRY", "Spin failed. Try again.")
 
     await grant_copy(tg_user.id, picked["id"], touch_catch_streak=True)
-    balance_after = await coins.get_balance(tg_user.id)
+    balance_after, is_new = await asyncio.gather(
+        coins.get_balance(tg_user.id),
+        _is_unique_for_user(tg_user.id, picked["id"]),
+    )
     return {
         "kind": "character",
-        "outcome": {v: k for k, v in RARITY_OF.items()}[rarity],
+        "outcome": RARITY_NAME[rarity],
         "character": serialize_character(picked),
-        "is_new_character": await _is_unique_for_user(tg_user.id, picked["id"]),
+        "is_new_character": is_new,
         "balance_after": balance_after,
     }
 

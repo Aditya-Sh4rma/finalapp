@@ -1,10 +1,10 @@
 RARITY_MAP = {
-    1: {"name": "Common", "emoji": "\U0001F535"},
+    1: {"name": "Common", "emoji": "\U0001F7E2"},
     2: {"name": "Rare", "emoji": "\U0001F7E0"},
     3: {"name": "Legendary", "emoji": "\U0001F7E1"},
     4: {"name": "Mythic", "emoji": "\U0001F4A0"},
     5: {"name": "Astral", "emoji": "\U0001F30C"},
-    6: {"name": "Seraphic", "emoji": "\U0001FA87"},
+    6: {"name": "Seraphic", "emoji": "\U0001FABD"},
 }
 
 RARITY_WEIGHTS = {1: 100, 2: 50, 3: 25, 4: 12, 5: 5, 6: 2}

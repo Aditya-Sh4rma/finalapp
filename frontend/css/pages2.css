@@ -56,9 +56,10 @@
   position: absolute; bottom: 6%; width: 4px; height: 4px; border-radius: 50%;
   opacity: 0;
 }
-.jp-spark.s0 { background: #FFE7A8; box-shadow: 0 0 8px rgba(255,231,168,1); animation: jpFloat 7s linear infinite; }
-.jp-spark.s1 { background: #FF7BC9; box-shadow: 0 0 8px rgba(255,123,201,.95); animation: jpFloat 8.5s linear infinite; }
-.jp-spark.s2 { background: #6BFFDF; box-shadow: 0 0 8px rgba(107,255,223,.95); animation: jpFloat 9.5s linear infinite; }
+.jp-spark.s0 { background: #FFE7A8; animation: jpFloat 7s linear infinite; }
+.jp-spark.s1 { background: #FF7BC9; animation: jpFloat 8.5s linear infinite; }
+.jp-spark.s2 { background: #6BFFDF; animation: jpFloat 9.5s linear infinite; }
+.jp-wheel-stage.is-spinning .jp-spark { animation-play-state: paused; opacity: 0; }
 @keyframes jpFloat {
   0%   { transform: translateY(14px) scale(.6); opacity: 0; }
   18%  { opacity: .75; }
@@ -572,13 +573,12 @@ button.game-card:active {
   aspect-ratio: 1 / 1;
 }
 
-/* restrained radial glow behind everything */
+/* restrained radial glow behind everything — blur-free for 60fps mobile GPU */
 .jp-wheel-glow {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
-  width: 114%; height: 114%; border-radius: 50%;
+  width: 118%; height: 118%; border-radius: 50%;
   background:
-    radial-gradient(circle, rgba(185,160,255,.28) 0%, rgba(236,38,118,.14) 44%, transparent 70%);
-  filter: blur(14px);
+    radial-gradient(circle, rgba(185,160,255,.26) 0%, rgba(236,38,118,.12) 44%, transparent 70%);
   pointer-events: none;
 }
 
@@ -586,33 +586,36 @@ button.game-card:active {
 .jp-wheel-ring { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); border-radius: 50%; pointer-events: none; }
 .jp-wheel-ring.outer {
   width: 99%; height: 99%;
-  border: 1.5px solid rgba(255,216,120,.5);
-  box-shadow:
-    0 0 24px rgba(245,185,62,.24),
-    0 0 44px rgba(185,160,255,.16),
-    inset 0 0 18px rgba(245,185,62,.12);
+  border: 1.5px solid rgba(255,216,120,.46);
+  box-shadow: 0 0 18px rgba(245,185,62,.18);
 }
 .jp-wheel-ring.inner {
   width: 77.5%; height: 77.5%;
-  border: 1px solid rgba(185,160,255,.42);
-  box-shadow: inset 0 0 16px rgba(185,160,255,.18);
+  border: 1px solid rgba(185,160,255,.32);
 }
 
 /* static frame — only .wheel-rot inside rotates */
-.wheel { position: relative; border-radius: 50%; }
+.wheel { position: relative; border-radius: 50%; contain: layout style paint; }
 .jp-machine .wheel {
   background:
     conic-gradient(from 210deg, #FFE29A, #D9A03A 18%, #96681B 32%, #F0BE55 52%, #A5731D 71%, #FFE29A 88%, #D9A03A) border-box,
     #2A1F4D;
   border: 5px solid transparent;
   box-shadow:
-    0 0 0 1.5px rgba(255,240,200,.65),
-    0 0 0 4px rgba(112, 52, 150, .6),
-    0 0 0 5.5px rgba(255,209,102,.38),
-    0 22px 46px rgba(0,0,0,.55),
-    0 0 54px rgba(168, 74, 216, .22);
+    0 0 0 1.5px rgba(255,240,200,.62),
+    0 0 0 4.5px rgba(112, 52, 150, .55),
+    0 18px 34px rgba(0,0,0,.52);
 }
-.wheel-rot { position: absolute; inset: 0; border-radius: 50%; will-change: transform; }
+.wheel-rot {
+  position: absolute; inset: 0; border-radius: 50%;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  will-change: transform;
+}
+.wheel-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  display: block; border-radius: 50%; pointer-events: none;
+}
 .wheel-face { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
 .wheel-face::after {
   content: ""; position: absolute; inset: 0; border-radius: 50%;
@@ -653,31 +656,38 @@ button.game-card:active {
 }
 .wheel-label .wl-strong { font-size: 10px; letter-spacing: .7px; opacity: 1; }
 
-/* dimensional center hub — static, never rotates */
+/* dimensional center hub — interactive, never rotates */
 .wheel-hub {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
-  width: 25%; height: 25%; border-radius: 50%;
+  width: 25%; height: 25%; padding: 0; border-radius: 50%;
   display: grid; place-items: center;
   background:
     radial-gradient(circle at 34% 26%, #8A4EF5 0%, #5B2BC4 38%, #38156E 74%) padding-box,
     conic-gradient(from 220deg, #FFF3C9, #D9A03A 22%, #96681B 45%, #F0BE55 68%, #FFF3C9) border-box;
   border: 3px solid transparent;
   box-shadow:
-    0 10px 24px rgba(0,0,0,.6),
-    0 0 24px rgba(245,185,62,.42),
-    inset 0 2px 6px rgba(255,255,255,.28),
-    inset 0 -4px 10px rgba(20,6,44,.55);
+    0 8px 18px rgba(0,0,0,.55),
+    0 0 18px rgba(245,185,62,.36),
+    inset 0 2px 5px rgba(255,255,255,.26);
+  font-family: inherit;
   font-size: 11.5px; font-weight: 800; letter-spacing: 2.4px;
   color: #FFF3C9;
-  text-shadow: 0 1px 3px rgba(30,8,60,.7), 0 0 14px rgba(255,233,184,.5);
+  text-shadow: 0 1px 3px rgba(30,8,60,.7);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease;
   z-index: 4;
 }
+.wheel-hub:active:not(:disabled) { transform: translate(-50%,-50%) scale(.93); }
+.wheel-hub:disabled { cursor: default; }
 
-/* fixed jewel pointer at 12 o'clock */
+/* mechanical jewel pointer at 12 o'clock */
 .jp-pointer {
-  position: absolute; left: 50%; top: -13px; transform: translateX(-50%);
+  position: absolute; left: 50%; top: -13px;
+  transform: translate3d(-50%, 0, 0);
+  transform-origin: 50% 5px;
   width: 26px; height: 36px; z-index: 6;
-  filter: drop-shadow(0 5px 8px rgba(0,0,0,.55));
+  will-change: transform;
   pointer-events: none;
 }
 .jp-pointer::before {
@@ -1373,6 +1383,21 @@ body.spin-play-shell .jp-machine {
   box-shadow: inset 0 1px 0 rgba(255,255,255,.10);
 }
 .spd-cabinet .spd-star-plus { color: #FFD166; }
+.spd-top-right { display: inline-flex; align-items: center; gap: 8px; }
+.spd-sound-btn {
+  width: 34px; height: 34px; flex: 0 0 34px; padding: 0;
+  border-radius: 12px;
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.15);
+  color: #FFF3DC;
+  display: grid; place-items: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease, opacity .15s ease;
+}
+.spd-sound-btn svg { width: 16px; height: 16px; display: block; }
+.spd-sound-btn:active { transform: scale(.93); }
+.spd-sound-btn.is-muted { opacity: .55; }
 .spd-cabinet-title {
   position: relative;
   z-index: 3;

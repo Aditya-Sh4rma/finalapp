@@ -1,32 +1,191 @@
-import { coin } from '../coin.js?v=20261207b';
-import { api } from '../api.js?v=20261207b';
-import { store } from '../store.js?v=20261207b';
-import { navigate, onCleanup } from '../router.js?v=20261207b';
-import { el, icon, fmt, toast, rarityBadge, rarityGem, openSheet, artImg } from '../ui.js?v=20261207b';
-import { haptic, openInvoice } from '../tg.js?v=20261207b';
-import { telegramStarIcon } from '../telegramStar.js?v=20261207b';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261207b';
-import { openStreakSheet } from '../../streak/card.js?v=20261207b';
+import { coin } from '../coin.js?v=20261209a';
+import { api } from '../api.js?v=20261209a';
+import { store } from '../store.js?v=20261209a';
+import { navigate, onCleanup } from '../router.js?v=20261209a';
+import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js?v=20261209a';
+import { haptic, openInvoice } from '../tg.js?v=20261209a';
+import { telegramStarIcon } from '../telegramStar.js?v=20261209a';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261209a';
+import { openStreakSheet } from '../../streak/card.js?v=20261209a';
 import {
   WHEEL_SVG, STACKER_SVG, MINES_SVG, MAZE_SVG, COIN_SVG,
-} from '../arcadeArt.js?v=20261207b';
-
-let spinning = false;
-let rotation = 0;
+} from '../arcadeArt.js?v=20261209a';
 
 const SEGMENTS = [
-  { outcome: 'common',    color: '#5B8DEF', top: 'COMMON',    bg: '#3157D6', fg: '#C3D7FF' },
+  { outcome: 'common',    emoji: '🟢', color: '#5B8DEF', top: 'COMMON',    bg: '#3157D6', fg: '#C3D7FF' },
   { outcome: 'coins_50',  coin: true, top: '+50',  bottom: 'COINS', bg: '#109B6E', fg: '#9CFFD8' },
-  { outcome: 'rare',      color: '#FF9E45', top: 'RARE',      bg: '#B02E85', fg: '#FFC0E2' },
+  { outcome: 'rare',      emoji: '🟠', color: '#FF9E45', top: 'RARE',      bg: '#B02E85', fg: '#FFC0E2' },
   { outcome: 'coins_100', coin: true, top: '+100', bottom: 'COINS', bg: '#1E86D6', fg: '#A5EBFF' },
-  { outcome: 'legendary', color: '#FFD166', top: 'LEGENDARY', bg: '#C08A1A', fg: '#FFF0B8' },
-  { outcome: 'mythic',    color: '#5EE7F7', top: 'MYTHIC',    bg: '#5A2BD8', fg: '#DFC2FF' },
+  { outcome: 'legendary', emoji: '🟡', color: '#FFD166', top: 'LEGENDARY', bg: '#C08A1A', fg: '#FFF0B8' },
+  { outcome: 'mythic',    emoji: '💠', color: '#5EE7F7', top: 'MYTHIC',    bg: '#5A2BD8', fg: '#DFC2FF' },
   { outcome: 'coins_200', coin: true, top: '+200', bottom: 'COINS', bg: '#0FA476', fg: '#A6FFE4' },
-  { outcome: 'astral',    color: '#B18CFF', top: 'ASTRAL',    bg: '#6C2FD1', fg: '#EAC8FF' },
-  { outcome: 'seraphic',  color: '#FF9ECF', top: 'SERAPHIC',  bg: '#C21D52', fg: '#FFC0D2' },
+  { outcome: 'astral',    emoji: '🌌', color: '#B18CFF', top: 'ASTRAL',    bg: '#6C2FD1', fg: '#EAC8FF' },
+  { outcome: 'seraphic',  emoji: '🪽', color: '#FF9ECF', top: 'SERAPHIC',  bg: '#C21D52', fg: '#FFC0D2' },
 ];
 const SEG = 360 / SEGMENTS.length;
 const SEG_IDX = Object.fromEntries(SEGMENTS.map((s, i) => [s.outcome, i]));
+
+const SOUND_MUTE_KEY = 'spin_sound_muted';
+
+const sfx = (() => {
+  let ctx = null;
+  let noiseBuf = null;
+  let lastTickAt = 0;
+  let muted = false;
+  try { muted = localStorage.getItem(SOUND_MUTE_KEY) === '1'; } catch (_) {}
+
+  function ensureCtx() {
+    if (muted) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { ctx = new AC(); } catch (_) { return null; }
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (!noiseBuf && ctx) {
+      const len = Math.floor(ctx.sampleRate * 0.025);
+      noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.8);
+      }
+    }
+    return ctx;
+  }
+
+  function bell(c, hz, start, dur, vol, type = 'triangle') {
+    const o1 = c.createOscillator();
+    const o2 = c.createOscillator();
+    const g = c.createGain();
+    o1.type = type;
+    o2.type = 'sine';
+    o1.frequency.setValueAtTime(hz, start);
+    o2.frequency.setValueAtTime(hz * 2.003, start);
+    const g2 = c.createGain();
+    g2.gain.setValueAtTime(0.32, start);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(vol, start + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o1.connect(g);
+    o2.connect(g2);
+    g2.connect(g);
+    g.connect(c.destination);
+    o1.start(start);
+    o2.start(start);
+    o1.stop(start + dur + 0.02);
+    o2.stop(start + dur + 0.02);
+  }
+
+  function punch(c, start, vol = 0.22) {
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(165, start);
+    o.frequency.exponentialRampToValueAtTime(48, start + 0.13);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(vol, start + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + 0.15);
+    o.connect(g);
+    g.connect(c.destination);
+    o.start(start);
+    o.stop(start + 0.16);
+  }
+
+  return {
+    isMuted() { return muted; },
+    setMuted(v) {
+      muted = !!v;
+      try { localStorage.setItem(SOUND_MUTE_KEY, muted ? '1' : '0'); } catch (_) {}
+      if (!muted) ensureCtx();
+    },
+    unlock() { ensureCtx(); },
+    tick(speedNorm = 0.5) {
+      if (muted) return;
+      const nowMs = performance.now();
+      if (nowMs - lastTickAt < 26) return;
+      lastTickAt = nowMs;
+      const c = ensureCtx();
+      if (!c || c.state !== 'running') return;
+      const t = c.currentTime;
+      const sp = Math.max(0, Math.min(1, speedNorm));
+      const jitter = 0.96 + Math.random() * 0.08;
+
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime((760 + sp * 340) * jitter, t);
+      osc.frequency.exponentialRampToValueAtTime(210 * jitter, t + 0.02);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.14 + (1 - sp) * 0.06, t + 0.0018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.026);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(t);
+      osc.stop(t + 0.03);
+
+      if (noiseBuf) {
+        const src = c.createBufferSource();
+        const filt = c.createBiquadFilter();
+        const ng = c.createGain();
+        src.buffer = noiseBuf;
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime((2500 + sp * 900) * jitter, t);
+        filt.Q.setValueAtTime(2.2, t);
+        ng.gain.setValueAtTime(0.075, t);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.015);
+        src.connect(filt);
+        filt.connect(ng);
+        ng.connect(c.destination);
+        src.start(t);
+      }
+    },
+    winCoins(amount = 50) {
+      if (muted) return;
+      const c = ensureCtx();
+      if (!c || c.state !== 'running') return;
+      const t0 = c.currentTime + 0.015;
+      punch(c, t0, 0.16);
+      bell(c, 987.77, t0, 0.22, 0.13, 'sine');
+      bell(c, 1318.51, t0 + 0.07, 0.34, 0.15, 'sine');
+      const count = amount >= 200 ? 5 : amount >= 100 ? 4 : 3;
+      for (let i = 0; i < count; i++) {
+        const st = t0 + 0.15 + i * 0.058;
+        bell(c, 1567.98 + i * 165, st, 0.22, 0.085, 'sine');
+      }
+    },
+    winCharacter(rarity = 1) {
+      if (muted) return;
+      const c = ensureCtx();
+      if (!c || c.state !== 'running') return;
+      const t0 = c.currentTime + 0.015;
+      const epic = rarity >= 4;
+      punch(c, t0, epic ? 0.24 : 0.18);
+      if (epic) {
+        const arp = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51, 1567.98];
+        arp.forEach((hz, i) => {
+          bell(c, hz, t0 + i * 0.055, i === arp.length - 1 ? 0.65 : 0.28, 0.11, 'triangle');
+        });
+        const ct = t0 + 0.38;
+        [523.25, 659.25, 783.99, 1046.5].forEach((hz) => bell(c, hz, ct, 0.72, 0.075, 'sine'));
+        [2093, 2637, 3135.96].forEach((hz, i) => bell(c, hz, ct + 0.06 + i * 0.05, 0.32, 0.04, 'sine'));
+      } else {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((hz, i) => {
+          bell(c, hz, t0 + i * 0.065, i === notes.length - 1 ? 0.48 : 0.22, 0.12, 'triangle');
+        });
+        const ct = t0 + 0.20;
+        [523.25, 659.25, 783.99].forEach((hz) => bell(c, hz, ct, 0.45, 0.065, 'sine'));
+      }
+    },
+  };
+})();
+
+function soundIcon(muted) {
+  const svg = muted
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+  return el('span', { html: svg });
+}
 
 function loadingState(label) {
   return el('div', { class: 'jp-loading-state', role: 'status', 'aria-live': 'polite' },
@@ -418,29 +577,169 @@ export async function render(container, params, query = {}) {
   }
 }
 
+
+function buildWheelCanvas() {
+  const size = 360;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const canvas = document.createElement('canvas');
+  canvas.className = 'wheel-canvas';
+  canvas.width = Math.round(size * dpr);
+  canvas.height = Math.round(size * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  ctx.scale(dpr, dpr);
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size / 2;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  SEGMENTS.forEach((s, i) => {
+    const a0 = ((i * SEG) - 90) * Math.PI / 180;
+    const a1 = (((i + 1) * SEG) - 90) * Math.PI / 180;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, a0, a1);
+    ctx.closePath();
+    ctx.fillStyle = s.bg;
+    ctx.fill();
+  });
+
+  const vig = ctx.createRadialGradient(cx, cy * 0.88, r * 0.56, cx, cy, r);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.28)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, size, size);
+
+  const gloss = ctx.createRadialGradient(cx * 0.68, cy * 0.44, 0, cx * 0.68, cy * 0.44, r * 0.9);
+  gloss.addColorStop(0, 'rgba(255,255,255,0.16)');
+  gloss.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gloss;
+  ctx.fillRect(0, 0, size, size);
+
+  SEGMENTS.forEach((_, i) => {
+    const rad = ((i * SEG) - 90) * Math.PI / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+
+    ctx.beginPath();
+    ctx.moveTo(cx + cos * (r * 0.24), cy + sin * (r * 0.24));
+    ctx.lineTo(cx + cos * r, cy + sin * r);
+    ctx.strokeStyle = 'rgba(240,190,90,0.75)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx + cos * (r * 0.24), cy + sin * (r * 0.24));
+    ctx.lineTo(cx + cos * r, cy + sin * r);
+    ctx.strokeStyle = 'rgba(255,249,228,0.95)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+
+    const px = cx + cos * (r - 8);
+    const py = cy + sin * (r - 8);
+    ctx.beginPath();
+    ctx.arc(px, py, 3.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFE7A8';
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(92,52,8,0.85)';
+    ctx.stroke();
+  });
+
+  const fontStack = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  SEGMENTS.forEach((s, i) => {
+    const midDeg = i * SEG + SEG / 2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(midDeg * Math.PI / 180);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (s.coin) {
+      const iy = -r * 0.77;
+      const cg = ctx.createRadialGradient(-2, iy - 2, 1, 0, iy, 8.5);
+      cg.addColorStop(0, '#FFF6CF');
+      cg.addColorStop(0.6, '#F7BE45');
+      cg.addColorStop(1, '#C58012');
+      ctx.beginPath();
+      ctx.arc(0, iy, 8, 0, Math.PI * 2);
+      ctx.fillStyle = cg;
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(255,245,205,0.85)';
+      ctx.stroke();
+
+      ctx.shadowColor = 'rgba(0,0,0,0.72)';
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1.5;
+      ctx.fillStyle = s.fg;
+      ctx.font = `800 13px ${fontStack}`;
+      ctx.fillText(s.top, 0, -r * 0.625);
+      ctx.font = `800 8.5px ${fontStack}`;
+      ctx.globalAlpha = 0.92;
+      ctx.fillText(s.bottom, 0, -r * 0.53);
+    } else {
+      const iy = -r * 0.76;
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 2.5;
+      ctx.shadowOffsetY = 1;
+      ctx.font = '18px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      ctx.fillText(s.emoji || '✦', 0, iy);
+
+      ctx.shadowColor = 'rgba(0,0,0,0.82)';
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1.5;
+      ctx.fillStyle = s.fg;
+      const fs = s.top.length >= 9 ? 9.2 : 10.4;
+      ctx.font = `800 ${fs}px ${fontStack}`;
+      ctx.fillText(s.top, 0, -r * 0.585);
+    }
+    ctx.restore();
+  });
+
+  ctx.restore();
+  return canvas;
+}
+
 export async function renderPlay(container) {
   container.classList.add('jp-page', 'jp-machine');
+  let disposed = false;
+  let rafId = 0;
+  let resetTimer = null;
+  let resultTimer = null;
+
+  onCleanup(() => {
+    disposed = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    clearInterval(resetTimer);
+    clearTimeout(resultTimer);
+  });
+
   container.append(loadingState('Loading Lucky Spin…'));
   let info;
   try {
     info = await api.get('/spin/state', undefined, { timeout: 20000 });
   } catch (e) {
+    if (disposed || !container.isConnected) return;
     container.innerHTML = '';
     container.append(el('p', { class: 'muted center mt-20', text: e.message }));
     return;
   }
+  if (disposed || !container.isConnected) return;
   store.refreshMe();
   container.innerHTML = '';
-  spinning = false;
 
-  let actionHost = null;
-  let statusEl = null;
-  let resetEl = null;
-  let starBalanceText = null;
+  let spinning = false;
+  let rotation = 0;
   let resetHandled = false;
-  let resultTimer = null;
+  let lastResetText = '';
 
-  starBalanceText = el('b', { text: fmt(info.star_balance || 0) });
+  const starBalanceText = el('b', { text: fmt(info.star_balance || 0) });
   const starChip = el('button', {
     class: 'spd-star-chip',
     type: 'button',
@@ -448,24 +747,46 @@ export async function renderPlay(container) {
     onclick: () => { haptic('light'); openStarsSheet(); },
   }, telegramStarIcon(15), starBalanceText, el('span', { class: 'spd-star-plus', text: '+' }));
 
+  const soundBtn = el('button', {
+    class: `spd-sound-btn${sfx.isMuted() ? ' is-muted' : ''}`,
+    type: 'button',
+    'aria-label': sfx.isMuted() ? 'Unmute spin sound' : 'Mute spin sound',
+    onclick: () => {
+      const next = !sfx.isMuted();
+      sfx.setMuted(next);
+      soundBtn.classList.toggle('is-muted', next);
+      soundBtn.setAttribute('aria-label', next ? 'Unmute spin sound' : 'Mute spin sound');
+      soundBtn.replaceChildren(soundIcon(next));
+      haptic('light');
+      if (!next) sfx.tick(0.35);
+    },
+  }, soundIcon(sfx.isMuted()));
+
   const backBtn = el('button', {
     class: 'spk-back spd-back',
+    type: 'button',
     'aria-label': 'Back',
     onclick: () => { if (!spinning) navigate('/spin'); },
   }, icon('back'));
 
-  const wheel = el('div', { class: 'wheel' },
-    el('div', { class: 'wheel-rot' }, wheelLayers()),
-  );
-  wheel.append(el('div', { class: 'wheel-hub' }, el('span', { text: 'SPIN' })));
+  const wheelRot = el('div', { class: 'wheel-rot' }, buildWheelCanvas());
+  const hubBtn = el('button', {
+    class: 'wheel-hub',
+    type: 'button',
+    'aria-label': 'Spin the wheel',
+    onclick: () => triggerPrimarySpin(),
+  }, el('span', { text: 'SPIN' }));
+
+  const wheel = el('div', { class: 'wheel' }, wheelRot, hubBtn);
+  const pointerEl = el('div', { class: 'jp-pointer' },
+    el('span', { class: 'jp-pointer-gem' }));
 
   const stage = el('div', { class: 'jp-wheel-stage' },
     el('div', { class: 'jp-wheel-glow' }),
     el('div', { class: 'jp-wheel-ring outer' }),
     el('div', { class: 'jp-wheel-ring inner' }),
     wheel,
-    el('div', { class: 'jp-pointer' },
-      el('span', { class: 'jp-pointer-gem' })),
+    pointerEl,
     el('div', { class: 'jp-sparkles' },
       ...[0, 1, 2, 3].map((i) => el('i', {
         class: `jp-spark s${i % 3}`,
@@ -473,15 +794,17 @@ export async function renderPlay(container) {
       }))),
   );
 
-  actionHost = el('div', { class: 'spd-actions' });
-  resetEl = el('p', { class: 'spd-reset' });
-  statusEl = el('p', {
+  const actionHost = el('div', { class: 'spd-actions' });
+  const resetEl = el('p', { class: 'spd-reset' });
+  const statusEl = el('p', {
     class: 'spk-status jp-status', role: 'status', 'aria-live': 'polite',
     text: 'Free spin ready.',
   });
 
   const consoleEl = el('div', { class: 'jp-console spd-cabinet' },
-    el('div', { class: 'spd-cabinet-top' }, backBtn, starChip),
+    el('div', { class: 'spd-cabinet-top' },
+      backBtn,
+      el('div', { class: 'spd-top-right' }, soundBtn, starChip)),
     el('div', { class: 'spd-cabinet-title' },
       el('span', { class: 'spd-kicker', text: 'WHEEL OF FORTUNE' }),
       el('h1', { class: 'spd-title jp-title', text: 'JACKPOT SPIN' }),
@@ -499,23 +822,23 @@ export async function renderPlay(container) {
 
   container.append(consoleEl);
 
-  onCleanup(() => {
-    spinning = false;
-    clearInterval(resetTimer);
-    clearTimeout(resultTimer);
-  });
+  function clearWinGlow() {
+    const oldGlow = wheelRot.querySelector('.wheel-win-glow');
+    if (oldGlow) oldGlow.remove();
+  }
 
   function applyState(next) {
     if (!next) return;
     info = { ...info, ...next };
-    if (starBalanceText) starBalanceText.textContent = fmt(info.star_balance || 0);
+    starBalanceText.textContent = fmt(info.star_balance || 0);
     renderActions();
     updateReset();
   }
 
   async function refreshState() {
     try {
-      applyState(await api.get('/spin/state', undefined, { timeout: 15000 }));
+      const fresh = await api.get('/spin/state', undefined, { timeout: 15000 });
+      if (!disposed && container.isConnected) applyState(fresh);
     } catch (_) {}
   }
 
@@ -534,9 +857,32 @@ export async function renderPlay(container) {
     );
   }
 
+  function triggerPrimarySpin() {
+    if (spinning) return;
+    if (info.free_available) {
+      runSpin(() => api.post('/spin/free'));
+      return;
+    }
+    const paid = info.paid_cost;
+    if (!info.paid_maxed && paid > 0) {
+      if (info.star_balance < paid) {
+        haptic('light');
+        openStarsSheet();
+        return;
+      }
+      runSpin(() => api.post('/spin/star'));
+      return;
+    }
+    if (info.ad_available) {
+      runAdSpin();
+      return;
+    }
+    toast("Today's spins are finished. Come back after reset.");
+  }
+
   function renderActions() {
-    if (!actionHost) return;
     actionHost.classList.toggle('is-busy', spinning);
+    hubBtn.disabled = spinning;
     const paid = info.paid_cost;
     const paidMaxed = !!info.paid_maxed;
     const freeAvailable = !!info.free_available;
@@ -551,21 +897,9 @@ export async function renderPlay(container) {
       iconNode: freeAvailable ? icon('gift', '', 1.9) : telegramStarIcon(19),
       title: freeAvailable ? 'Free spin' : 'New spin',
       sub: primarySub,
-      disabled: freeAvailable ? spinning : (!paidMaxed && !spinning ? false : true),
+      disabled: freeAvailable ? spinning : (paidMaxed || spinning),
       tone: freeAvailable ? 'is-free' : 'is-star',
-      onClick: () => {
-        if (freeAvailable) {
-          runSpin(() => api.post('/spin/free'));
-          return;
-        }
-        if (!paid || paidMaxed) return;
-        if (info.star_balance < paid) {
-          haptic('light');
-          openStarsSheet();
-          return;
-        }
-        runSpin(() => api.post('/spin/star'));
-      },
+      onClick: triggerPrimarySpin,
     });
     const ad = actionCard({
       iconNode: icon('zap', '', 1.9),
@@ -582,25 +916,28 @@ export async function renderPlay(container) {
   }
 
   function updateReset() {
-    if (!resetEl) return;
+    if (spinning) return;
     const at = Date.parse(info.reset_at || '');
-    if (!Number.isFinite(at)) {
-      resetEl.textContent = '';
-      return;
-    }
-    const left = Math.max(0, at - Date.now());
-    if (left <= 0) {
-      resetEl.textContent = 'Spins reset now';
-      if (!resetHandled) {
-        resetHandled = true;
-        refreshState();
+    let nextText = '';
+    if (Number.isFinite(at)) {
+      const left = Math.max(0, at - Date.now());
+      if (left <= 0) {
+        nextText = 'Spins reset now';
+        if (!resetHandled) {
+          resetHandled = true;
+          refreshState();
+        }
+      } else {
+        const total = Math.floor(left / 1000);
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        nextText = `Resets in ${h}h ${String(m).padStart(2, '0')}m`;
       }
-      return;
     }
-    const total = Math.floor(left / 1000);
-    const h = Math.floor(total / 3600);
-    const m = Math.floor((total % 3600) / 60);
-    resetEl.textContent = `Resets in ${h}h ${String(m).padStart(2, '0')}m`;
+    if (nextText !== lastResetText) {
+      lastResetText = nextText;
+      resetEl.textContent = nextText;
+    }
   }
 
   function statusAfterSpin() {
@@ -611,42 +948,206 @@ export async function renderPlay(container) {
   }
 
   function executeSpin(request, { silentError = false } = {}) {
+    sfx.unlock();
+    clearWinGlow();
+    stage.classList.add('is-spinning');
+
+    const CRUISE_VEL = 1040;
+    const RAMP_SEC = 0.34;
+    const EASE_POW = 3.6;
+
+    let phase = 'kickoff';
+    let vel = 0;
+    let kickoffElapsed = 0;
+    let pendingPayload = null;
+    let abortError = null;
+    let landStartRot = 0;
+    let landDelta = 0;
+    let landDur = 4.2;
+    let landElapsed = 0;
+    let abortStartVel = 0;
+    let abortElapsed = 0;
+    let lastTs = performance.now();
+    let lastPeg = Math.floor((rotation + 0.001) / SEG);
+    let lastHapticAt = 0;
+    let pointerAngle = 0;
+    let pointerVel = 0;
+    let pointerDirty = false;
+
     request().then((res) => {
       const result = res && res.result ? res.result : res;
       if (!result || !result.outcome) throw new Error('Spin failed');
+      pendingPayload = { res, result };
+    }).catch((e) => {
+      abortError = e || new Error('Spin failed');
+    });
+
+    function setPointer(deg) {
+      if (Math.abs(deg) < 0.08) {
+        if (pointerDirty) {
+          pointerEl.style.transform = 'translate3d(-50%,0,0)';
+          pointerDirty = false;
+        }
+        return;
+      }
+      pointerDirty = true;
+      pointerEl.style.transform = `translate3d(-50%,0,0) rotate(${deg.toFixed(2)}deg)`;
+    }
+
+    function stepPointerSpring(dt) {
+      const sub = dt * 0.5;
+      for (let i = 0; i < 2; i++) {
+        const acc = -440 * pointerAngle - 13.5 * pointerVel;
+        pointerVel += acc * sub;
+        pointerAngle += pointerVel * sub;
+      }
+      if (pointerAngle < -46) { pointerAngle = -46; pointerVel = Math.max(0, pointerVel); }
+      if (pointerAngle > 18) { pointerAngle = 18; pointerVel = Math.min(0, pointerVel); }
+      setPointer(pointerAngle);
+    }
+
+    function settlePointer() {
+      let prev = performance.now();
+      function step(now) {
+        if (disposed || !container.isConnected) { rafId = 0; return; }
+        const dt = Math.min(0.04, Math.max(0.001, (now - prev) / 1000));
+        prev = now;
+        stepPointerSpring(dt);
+        if (Math.abs(pointerAngle) < 0.15 && Math.abs(pointerVel) < 4) {
+          pointerAngle = 0;
+          pointerVel = 0;
+          setPointer(0);
+          rafId = 0;
+          return;
+        }
+        rafId = requestAnimationFrame(step);
+      }
+      rafId = requestAnimationFrame(step);
+    }
+
+    function checkPegs(nowTs) {
+      const peg = Math.floor((rotation + 0.001) / SEG);
+      if (peg !== lastPeg) {
+        lastPeg = peg;
+        const speedNorm = Math.min(1, vel / CRUISE_VEL);
+        sfx.tick(speedNorm);
+        const kickDeg = -(25 + (1 - speedNorm) * 13);
+        pointerAngle = Math.max(-44, Math.min(pointerAngle - 10, kickDeg));
+        pointerVel = -(210 + speedNorm * 240);
+        if (vel < 460 && nowTs - lastHapticAt > 65) {
+          lastHapticAt = nowTs;
+          haptic('light');
+        }
+      }
+    }
+
+    function finishLand() {
+      rafId = 0;
+      settlePointer();
+      stage.classList.remove('is-spinning');
+      const { res, result } = pendingPayload;
       const segIdx = SEG_IDX[result.outcome] ?? 0;
-      const target = 360 * 6 + (360 - (segIdx * SEG + SEG / 2)) - (rotation % 360);
-      rotation += target + (Math.random() * 12 - 6);
-      const rot = wheel.querySelector('.wheel-rot');
-      rot.style.transition = 'transform 4.6s cubic-bezier(.1,.82,.18,1)';
-      rot.style.transform = `rotate(${rotation}deg)`;
+      if (result.kind === 'coins') {
+        sfx.winCoins(Number(result.coins || 50));
+      } else {
+        sfx.winCharacter(Number(result.character?.rarity || 1));
+      }
+
+      wheelRot.append(el('div', {
+        class: 'wheel-win-glow',
+        style: `pointer-events:none;background:conic-gradient(from ${segIdx * SEG}deg, rgba(255,255,255,.22) 0 ${SEG}deg, transparent ${SEG}deg 360deg)`,
+      }));
+
       resultTimer = setTimeout(() => {
-        if (!container.isConnected) return;
-        const face = wheel.querySelector('.wheel-face');
-        const oldGlow = face.querySelector('.wheel-win-glow');
-        if (oldGlow) oldGlow.remove();
-        face.append(el('div', {
-          class: 'wheel-win-glow',
-          style: `background:conic-gradient(from ${segIdx * SEG}deg, rgba(255,255,255,.20) 0 ${SEG}deg, transparent ${SEG}deg 360deg)`,
-        }));
+        if (disposed || !container.isConnected) return;
         showResult(result);
         spinning = false;
         applyState(res && res.state);
         store.refreshMe();
         statusEl.textContent = statusAfterSpin();
         renderActions();
-      }, 4900);
-    }).catch((e) => {
+      }, 360);
+    }
+
+    function finishAbort() {
+      rafId = 0;
+      setPointer(0);
+      stage.classList.remove('is-spinning');
       spinning = false;
       renderActions();
       statusEl.textContent = statusAfterSpin();
-      if (!silentError) toast(e.message || 'Spin failed', 'error');
+      if (!silentError) toast(abortError.message || 'Spin failed', 'error');
       haptic('error');
-    });
+    }
+
+    function frame(ts) {
+      if (disposed || !container.isConnected) {
+        rafId = 0;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+
+      if (phase === 'kickoff') {
+        kickoffElapsed += dt;
+        const ramp = Math.min(1, kickoffElapsed / RAMP_SEC);
+        vel = CRUISE_VEL * (ramp * (2 - ramp));
+        rotation += vel * dt;
+
+        if (abortError) {
+          phase = 'abort';
+          abortStartVel = Math.max(vel, 120);
+          abortElapsed = 0;
+        } else if (pendingPayload && ramp >= 1) {
+          const segIdx = SEG_IDX[pendingPayload.result.outcome] ?? 0;
+          const jitter = (Math.random() - 0.5) * (SEG * 0.52);
+          const targetMod = ((360 - (segIdx * SEG + SEG / 2) + jitter) % 360 + 360) % 360;
+          const curMod = ((rotation % 360) + 360) % 360;
+          let delta = targetMod - curMod;
+          if (delta < 0) delta += 360;
+          delta += 360 * 3;
+          landStartRot = rotation;
+          landDelta = delta;
+          landDur = (EASE_POW * landDelta) / CRUISE_VEL;
+          landElapsed = 0;
+          phase = 'landing';
+        }
+      } else if (phase === 'landing') {
+        landElapsed += dt;
+        const u = Math.min(1, landElapsed / landDur);
+        const rem = 1 - u;
+        rotation = landStartRot + landDelta * (1 - Math.pow(rem, EASE_POW));
+        vel = (EASE_POW * landDelta / landDur) * Math.pow(rem, EASE_POW - 1);
+        if (u >= 1) {
+          rotation = landStartRot + landDelta;
+          wheelRot.style.transform = `translate3d(0,0,0) rotate(${rotation.toFixed(3)}deg)`;
+          finishLand();
+          return;
+        }
+      } else if (phase === 'abort') {
+        abortElapsed += dt;
+        const u = Math.min(1, abortElapsed / 0.55);
+        vel = abortStartVel * (1 - u) * (1 - u);
+        rotation += vel * dt;
+        if (u >= 1) {
+          wheelRot.style.transform = `translate3d(0,0,0) rotate(${rotation.toFixed(3)}deg)`;
+          finishAbort();
+          return;
+        }
+      }
+
+      wheelRot.style.transform = `translate3d(0,0,0) rotate(${rotation.toFixed(3)}deg)`;
+      checkPegs(ts);
+      stepPointerSpring(dt);
+      rafId = requestAnimationFrame(frame);
+    }
+
+    rafId = requestAnimationFrame(frame);
   }
 
   function runSpin(request, opts = {}) {
     if (spinning) return;
+    sfx.unlock();
     spinning = true;
     haptic('medium');
     statusEl.textContent = 'Spinning the wheel…';
@@ -656,6 +1157,7 @@ export async function renderPlay(container) {
 
   async function runAdSpin() {
     if (spinning) return;
+    sfx.unlock();
     const premium = !!store.me?.is_premium || !!store.me?.is_staff;
     if (!premium && !adsConfigured()) {
       toast('Ads not found right now. Try again later.');
@@ -668,15 +1170,15 @@ export async function renderPlay(container) {
     renderActions();
     try {
       const token = await api.post('/spin/ad/start');
+      if (disposed || !container.isConnected) return;
       if (premium) {
-        // Premium members skip the ad entirely; the daily ad spin is still
-        // enforced by the one-time server token and the daily limit.
         statusEl.textContent = 'Spinning the wheel…';
         executeSpin(() => api.post('/spin/ad/claim', { token: token.token }));
         return;
       }
       statusEl.textContent = 'Watch the full ad to earn a spin…';
       const ad = await showRewardedAd();
+      if (disposed || !container.isConnected) return;
       if (!ad.ok) {
         const msg = ad.reason === 'not_completed'
           ? 'Watch the full ad to earn a spin.' : 'Ads not found right now.';
@@ -689,6 +1191,7 @@ export async function renderPlay(container) {
       statusEl.textContent = 'Spinning the wheel…';
       executeSpin(() => api.post('/spin/ad/claim', { token: token.token }));
     } catch (e) {
+      if (disposed || !container.isConnected) return;
       spinning = false;
       renderActions();
       statusEl.textContent = statusAfterSpin();
@@ -698,7 +1201,6 @@ export async function renderPlay(container) {
 
   function openStarsSheet() {
     haptic('light');
-    let amount = 10;
     const input = el('input', {
       class: 'spd-topup-input', type: 'number', min: '10', step: '1',
       inputmode: 'numeric', value: '10', 'aria-label': 'Star amount',
@@ -706,7 +1208,7 @@ export async function renderPlay(container) {
     const presets = el('div', { class: 'spd-topup-presets' },
       ...[10, 25, 50, 100].map((n) => el('button', {
         class: 'spd-topup-preset', type: 'button', text: `${n}★`,
-        onclick: () => { amount = n; input.value = String(n); },
+        onclick: () => { input.value = String(n); },
       })));
     const note = el('p', {
       class: 'spd-topup-note',
@@ -721,7 +1223,6 @@ export async function renderPlay(container) {
       el('label', { class: 'form-label', text: 'Amount' }, input),
       presets, note, submit,
     ), { sheetClass: 'spd-topup-wrap' });
-    input.addEventListener('input', () => { amount = Number(input.value) || 0; });
     submit.addEventListener('click', async () => {
       const value = Number(input.value);
       if (!Number.isInteger(value) || value < 10) {
@@ -789,39 +1290,11 @@ export async function renderPlay(container) {
         ));
     }
     const ov = openSheet(content, { closable: false });
-    haptic(result.kind === 'character' && result.character.rarity >= 4 ? 'success' : 'light');
+    haptic(result.kind === 'character' && result.character.rarity >= 4 ? 'success' : 'medium');
   }
 
   renderActions();
   updateReset();
   statusEl.textContent = statusAfterSpin();
-  const resetTimer = setInterval(updateReset, 1000);
-}
-
-function wheelLayers() {
-  const grad = SEGMENTS.map((s, i) => `${s.bg} ${i * SEG}deg ${(i + 1) * SEG}deg`).join(',');
-  const parts = [];
-  SEGMENTS.forEach((s, i) => {
-    // percentage radius keeps labels locked to the sector at any wheel size
-    const a = (i * SEG + SEG / 2) * Math.PI / 180;
-    const px = (50 + Math.sin(a) * 34).toFixed(3);
-    const py = (50 - Math.cos(a) * 34).toFixed(3);
-    parts.push(el('span', {
-      class: 'wheel-label',
-      style: `left:${px}%;top:${py}%;color:${s.fg}`,
-    },
-      el('i', { class: 'wl-ic' }, s.coin ? coin(16) : rarityGem(s.color, 11)),
-      el('b', { class: 'wl-tx wl-strong', text: s.top }),
-      s.bottom ? el('b', { class: 'wl-tx', text: s.bottom }) : null,
-    ));
-  });
-  return el('div', {
-    class: 'wheel-face',
-    style: `background:conic-gradient(${grad})`,
-  }, parts);
-}
-
-function spinCount(balance, cost) {
-  if (!cost || cost <= 0) return '∞';
-  return fmt(Math.max(0, Math.floor((balance || 0) / cost)));
+  resetTimer = setInterval(updateReset, 1000);
 }

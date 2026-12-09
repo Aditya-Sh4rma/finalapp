@@ -33,7 +33,11 @@ _locks: dict[int, asyncio.Lock] = {}
 
 
 def _lock(uid: int) -> asyncio.Lock:
-    return _locks.setdefault(int(uid), asyncio.Lock())
+    uid = int(uid)
+    if len(_locks) > 2000:
+        for k in [k for k, v in list(_locks.items()) if k != uid and not v.locked()]:
+            _locks.pop(k, None)
+    return _locks.setdefault(uid, asyncio.Lock())
 
 
 def _paid_costs() -> tuple[int, ...]:
@@ -103,15 +107,17 @@ def _state(doc: dict, key: str, now: datetime | None = None) -> dict:
     }
 
 
-async def state(uid: int) -> dict:
-    await ensure_day(uid)
-    key = day_key()
+async def state(uid: int, *, now: datetime | None = None,
+                skip_ensure: bool = False) -> dict:
+    if not skip_ensure:
+        await ensure_day(uid, now)
+    key = day_key(now)
     doc = await miniapp_users.find_one(
         {"telegram_id": int(uid)},
         {"star_balance": 1, "spin_count": 1, "spin_day": 1,
          "spin_free_used": 1, "spin_ad_used": 1, "spin_paid_step": 1},
     ) or {}
-    return _state(doc, key)
+    return _state(doc, key, now)
 
 
 async def _claim_flag(uid: int, key: str, field: str) -> bool:
@@ -132,8 +138,9 @@ async def _reset_flag(uid: int, key: str, field: str) -> None:
 async def claim_free(tg_user) -> dict:
     uid = int(tg_user.id)
     async with _lock(uid):
-        await ensure_day(uid)
-        key = day_key()
+        now = utcnow()
+        await ensure_day(uid, now)
+        key = day_key(now)
         if not await _claim_flag(uid, key, "spin_free_used"):
             raise ApiError(409, "FREE_SPIN_USED",
                            "Today's free spin is already used")
@@ -142,7 +149,7 @@ async def claim_free(tg_user) -> dict:
         except Exception:
             await _reset_flag(uid, key, "spin_free_used")
             raise
-        return {"result": result, "state": await state(uid)}
+        return {"result": result, "state": await state(uid, now=now, skip_ensure=True)}
 
 
 async def start_ad(tg_user) -> dict:
@@ -173,9 +180,9 @@ async def claim_ad(tg_user, token: str) -> dict:
     if not token or len(token) > 128:
         raise ApiError(400, "INVALID_AD_TOKEN", "Invalid ad reward token")
     async with _lock(uid):
-        await ensure_day(uid)
-        key = day_key()
         now = utcnow()
+        await ensure_day(uid, now)
+        key = day_key(now)
         row = await spin_ad_tokens.find_one_and_update(
             {
                 "token": token,
@@ -201,14 +208,15 @@ async def claim_ad(tg_user, token: str) -> dict:
             await spin_ad_tokens.update_one(
                 {"token": token}, {"$set": {"used": False}})
             raise
-        return {"result": result, "state": await state(uid)}
+        return {"result": result, "state": await state(uid, now=now, skip_ensure=True)}
 
 
 async def claim_paid(tg_user) -> dict:
     uid = int(tg_user.id)
     async with _lock(uid):
-        await ensure_day(uid)
-        key = day_key()
+        now = utcnow()
+        await ensure_day(uid, now)
+        key = day_key(now)
         doc = await miniapp_users.find_one(
             {"telegram_id": uid},
             {"star_balance": 1, "spin_paid_step": 1},
@@ -238,13 +246,13 @@ async def claim_paid(tg_user) -> dict:
                 402, "INSUFFICIENT_STARS",
                 f"Not enough Stars. This spin costs {cost}.",
             )
-        await star_wallet.record_ledger(
-            uid, -cost, "spin", reference,
-            int(updated.get("star_balance") or 0))
         try:
+            await star_wallet.record_ledger(
+                uid, -cost, "spin", reference,
+                int(updated.get("star_balance") or 0))
             result = await grant_spin_reward(tg_user)
         except Exception:
-            # Put the step and wallet back if the reward could not be granted.
+            # Put the step and wallet back if ledger or reward failed.
             await miniapp_users.update_one(
                 {"telegram_id": uid, "spin_day": key,
                  "spin_paid_step": step + 1},
@@ -253,8 +261,11 @@ async def claim_paid(tg_user) -> dict:
                     "$pull": {"star_spent_refs": reference},
                 },
             )
-            await star_wallet.record_ledger(
-                uid, cost, "spin_refund", f"{reference}:refund",
-                await star_wallet.balance(uid))
+            try:
+                await star_wallet.record_ledger(
+                    uid, cost, "spin_refund", f"{reference}:refund",
+                    await star_wallet.balance(uid))
+            except Exception:
+                logger.exception("spin refund ledger failed for user %s", uid)
             raise
-        return {"result": result, "state": await state(uid)}
+        return {"result": result, "state": await state(uid, now=now, skip_ensure=True)}
