@@ -491,12 +491,7 @@ export async function render(container, params) {
          of pausing for everyone. Without this the first tap primed audio and
          paused it in the same gesture, so users needed pause -> play. */
       if (!cur.paused && !wasPlayingAtTapStart) {
-        audioUnlocked = true;
-        clearInterval(autoplayTimer);
-        autoplayTimer = null;
-        joinOverlay.classList.add('is-hidden');
-        unlockAudio();
-        ensurePlayback(cur);
+        startPlaybackNow();
         return;
       }
 
@@ -824,11 +819,63 @@ export async function render(container, params) {
     return isPlaying();
   }
 
+  let primeTimer = null;
+  let primeUntil = 0;
+
+  function clearPrimeRetry() {
+    if (primeTimer) {
+      clearInterval(primeTimer);
+      primeTimer = null;
+    }
+    primeUntil = 0;
+  }
+
   function syncJoinOverlay() {
     const cur = lastState && lastState.current;
     const blocked = !!(cur && !cur.paused && !localPlaybackActive());
-    joinOverlay.classList.toggle('is-hidden', !blocked);
+    const priming = primeUntil > Date.now();
+    joinOverlay.classList.toggle('is-hidden', !blocked || priming);
   }
+
+  /* Start the current song on this device after a user gesture. Some
+     WebViews reject the first play() because the stream has not buffered
+     yet; retrying for a few seconds keeps the gesture's activation and
+     avoids asking for a second tap. */
+  function startPlaybackNow() {
+    const cur = lastState && lastState.current;
+    if (!cur || cur.paused) return;
+    audioUnlocked = true;
+    clearInterval(autoplayTimer);
+    autoplayTimer = null;
+    joinOverlay.classList.add('is-hidden');
+    unlockAudio();
+    ensurePlayback(cur);
+    if (screen.classList.contains('video-mode')
+        && videoEl.paused && videoEl.src) {
+      videoEl.play().catch(() => {});
+    }
+    if (localPlaybackActive()) return;
+
+    primeUntil = Date.now() + 8000;
+    if (primeTimer) return;
+    primeTimer = setInterval(() => {
+      if (viewGen !== gen || !primeUntil) { clearPrimeRetry(); return; }
+      if (localPlaybackActive()) {
+        clearPrimeRetry();
+        joinOverlay.classList.add('is-hidden');
+        return;
+      }
+      const nowCur = lastState && lastState.current;
+      if (!nowCur || nowCur.paused || Date.now() > primeUntil) {
+        clearPrimeRetry();
+        syncJoinOverlay();
+        return;
+      }
+      unlockAudio();
+      ensurePlayback(nowCur);
+    }, 600);
+  }
+  onCleanup(clearPrimeRetry);
 
   let wasPlayingAtTapStart = false;
   const notePlaybackAtTapStart = () => {
@@ -837,28 +884,23 @@ export async function render(container, params) {
   window.addEventListener('pointerdown', notePlaybackAtTapStart, true);
   onCleanup(() => window.removeEventListener('pointerdown', notePlaybackAtTapStart, true));
 
-  const anyTapUnlock = (e) => {
+  const anyTapUnlock = () => {
     if (viewGen !== gen) return;
     if (localPlaybackActive()) {
       audioUnlocked = true;
       joinOverlay.classList.add('is-hidden');
       return;
     }
-    audioUnlocked = true;
-    clearInterval(autoplayTimer);
-    autoplayTimer = null;
-    unlockAudio();
-    joinOverlay.classList.add('is-hidden');
-    if (lastState && lastState.current && !lastState.current.paused) {
-      ensurePlayback(lastState.current);
-    }
-    if (screen.classList.contains('video-mode')
-        && videoEl.paused && videoEl.src) {
-      videoEl.play().catch(() => {});
-    }
+    /* Some WebViews only grant media activation on click/touchend, not on
+       pointerdown. Trying both keeps the first tap sufficient. */
+    startPlaybackNow();
   };
   document.addEventListener('pointerdown', anyTapUnlock, true);
-  onCleanup(() => document.removeEventListener('pointerdown', anyTapUnlock, true));
+  document.addEventListener('click', anyTapUnlock, true);
+  onCleanup(() => {
+    document.removeEventListener('pointerdown', anyTapUnlock, true);
+    document.removeEventListener('click', anyTapUnlock, true);
+  });
 
   /* If the Telegram WebView allows autoplay (common when the Mini App was
      opened by tapping a Join Room button), drop the "Tap to join" overlay
