@@ -1,16 +1,16 @@
-import { api, devAuth } from '../js/api.js?v=20261209a';
-import { store } from '../js/store.js?v=20261209a';
-import { el, toast } from '../js/ui.js?v=20261209a';
-import { navigate, onCleanup } from '../js/router.js?v=20261209a';
-import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261209a';
+import { api, devAuth } from '../js/api.js?v=20261209b';
+import { store } from '../js/store.js?v=20261209b';
+import { el, toast } from '../js/ui.js?v=20261209b';
+import { navigate, onCleanup } from '../js/router.js?v=20261209b';
+import { haptic, isTelegram, wsAuthProtocols, tgFullscreen, bindBackButton } from '../js/tg.js?v=20261209b';
 import { initAudio, unlockAudio, playSong, stopAudio, preloadNext,
          switchToNext, isNextPreloaded, resumeLocal, onAudioError,
          onAudioEnded, onAudioBuffering, getCurrentPosition, syncServerTime,
          pauseLocal, nowMs, isPlaying, isUnlocked,
-         hasCurrentSource } from './audio.js?v=20261209a';
-import { mediaSource } from '../js/mediaShield.js?v=20261209a';
-import { miniPlayer } from './miniPlayer.js?v=20261209a';
-import { openInviteSheet } from '../js/musicRooms.js?v=20261209a';
+         hasCurrentSource } from './audio.js?v=20261209b';
+import { mediaSource } from '../js/mediaShield.js?v=20261209b';
+import { miniPlayer } from './miniPlayer.js?v=20261209b';
+import { openInviteSheet } from '../js/musicRooms.js?v=20261209b';
 
 let viewGen = 0;
 

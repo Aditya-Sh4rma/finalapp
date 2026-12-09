@@ -1,12 +1,12 @@
-import { api } from '../api.js?v=20261209a';
-import { store } from '../store.js?v=20261209a';
-import { navigate, onCleanup } from '../router.js?v=20261209a';
-import { haptic } from '../tg.js?v=20261209a';
-import { openRelationshipList, formatPercent } from '../social.js?v=20261209a';
-import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261209a';
-import { badgeEl } from '../badges.js?v=20261209a';
-import { openBadgePicker } from '../premium.js?v=20261209a';
-import { applyProfileTheme } from '../profileTheme.js?v=20261209a';
+import { api } from '../api.js?v=20261209b';
+import { store } from '../store.js?v=20261209b';
+import { navigate, onCleanup } from '../router.js?v=20261209b';
+import { haptic } from '../tg.js?v=20261209b';
+import { openRelationshipList, formatPercent } from '../social.js?v=20261209b';
+import { el, icon, fmt, toast, artImg, copyText } from '../ui.js?v=20261209b';
+import { badgeEl } from '../badges.js?v=20261209b';
+import { openBadgePicker } from '../premium.js?v=20261209b';
+import { applyProfileTheme } from '../profileTheme.js?v=20261209b';
 
 const COLLECTION_PAGE_SIZE = 12;
 

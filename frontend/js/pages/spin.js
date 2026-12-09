@@ -1,15 +1,15 @@
-import { coin } from '../coin.js?v=20261209a';
-import { api } from '../api.js?v=20261209a';
-import { store } from '../store.js?v=20261209a';
-import { navigate, onCleanup } from '../router.js?v=20261209a';
-import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js?v=20261209a';
-import { haptic, openInvoice } from '../tg.js?v=20261209a';
-import { telegramStarIcon } from '../telegramStar.js?v=20261209a';
-import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261209a';
-import { openStreakSheet } from '../../streak/card.js?v=20261209a';
+import { coin } from '../coin.js?v=20261209b';
+import { api } from '../api.js?v=20261209b';
+import { store } from '../store.js?v=20261209b';
+import { navigate, onCleanup } from '../router.js?v=20261209b';
+import { el, icon, fmt, toast, rarityBadge, openSheet, artImg } from '../ui.js?v=20261209b';
+import { haptic, openInvoice } from '../tg.js?v=20261209b';
+import { telegramStarIcon } from '../telegramStar.js?v=20261209b';
+import { adsConfigured, showRewardedAd } from '../adsgram.js?v=20261209b';
+import { openStreakSheet } from '../../streak/card.js?v=20261209b';
 import {
   WHEEL_SVG, STACKER_SVG, MINES_SVG, MAZE_SVG, COIN_SVG,
-} from '../arcadeArt.js?v=20261209a';
+} from '../arcadeArt.js?v=20261209b';
 
 const SEGMENTS = [
   { outcome: 'common',    emoji: '🟢', color: '#5B8DEF', top: 'COMMON',    bg: '#3157D6', fg: '#C3D7FF' },
