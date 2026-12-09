@@ -120,14 +120,14 @@ input:focus, textarea:focus, select:focus {
 .home-hero::after { display: none; }
 .hh-tag {
   box-shadow: none;
-  background: rgba(9, 8, 14, .46);
+  background: rgba(9, 8, 14, .64);
   border-color: rgba(255, 255, 255, .16);
 }
 .hh-tag::before { display: none; }
 .hh-spin,
 .hh-view { box-shadow: none; }
 .hh-view {
-  background: rgba(255, 255, 255, .10);
+  background: rgba(18, 18, 28, .56);
   border-color: rgba(255, 255, 255, .20);
 }
 

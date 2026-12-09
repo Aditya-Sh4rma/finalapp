@@ -1,10 +1,10 @@
-import { api } from '../api.js?v=20261208a';
-import { store } from '../store.js?v=20261208a';
-import { navigate, onCleanup } from '../router.js?v=20261208a';
-import { el, icon, fmt, charCard, artImg, rarityGem } from '../ui.js?v=20261208a';
-import { haptic } from '../tg.js?v=20261208a';
-import { taskRow } from '../taskUi.js?v=20261208a';
-import { getHomeTasks } from '../taskStore.js?v=20261208a';
+import { api } from '../api.js?v=20261209a';
+import { store } from '../store.js?v=20261209a';
+import { navigate, onCleanup } from '../router.js?v=20261209a';
+import { el, icon, fmt, charCard, artImg, rarityGem } from '../ui.js?v=20261209a';
+import { haptic } from '../tg.js?v=20261209a';
+import { taskRow } from '../taskUi.js?v=20261209a';
+import { getHomeTasks } from '../taskStore.js?v=20261209a';
 
 function sectionHead(title, href, label = 'View all') {
   return el('div', { class: 'section-head' },
@@ -84,7 +84,16 @@ function buildHero(c) {
   const hero = el('section', { class: 'home-hero' });
   if (c?.rarity_color) hero.style.setProperty('--hh-rc', c.rarity_color);
 
-  if (c) hero.append(artImg(c, 'hh-art'));
+  if (c) {
+    const heroArt = artImg(c, 'hh-art');
+    /* The hero is the first visible image on Home: decode it eagerly while
+       offscreen rail cards keep their lazy loading. */
+    if (heroArt.tagName === 'IMG') {
+      heroArt.loading = 'eager';
+      heroArt.setAttribute('fetchpriority', 'high');
+    }
+    hero.append(heroArt);
+  }
 
   hero.append(
     el('div', { class: 'hh-shade' }),
@@ -143,20 +152,31 @@ function preloadProfileMedia(profile) {
 }
 
 export async function render(container) {
-  container.append(el('div', {},
-    el('div', { class: 'skeleton', style: 'height:320px;width:100%;border-radius:24px' }),
-  ));
+  let disposed = false;
+  let timerIv = null;
+
+  function onVisibility() {
+    if (!document.hidden) tickTimers();
+  }
+
+  onCleanup(() => {
+    disposed = true;
+    if (timerIv) {
+      clearInterval(timerIv);
+      timerIv = null;
+    }
+    document.removeEventListener('visibilitychange', onVisibility);
+  });
 
   /* Profile is loaded alongside the sections, not before them. */
   preloadProfileMedia(store.me);
   const meReady = store.refreshMe()
     .then((fresh) => {
+      if (disposed) return fresh;
       preloadProfileMedia(fresh);
       return fresh;
     })
     .catch(() => null);
-
-  container.innerHTML = '';
 
   /* Hero — fills in as soon as the latest character arrives. */
   const heroHost = el('div', { class: 'home-hero-host' },
@@ -184,7 +204,7 @@ export async function render(container) {
   container.append(earnSection);
 
   const tasksReady = getHomeTasks().then((data) => {
-    if (!container.isConnected) return;
+    if (disposed) return;
     earnHost.innerHTML = '';
     const tasks = data.tasks || [];
     if (!tasks.length) {
@@ -215,6 +235,7 @@ export async function render(container) {
     earnHost.append(list);
   }).catch(() => {
     /* Silent by design: a failed tasks request must not disturb Home. */
+    if (disposed) return;
     earnSection.remove();
   });
 
@@ -228,12 +249,18 @@ export async function render(container) {
   container.append(dropsSection);
 
   /* Ending Soon */
-  const endingRail = el('div', { class: 'hscroll' });
-  fillLoadingRail(endingRail, 168, 168);
-  const endingSection = el('div', {},
-    sectionHead('Ending Soon', '#/auction'),
-    endingRail,
-  );
+  const endingSection = el('div', {});
+  let endingRail = null;
+
+  function mountEndingRail() {
+    const rail = el('div', { class: 'hscroll' });
+    fillLoadingRail(rail, 168, 168);
+    endingSection.replaceChildren(sectionHead('Ending Soon', '#/auction'), rail);
+    endingRail = rail;
+    return rail;
+  }
+
+  mountEndingRail();
   container.append(endingSection);
 
   /* Just Listed */
@@ -247,7 +274,7 @@ export async function render(container) {
 
   /* Start every section together; none of them waits on another. */
   const dropsReady = api.get('/characters/latest', { limit: 30 }, { timeout: 8000 }).then((res) => {
-    if (!container.isConnected) return;
+    if (disposed) return;
     const items = res.items || [];
     const featured = items.find((c) => c.event) || items[0] || null;
     heroHost.replaceChildren(buildHero(featured));
@@ -260,12 +287,19 @@ export async function render(container) {
     dropsRail.innerHTML = '';
     drops.forEach((c) => dropsRail.append(homeCharCard(c)));
   }).catch(() => {
-    if (container.isConnected) heroHost.replaceChildren(buildHero(null));
+    if (disposed) return;
+    heroHost.replaceChildren(buildHero(null));
   });
+
+  function retryEnding() {
+    if (disposed) return;
+    mountEndingRail();
+    loadEnding();
+  }
 
   function loadEnding() {
     return api.get('/auctions', { status: 'active', sort: 'ending', limit: 10 }, { timeout: 8000 }).then((res) => {
-      if (!container.isConnected) return;
+      if (disposed) return;
       const items = res.items || [];
       if (!items.length) {
         endingSection.replaceChildren(
@@ -274,19 +308,20 @@ export async function render(container) {
         );
         return;
       }
+      if (!endingRail || !endingRail.isConnected) mountEndingRail();
       endingRail.innerHTML = '';
       items.forEach((a) => endingRail.append(auctionMini(a)));
     }).catch(() => {
-      if (!container.isConnected) return;
+      if (disposed) return;
       endingSection.replaceChildren(
         sectionHead('Auction House', '#/auction'),
-        homeEmpty('x', 'Could not load auctions', 'Check your connection and try again.', 'Retry', loadEnding),
+        homeEmpty('x', 'Could not load auctions', 'Check your connection and try again.', 'Retry', retryEnding),
       );
     });
   }
 
   const listedReady = api.get('/auctions', { sort: 'newest', limit: 10 }, { timeout: 8000 }).then((res) => {
-    if (!container.isConnected) return;
+    if (disposed) return;
     const items = res.items || [];
     if (!items.length) {
       listedSection.remove();
@@ -295,17 +330,43 @@ export async function render(container) {
     listedRail.innerHTML = '';
     items.forEach((a) => listedRail.append(auctionMini(a)));
   }).catch(() => {
-    if (container.isConnected) listedSection.remove();
+    if (disposed) return;
+    listedSection.remove();
   });
 
   const endingReady = loadEnding();
 
+  document.addEventListener('visibilitychange', onVisibility);
   startTimerLoop();
-  onCleanup(() => {
-    timers.forEach(clearInterval);
-    timers.length = 0;
-    loopRunning = false;
-  });
+
+  function tickTimers() {
+    if (disposed || document.hidden) return;
+    container.querySelectorAll('[data-ends]').forEach((chip) => {
+      const ends = new Date(chip.dataset.ends).getTime();
+      if (!isFinite(ends)) return;
+      const left = ends - Date.now();
+      const span = chip.querySelector('span');
+      if (!span) return;
+      let text;
+      if (left <= 0) {
+        text = 'ended';
+        chip.classList.add('hot');
+      } else {
+        const h = Math.floor(left / 3600000);
+        const m = Math.floor((left % 3600000) / 60000);
+        const s = Math.floor((left % 60000) / 1000);
+        text = h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${s}s` : `${s}s`;
+        if (left < 5 * 60000) chip.classList.add('hot');
+      }
+      if (span.textContent !== text) span.textContent = text;
+    });
+  }
+
+  function startTimerLoop() {
+    if (timerIv) return;
+    timerIv = setInterval(tickTimers, 1000);
+    tickTimers();
+  }
 
   /* The boot curtain waits for this promise so Home is revealed fully
      painted. Requests are already parallel; the cap only protects against
@@ -314,35 +375,6 @@ export async function render(container) {
     Promise.allSettled([meReady, tasksReady, dropsReady, endingReady, listedReady]),
     new Promise((resolve) => setTimeout(resolve, 7000)),
   ]);
-}
-
-const timers = [];
-let loopRunning = false;
-
-function startTimerLoop() {
-  if (loopRunning) return;
-  loopRunning = true;
-  const tick = () => {
-    document.querySelectorAll('[data-ends]').forEach((chip) => {
-      const ends = new Date(chip.dataset.ends).getTime();
-      const left = ends - Date.now();
-      const span = chip.querySelector('span');
-      if (!span) return;
-      if (left <= 0) {
-        span.textContent = 'ended';
-        chip.classList.add('hot');
-        return;
-      }
-      const h = Math.floor(left / 3600000);
-      const m = Math.floor((left % 3600000) / 60000);
-      const s = Math.floor((left % 60000) / 1000);
-      span.textContent = h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${s}s` : `${s}s`;
-      if (left < 5 * 60000) chip.classList.add('hot');
-    });
-  };
-  const iv = setInterval(tick, 1000);
-  timers.push(iv);
-  tick();
 }
 
 function qaItem(ic, label, onClick) {

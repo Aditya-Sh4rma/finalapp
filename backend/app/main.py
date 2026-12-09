@@ -1,4 +1,5 @@
 import logging
+import mimetypes
 import os
 import re
 import time
@@ -178,6 +179,10 @@ async def lifespan(app: FastAPI):
 # Avatar/banner uploads accept up to 8 MB (media.MAX_UPLOAD_BYTES); leave
 # room for multipart framing while still capping unauthenticated bodies.
 MAX_API_BODY_BYTES = 9 * 1024 * 1024
+
+# Python's mimetypes table is OS-dependent; slim server images often do not
+# know WebP. Register it so /assets/home/home-bg.webp is served as image/webp.
+mimetypes.add_type("image/webp", ".webp")
 
 app = FastAPI(
     title=settings.APP_NAME,

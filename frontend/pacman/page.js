@@ -1,6 +1,6 @@
-import { api } from '../js/api.js?v=20261208a';
-import { store } from '../js/store.js?v=20261208a';
-import { navigate, onCleanup } from '../js/router.js?v=20261208a';
+import { api } from '../js/api.js?v=20261209a';
+import { store } from '../js/store.js?v=20261209a';
+import { navigate, onCleanup } from '../js/router.js?v=20261209a';
 
 export async function render(container) {
   const tg = window.Telegram && window.Telegram.WebApp;
@@ -209,7 +209,7 @@ export async function render(container) {
   } catch (_) {}
 
   container.append(iframe);
-  iframe.src = '/pacman/game.html?v=20261130a';
+  iframe.src = '/pacman/game.html?v=20261209a';
 
   onCleanup(() => {
     disposed = true;

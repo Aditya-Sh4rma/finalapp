@@ -1,4 +1,161 @@
 /* ===== HOME ===== */
+/* Fixed wallpaper layer — only visible on Home. Never uses
+   background-attachment: fixed, and it stays out of the compositor path on
+   every other route (opacity 0 + visibility hidden + contain: strict). */
+.home-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  contain: strict;
+  transform: translate3d(0, 0, 0);
+  background: var(--bg);
+  opacity: 0;
+  visibility: hidden;
+}
+body.home-bg-active .home-bg { opacity: 1; visibility: visible; }
+.home-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+.home-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg,
+      rgba(7, 9, 15, .68) 0%,
+      rgba(7, 9, 15, .30) 26%,
+      rgba(7, 9, 15, .16) 55%,
+      rgba(7, 9, 15, .62) 100%);
+}
+
+/* The wallpaper sits behind the whole shell, so Home must not paint over it. */
+body.home-bg-active #app,
+body.home-bg-active .page { background: transparent; }
+
+/* Home surfaces: crisp translucent cards, no backdrop blur in the scroll
+   path (blur on moving cards is what drops Telegram WebView to 30fps). */
+body.home-bg-active .quick-actions,
+body.home-bg-active .home-rail .char-card,
+body.home-bg-active .auc-mini,
+body.home-bg-active .home-empty,
+body.home-bg-active .earn-section .task-row,
+body.home-bg-active .earn-caught-up {
+  background: rgba(14, 18, 30, .80);
+  border-color: rgba(255, 255, 255, .14);
+}
+body.home-bg-active .earn-section .task-list {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .14);
+}
+body.home-bg-active .section-head h2 {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .78), 0 0 14px rgba(0, 0, 0, .32);
+}
+body.home-bg-active .section-link {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .70);
+}
+
+/* Floating chrome: wallpaper shows softly through both bars. */
+body.home-bg-active .topbar {
+  background: rgba(12, 15, 23, .58);
+  border-bottom-color: rgba(255, 255, 255, .12);
+  /* A sticky blurred bar re-blurs the scrolling wallpaper every frame. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.home-bg-active .tabbar {
+  background: rgba(14, 18, 30, .72);
+  border-color: rgba(255, 255, 255, .14);
+}
+
+/* Home-only BGM toggle: same topbar icon geometry as search/bell. */
+.home-bgm-btn[hidden] { display: none; }
+.home-bgm-btn { color: var(--muted); }
+body.home-bg-active .home-bgm-btn { color: var(--text); }
+body.home-bg-active .home-bgm-btn.is-muted { color: var(--muted); opacity: .72; }
+
+/* Light themes need a warm frosted veil instead of the dark vignette. */
+[data-theme="ivory"] .home-bg-scrim,
+[data-theme="light"] .home-bg-scrim {
+  background:
+    linear-gradient(180deg,
+      rgba(250, 247, 240, .72) 0%,
+      rgba(250, 247, 240, .30) 24%,
+      rgba(250, 247, 240, .10) 55%,
+      rgba(250, 247, 240, .60) 100%);
+}
+[data-theme="soda"] .home-bg-scrim {
+  background:
+    linear-gradient(180deg,
+      rgba(240, 249, 245, .72) 0%,
+      rgba(240, 249, 245, .30) 24%,
+      rgba(240, 249, 245, .10) 55%,
+      rgba(240, 249, 245, .60) 100%);
+}
+[data-theme="ivory"] body.home-bg-active .quick-actions,
+[data-theme="light"] body.home-bg-active .quick-actions,
+[data-theme="ivory"] body.home-bg-active .home-rail .char-card,
+[data-theme="light"] body.home-bg-active .home-rail .char-card,
+[data-theme="ivory"] body.home-bg-active .auc-mini,
+[data-theme="light"] body.home-bg-active .auc-mini,
+[data-theme="ivory"] body.home-bg-active .home-empty,
+[data-theme="light"] body.home-bg-active .home-empty,
+[data-theme="ivory"] body.home-bg-active .earn-section .task-row,
+[data-theme="light"] body.home-bg-active .earn-section .task-row,
+[data-theme="ivory"] body.home-bg-active .earn-caught-up,
+[data-theme="light"] body.home-bg-active .earn-caught-up {
+  background: rgba(253, 251, 245, .84);
+  border-color: rgba(90, 70, 45, .18);
+}
+[data-theme="soda"] body.home-bg-active .quick-actions,
+[data-theme="soda"] body.home-bg-active .home-rail .char-card,
+[data-theme="soda"] body.home-bg-active .auc-mini,
+[data-theme="soda"] body.home-bg-active .home-empty,
+[data-theme="soda"] body.home-bg-active .earn-section .task-row,
+[data-theme="soda"] body.home-bg-active .earn-caught-up {
+  background: rgba(253, 254, 251, .84);
+  border-color: rgba(23, 90, 78, .18);
+}
+[data-theme="ivory"] body.home-bg-active .earn-section .task-list,
+[data-theme="light"] body.home-bg-active .earn-section .task-list {
+  border-color: rgba(90, 70, 45, .18);
+}
+[data-theme="soda"] body.home-bg-active .earn-section .task-list {
+  border-color: rgba(23, 90, 78, .18);
+}
+[data-theme="ivory"] body.home-bg-active .topbar,
+[data-theme="light"] body.home-bg-active .topbar {
+  background: rgba(250, 246, 238, .72);
+  border-bottom-color: rgba(90, 70, 45, .14);
+}
+[data-theme="soda"] body.home-bg-active .topbar {
+  background: rgba(240, 249, 245, .72);
+  border-bottom-color: rgba(23, 90, 78, .14);
+}
+[data-theme="ivory"] body.home-bg-active .tabbar,
+[data-theme="light"] body.home-bg-active .tabbar {
+  background: rgba(253, 251, 245, .84);
+  border-color: rgba(90, 70, 45, .16);
+}
+[data-theme="soda"] body.home-bg-active .tabbar {
+  background: rgba(253, 254, 251, .84);
+  border-color: rgba(23, 90, 78, .16);
+}
+[data-theme="ivory"] body.home-bg-active .section-head h2,
+[data-theme="light"] body.home-bg-active .section-head h2,
+[data-theme="soda"] body.home-bg-active .section-head h2 {
+  color: #1F1B15;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .85), 0 0 10px rgba(255, 255, 255, .55);
+}
+[data-theme="soda"] body.home-bg-active .section-head h2 { color: #102A24; }
+[data-theme="ivory"] body.home-bg-active .section-link,
+[data-theme="light"] body.home-bg-active .section-link,
+[data-theme="soda"] body.home-bg-active .section-link {
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .88);
+}
+
 .hero-greeting { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
 .hero-greeting .avatar { width: 48px; height: 48px; font-size: 18px; }
 .hero-hi h1 { font-size: 20px; letter-spacing: .2px; }
@@ -98,12 +255,11 @@
   flex-shrink: 0;
   padding: 6px 10px;
   border-radius: 999px;
-  background: rgba(9,8,14,.52);
+  background: rgba(9, 8, 14, .64);
   border: 1px solid rgba(255,255,255,.18);
   color: #fff;
   font-size: 8.5px; font-weight: 800; letter-spacing: 1.2px;
   text-transform: uppercase;
-  backdrop-filter: blur(10px);
 }
 .hh-body { position: relative; z-index: 2; padding: 70px 18px 18px; }
 .hh-kicker { display: flex; align-items: center; gap: 7px; min-width: 0; }
@@ -138,11 +294,9 @@
 }
 .hh-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .hh-view {
-  background: rgba(255, 255, 255, .10);
+  background: rgba(18, 18, 28, .56);
   border: 1px solid rgba(255, 255, 255, .22);
   color: #fff;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
 }
 .hh-view svg { width: 14px; height: 14px; }
 

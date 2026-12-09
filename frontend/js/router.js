@@ -1,5 +1,6 @@
-import { el, icon } from './ui.js?v=20261208a';
-import { setBackButton } from './tg.js?v=20261208a';
+import { el, icon } from './ui.js?v=20261209a';
+import { setBackButton } from './tg.js?v=20261209a';
+import { homeBgm } from './homeBgm.js?v=20261209a';
 
 const routes = [];
 const pageEl = () => document.getElementById('page');
@@ -83,7 +84,7 @@ export async function renderRoute() {
   navController.abort();
   navController = new AbortController();
   const gen = ++navSeq;
-  import('./ui.js?v=20261208a').then((m) => m.stopAllPageTimers());
+  import('./ui.js?v=20261209a').then((m) => m.stopAllPageTimers());
   runCleanups();
   const { path, query } = parseHash();
 
@@ -171,6 +172,7 @@ function setActiveTab(path) {
    ============================================================ */
 
 function setChrome(path) {
+  const inHome = path === '/' || path === '/home';
   const inMusic = path.startsWith('/music');
   const inRoom = path.startsWith('/music/room/');
   const inProfile = path === '/profile';
@@ -190,6 +192,23 @@ function setChrome(path) {
     || inTransactions || inWallet || inUpdates;
 
   document.body.classList.toggle('immersive-page', inRoom);
+  document.body.classList.toggle('home-bg-active', inHome);
+  homeBgm.setHomeActive(inHome);
+
+  /* Assign the wallpaper only when Home has actually been reached. The empty
+     <img> in index.html keeps the boot path and every other route free of the
+     extra decode + memory cost. */
+  const homeBg = document.getElementById('home-bg');
+  if (homeBg) {
+    const bgImg = homeBg.querySelector('.home-bg-img');
+    if (inHome && bgImg && bgImg.dataset.bgAssigned !== '1') {
+      bgImg.dataset.bgAssigned = '1';
+      bgImg.src = '/assets/home/home-bg.webp';
+    }
+  }
+  const bgmBtn = document.querySelector('.home-bgm-btn');
+  if (bgmBtn) bgmBtn.hidden = !inHome;
+
   document.body.classList.toggle('profile-shell',
     inProfile || inProfileEdit || inPublicProfile);
   document.body.classList.toggle('settings-shell', inSettings || inPremium || inWallet);

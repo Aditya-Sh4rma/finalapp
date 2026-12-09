@@ -19,6 +19,17 @@ function notifyBuffering(v) {
   }
 }
 
+/* Tell the Home BGM controller (and any other listener) when the shared Music
+   Room player actually starts or stops. Detached Audio objects are invisible
+   to DOM queries, so this event is the reliable clash guard. */
+function emitPlayback(playing) {
+  try {
+    window.dispatchEvent(new CustomEvent('wr:music-playback', {
+      detail: { playing: !!playing },
+    }));
+  } catch (_) {}
+}
+
 function clearPlayRetry() {
   if (!_retryFn) return;
   try { document.removeEventListener('pointerdown', _retryFn); } catch (_) {}
@@ -143,6 +154,7 @@ export function initAudio() {
       if (a !== currentAudio) return;
       clearStallWatch();
       notifyBuffering(false);
+      emitPlayback(false);
       if (_errorHandler && isStreamSrc(a)) {
         try { _errorHandler(srcOf(a)); } catch (_) {}
       }
@@ -164,6 +176,7 @@ export function initAudio() {
       clearPlayRetry();
       clearStallWatch();
       notifyBuffering(false);
+      emitPlayback(true);
     });
     a.addEventListener('canplay', () => {
       if (a === currentAudio) {
@@ -175,12 +188,14 @@ export function initAudio() {
       if (a === currentAudio) {
         clearStallWatch();
         notifyBuffering(false);
+        emitPlayback(false);
       }
     });
     a.addEventListener('ended', () => {
       if (a !== currentAudio) return;
       clearStallWatch();
       notifyBuffering(false);
+      emitPlayback(false);
       stopSyncLoop();
       const src = srcOf(a);
       for (const fn of [..._endedHandlers]) {
@@ -479,6 +494,7 @@ export function stopAudio() {
   clearPlayRetry();
   clearStallWatch();
   notifyBuffering(false);
+  emitPlayback(false);
   stopSyncLoop();
   if (_onPlaying && currentAudio) {
     try { currentAudio.removeEventListener('playing', _onPlaying); } catch (_) {}
@@ -586,6 +602,7 @@ export function destroyAudio() {
   clearPlayRetry();
   clearStallWatch();
   notifyBuffering(false);
+  emitPlayback(false);
   stopSyncLoop();
   _endedHandlers.clear();
   _bufferingHandlers.clear();
@@ -609,3 +626,9 @@ export function destroyAudio() {
 export function isUnlocked() {
   return unlocked;
 }
+
+/* Shared, non-import bridge: Home BGM can ask whether Music Room is playing
+   without pulling the whole audio module into the first-screen bundle. */
+try {
+  window.__wrMusicAudioPlaying = isPlaying;
+} catch (_) {}

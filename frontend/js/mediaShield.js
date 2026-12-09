@@ -304,6 +304,10 @@ function setSource(img, src) {
 
 function shieldImage(img) {
   if (!(img instanceof HTMLImageElement)) return;
+  /* The Home wallpaper is decorative full-bleed chrome, not copyable card
+     artwork: shielding it would replace the real source with a 1x1 SVG and
+     route a 250 KB image through a blob/CSS background for no benefit. */
+  if (img.classList.contains('home-bg-img')) return;
   if (shielded.has(img)) {
     const existing = realSources.get(img);
     if (existing && !img.style.backgroundImage) startLoad(img, existing);
