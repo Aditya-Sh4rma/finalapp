@@ -576,7 +576,7 @@ button.game-card:active {
 /* restrained radial glow behind everything — blur-free for 60fps mobile GPU */
 .jp-wheel-glow {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
-  width: 118%; height: 118%; border-radius: 50%;
+  width: 116%; height: 116%; border-radius: 50%;
   background:
     radial-gradient(circle, rgba(185,160,255,.26) 0%, rgba(236,38,118,.12) 44%, transparent 70%);
   pointer-events: none;
